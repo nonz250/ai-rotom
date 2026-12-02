@@ -290,6 +290,8 @@ export function registerDamageRangeTool(server: McpServer): void {
           `技「${args.moveName}」はチャンピオンズでは使用できません。`,
         );
       }
+      // 下の計算は 0 ダメージの例外を握りつぶすので、未対応の技はその前に弾く。
+      damageCalculator.resolveMoveNames([args.moveName]);
 
       // 防御側 HP を取得
       const { pokemon: defObj } = damageCalculator.createPokemonObject(args.defender);
