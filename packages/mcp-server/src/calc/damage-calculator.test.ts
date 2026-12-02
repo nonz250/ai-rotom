@@ -466,6 +466,16 @@ describe("DamageCalculatorAdapter.calculateAllMoves", () => {
     ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
 
+  it("単発のダメ計でも、計算エンジンが対応していない技は 0 ダメージを返さずエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "サーフゴー" },
+        moveName: "たいあたり",
+      }),
+    ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
+  });
+
   it("moves が空配列なら習得技すべてを計算する", () => {
     const withEmpty = damageCalculator.calculateAllMoves({
       attacker: { name: "ガブリアス", moves: [] },

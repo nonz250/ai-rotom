@@ -109,11 +109,7 @@ export class DamageCalculatorAdapter {
       input.defender.name,
       "ポケモン",
     );
-    const moveName = resolveNameWithFallback(
-      this.resolvers.move,
-      input.moveName,
-      "技",
-    );
+    const moveName = this.resolveSupportedMoveName(gen, input.moveName);
 
     const attackerNature = this.resolveNature(input.attacker.nature);
     const defenderNature = this.resolveNature(input.defender.nature);
@@ -373,16 +369,21 @@ export class DamageCalculatorAdapter {
    */
   resolveMoveNames(moves: readonly string[]): string[] {
     const gen = this.getGen();
-    const resolved = moves.map((name) => {
-      const englishName = resolveNameWithFallback(this.resolvers.move, name, "技");
-      if (gen.moves.get(toID(englishName)) === undefined) {
-        throw new UserFacingError(
-          `技「${name}」は計算エンジンが未対応のため計算できません。技構成から外して呼び出してください。`,
-        );
-      }
-      return englishName;
-    });
+    const resolved = moves.map((name) => this.resolveSupportedMoveName(gen, name));
     return [...new Set(resolved)];
+  }
+
+  private resolveSupportedMoveName(
+    gen: ReturnType<typeof Generations.get>,
+    name: string,
+  ): string {
+    const englishName = resolveNameWithFallback(this.resolvers.move, name, "技");
+    if (gen.moves.get(toID(englishName)) === undefined) {
+      throw new UserFacingError(
+        `技「${name}」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。`,
+      );
+    }
+    return englishName;
   }
 
   getGen(): ReturnType<typeof Generations.get> {
