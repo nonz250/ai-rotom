@@ -72,7 +72,7 @@ describe("get_learnset logic", () => {
       { id: "indeedeef", count: 45 },
       { id: "inteleon", count: 62 },
       { id: "mabosstiff", count: 44 },
-      { id: "mrmime", count: 77 },
+      { id: "mrmime", count: 78 },
       { id: "pawmot", count: 64 },
       { id: "perrserker", count: 74 },
       { id: "persian", count: 66 },
@@ -106,6 +106,21 @@ describe("get_learnset logic", () => {
 
       const learnset = championsLearnsets[toDataId(pokemonEn!)];
       expect(learnset).toContain(toDataId(moveEn!));
+    });
+  });
+  describe("2026 年 12 月 2 日のバランス調整で使えるようになった技", () => {
+    it.each([
+      { moveJa: "じこあんじ", pokemonIds: ["alakazam", "starmie", "mrmime", "mawile", "altaria", "castform", "absol", "roserade", "weavile", "rotom", "rotomheat", "rotomwash", "rotomfrost", "rotomfan", "rotommow", "liepard", "musharna", "audino", "cofagrigus", "slurpuff", "drampa", "annihilape"] },
+      { moveJa: "なまける", pokemonIds: ["emboar"] },
+      { moveJa: "はねやすめ", pokemonIds: ["beedrill", "hydreigon"] },
+      { moveJa: "おいかぜ", pokemonIds: ["emolga"] },
+      { moveJa: "ワンダールーム", pokemonIds: ["umbreon"] },
+      { moveJa: "じゃれつく", pokemonIds: ["vaporeon", "jolteon", "flareon", "espeon", "umbreon", "leafeon", "glaceon"] },
+    ])("「$moveJa」を公式お知らせのポケモンすべてが覚える", ({ moveJa, pokemonIds }) => {
+      const moveId = toDataId(moveNameResolver.toEnglish(moveJa)!);
+      for (const pokemonId of pokemonIds) {
+        expect(championsLearnsets[pokemonId], pokemonId).toContain(moveId);
+      }
     });
   });
 });
