@@ -99,6 +99,20 @@ describe("get_ability_info logic", () => {
     );
   });
 
+  describe("2026 年 12 月 2 日のバランス調整", () => {
+    it("もらいびの効果説明に、ほのおの威力アップがメガシンカ後も続くことが書かれている", () => {
+      const entry = abilitiesById.get(toDataId(abilityNameResolver.toEnglish("もらいび")!));
+      expect(entry!.desc).toContain("kept even if this Pokemon Mega Evolves");
+      expect(entry!.shortDesc).toContain("kept after Mega Evolution");
+    });
+
+    it("すじがねいりの効果説明に、みがわりを無視することが書かれている", () => {
+      const entry = abilitiesById.get(toDataId(abilityNameResolver.toEnglish("すじがねいり")!));
+      expect(entry!.desc).toContain("ignore substitutes");
+      expect(entry!.shortDesc).toContain("ignore substitutes");
+    });
+  });
+
   describe("存在しない特性", () => {
     it("toEnglish で存在しない日本語名は undefined を返す", () => {
       const result = abilityNameResolver.toEnglish("ない特性");

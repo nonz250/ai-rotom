@@ -339,8 +339,8 @@
     "id": "flashfire",
     "name": "Flash Fire",
     "nameJa": "もらいび",
-    "desc": "This Pokemon is immune to Fire-type moves. The first time it is hit by a Fire-type move, its offensive stat is multiplied by 1.5 while using a Fire-type attack as long as it remains active and has this Ability. If this Pokemon is frozen, it cannot be defrosted by Fire-type attacks.",
-    "shortDesc": "This Pokemon's Fire attacks do 1.5x damage if hit by one Fire move; Fire immunity."
+    "desc": "This Pokemon is immune to Fire-type moves. The first time it is hit by a Fire-type move, its offensive stat is multiplied by 1.5 while using a Fire-type attack as long as it remains active. This boost is kept even if this Pokemon Mega Evolves and loses this Ability. If this Pokemon is frozen, it cannot be defrosted by Fire-type attacks.",
+    "shortDesc": "This Pokemon's Fire attacks do 1.5x damage if hit by one Fire move; Fire immunity. The boost is kept after Mega Evolution."
   },
   {
     "id": "flowerveil",
@@ -1319,8 +1319,8 @@
     "id": "stalwart",
     "name": "Stalwart",
     "nameJa": "すじがねいり",
-    "desc": "This Pokemon's moves cannot be redirected to a different target by any effect.",
-    "shortDesc": "This Pokemon's moves cannot be redirected to a different target by any effect."
+    "desc": "This Pokemon's moves ignore substitutes and cannot be redirected to a different target by any effect.",
+    "shortDesc": "This Pokemon's moves ignore substitutes and cannot be redirected by any effect."
   },
   {
     "id": "stamina",
