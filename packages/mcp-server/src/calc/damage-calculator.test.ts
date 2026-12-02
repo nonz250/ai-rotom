@@ -858,3 +858,51 @@ describe("DamageCalculatorAdapter.resolveMoveNames", () => {
     ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
 });
+
+describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケモン", () => {
+  it("計算エンジンに無いメガヒードランも、pokemon.json の種族値と特性で計算する", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガヒードラン" });
+
+    // 種族値 HP 91・とくこう 175、Lv50・個体値 31・SP 0・性格補正なしの実数値
+    expect(pokemon.stats.hp).toBe(166);
+    expect(pokemon.stats.spa).toBe(195);
+    expect(pokemon.ability).toBe("Water Compaction");
+  });
+
+  it("メガシャリタツは種族値とくこう 135 と特性とくじょうで計算する", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({
+      name: "メガシャリタツ(たれたすがた)",
+    });
+
+    expect(pokemon.stats.spa).toBe(155);
+    expect(pokemon.ability).toBe("Special Order");
+  });
+
+  it("もらいびのヒードランには、ほのお技がダメージにならない", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["ほのおのキバ", "じしん"] },
+      defender: { name: "ヒードラン" },
+    });
+
+    expect(results.map((r) => r.move)).toEqual(["Earthquake"]);
+  });
+
+  it("ふゆうのラティアスには、じめん技がダメージにならない", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["じしん", "げきりん"] },
+      defender: { name: "ラティアス" },
+    });
+
+    expect(results.map((r) => r.move)).toEqual(["Outrage"]);
+  });
+
+  it("計算エンジンに無い専用技マグマストームは、0 ダメージを返さず未対応のエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ヒードラン" },
+        defender: { name: "ガブリアス" },
+        moveName: "マグマストーム",
+      }),
+    ).toThrow("技「マグマストーム」は計算エンジンが未対応のため計算できません。");
+  });
+});
