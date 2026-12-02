@@ -3022,6 +3022,7 @@
     "weightkg": 40,
     "baseSpecies": null,
     "otherFormes": [
+      "Greninja-Bond",
       "Greninja-Mega"
     ]
   },
@@ -8724,6 +8725,761 @@
     ],
     "weightkg": 315,
     "baseSpecies": "Baxcalibur",
+    "otherFormes": null
+  },
+  {
+    "id": "grumpig",
+    "name": "Grumpig",
+    "nameJa": "ブーピッグ",
+    "types": [
+      "Psychic"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 45,
+      "def": 65,
+      "spa": 90,
+      "spd": 110,
+      "spe": 80
+    },
+    "abilities": [
+      "Thick Fat",
+      "Own Tempo",
+      "Gluttony"
+    ],
+    "weightkg": 71.5,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "flygon",
+    "name": "Flygon",
+    "nameJa": "フライゴン",
+    "types": [
+      "Ground",
+      "Dragon"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 100,
+      "def": 80,
+      "spa": 80,
+      "spd": 80,
+      "spe": 100
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 82,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "zangoose",
+    "name": "Zangoose",
+    "nameJa": "ザングース",
+    "types": [
+      "Normal"
+    ],
+    "baseStats": {
+      "hp": 73,
+      "atk": 115,
+      "def": 60,
+      "spa": 60,
+      "spd": 60,
+      "spe": 90
+    },
+    "abilities": [
+      "Immunity",
+      "Toxic Boost"
+    ],
+    "weightkg": 40.3,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "seviper",
+    "name": "Seviper",
+    "nameJa": "ハブネーク",
+    "types": [
+      "Poison"
+    ],
+    "baseStats": {
+      "hp": 73,
+      "atk": 100,
+      "def": 60,
+      "spa": 100,
+      "spd": 60,
+      "spe": 65
+    },
+    "abilities": [
+      "Shed Skin",
+      "Infiltrator"
+    ],
+    "weightkg": 52.5,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "kecleon",
+    "name": "Kecleon",
+    "nameJa": "カクレオン",
+    "types": [
+      "Normal"
+    ],
+    "baseStats": {
+      "hp": 60,
+      "atk": 90,
+      "def": 70,
+      "spa": 60,
+      "spd": 120,
+      "spe": 40
+    },
+    "abilities": [
+      "Color Change",
+      "Protean"
+    ],
+    "weightkg": 22,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "regirock",
+    "name": "Regirock",
+    "nameJa": "レジロック",
+    "types": [
+      "Rock"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 100,
+      "def": 200,
+      "spa": 50,
+      "spd": 100,
+      "spe": 50
+    },
+    "abilities": [
+      "Clear Body",
+      "Sturdy"
+    ],
+    "weightkg": 230,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "regice",
+    "name": "Regice",
+    "nameJa": "レジアイス",
+    "types": [
+      "Ice"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 50,
+      "def": 100,
+      "spa": 100,
+      "spd": 200,
+      "spe": 50
+    },
+    "abilities": [
+      "Clear Body",
+      "Ice Body"
+    ],
+    "weightkg": 175,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "registeel",
+    "name": "Registeel",
+    "nameJa": "レジスチル",
+    "types": [
+      "Steel"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 75,
+      "def": 150,
+      "spa": 75,
+      "spd": 150,
+      "spe": 50
+    },
+    "abilities": [
+      "Clear Body",
+      "Light Metal"
+    ],
+    "weightkg": 205,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "latias",
+    "name": "Latias",
+    "nameJa": "ラティアス",
+    "types": [
+      "Dragon",
+      "Psychic"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 80,
+      "def": 90,
+      "spa": 110,
+      "spd": 130,
+      "spe": 110
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 40,
+    "baseSpecies": null,
+    "otherFormes": [
+      "Latias-Mega"
+    ]
+  },
+  {
+    "id": "latios",
+    "name": "Latios",
+    "nameJa": "ラティオス",
+    "types": [
+      "Dragon",
+      "Psychic"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 90,
+      "def": 80,
+      "spa": 130,
+      "spd": 110,
+      "spe": 110
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 60,
+    "baseSpecies": null,
+    "otherFormes": [
+      "Latios-Mega"
+    ]
+  },
+  {
+    "id": "porygonz",
+    "name": "Porygon-Z",
+    "nameJa": "ポリゴンＺ",
+    "types": [
+      "Normal"
+    ],
+    "baseStats": {
+      "hp": 85,
+      "atk": 80,
+      "def": 70,
+      "spa": 135,
+      "spd": 75,
+      "spe": 90
+    },
+    "abilities": [
+      "Adaptability",
+      "Download",
+      "Analytic"
+    ],
+    "weightkg": 34,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "heatran",
+    "name": "Heatran",
+    "nameJa": "ヒードラン",
+    "types": [
+      "Fire",
+      "Steel"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 90,
+      "def": 106,
+      "spa": 130,
+      "spd": 106,
+      "spe": 77
+    },
+    "abilities": [
+      "Flash Fire",
+      "Flame Body"
+    ],
+    "weightkg": 430,
+    "baseSpecies": null,
+    "otherFormes": [
+      "Heatran-Mega"
+    ]
+  },
+  {
+    "id": "regigigas",
+    "name": "Regigigas",
+    "nameJa": "レジギガス",
+    "types": [
+      "Normal"
+    ],
+    "baseStats": {
+      "hp": 110,
+      "atk": 160,
+      "def": 110,
+      "spa": 80,
+      "spd": 110,
+      "spe": 100
+    },
+    "abilities": [
+      "Slow Start"
+    ],
+    "weightkg": 420,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "cryogonal",
+    "name": "Cryogonal",
+    "nameJa": "フリージオ",
+    "types": [
+      "Ice"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 50,
+      "def": 50,
+      "spa": 95,
+      "spd": 135,
+      "spe": 105
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 148,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "cobalion",
+    "name": "Cobalion",
+    "nameJa": "コバルオン",
+    "types": [
+      "Steel",
+      "Fighting"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 90,
+      "def": 129,
+      "spa": 90,
+      "spd": 72,
+      "spe": 108
+    },
+    "abilities": [
+      "Justified"
+    ],
+    "weightkg": 250,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "terrakion",
+    "name": "Terrakion",
+    "nameJa": "テラキオン",
+    "types": [
+      "Rock",
+      "Fighting"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 129,
+      "def": 90,
+      "spa": 72,
+      "spd": 90,
+      "spe": 108
+    },
+    "abilities": [
+      "Justified"
+    ],
+    "weightkg": 260,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "virizion",
+    "name": "Virizion",
+    "nameJa": "ビリジオン",
+    "types": [
+      "Grass",
+      "Fighting"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 90,
+      "def": 72,
+      "spa": 90,
+      "spd": 129,
+      "spe": 108
+    },
+    "abilities": [
+      "Justified"
+    ],
+    "weightkg": 200,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "regieleki",
+    "name": "Regieleki",
+    "nameJa": "レジエレキ",
+    "types": [
+      "Electric"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 100,
+      "def": 50,
+      "spa": 100,
+      "spd": 50,
+      "spe": 200
+    },
+    "abilities": [
+      "Transistor"
+    ],
+    "weightkg": 145,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "regidrago",
+    "name": "Regidrago",
+    "nameJa": "レジドラゴ",
+    "types": [
+      "Dragon"
+    ],
+    "baseStats": {
+      "hp": 200,
+      "atk": 100,
+      "def": 50,
+      "spa": 100,
+      "spd": 50,
+      "spe": 80
+    },
+    "abilities": [
+      "Dragon's Maw"
+    ],
+    "weightkg": 200,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "grafaiai",
+    "name": "Grafaiai",
+    "nameJa": "タギングル",
+    "types": [
+      "Poison",
+      "Normal"
+    ],
+    "baseStats": {
+      "hp": 63,
+      "atk": 95,
+      "def": 65,
+      "spa": 80,
+      "spd": 72,
+      "spe": 110
+    },
+    "abilities": [
+      "Unburden",
+      "Poison Touch",
+      "Prankster"
+    ],
+    "weightkg": 27.2,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "flamigo",
+    "name": "Flamigo",
+    "nameJa": "カラミンゴ",
+    "types": [
+      "Flying",
+      "Fighting"
+    ],
+    "baseStats": {
+      "hp": 82,
+      "atk": 115,
+      "def": 74,
+      "spa": 75,
+      "spd": 64,
+      "spe": 90
+    },
+    "abilities": [
+      "Scrappy",
+      "Tangled Feet",
+      "Costar"
+    ],
+    "weightkg": 37,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "dondozo",
+    "name": "Dondozo",
+    "nameJa": "ヘイラッシャ",
+    "types": [
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 150,
+      "atk": 100,
+      "def": 115,
+      "spa": 65,
+      "spd": 65,
+      "spe": 35
+    },
+    "abilities": [
+      "Unaware",
+      "Oblivious",
+      "Water Veil"
+    ],
+    "weightkg": 220,
+    "baseSpecies": null,
+    "otherFormes": null
+  },
+  {
+    "id": "tatsugiri",
+    "name": "Tatsugiri",
+    "nameJa": "シャリタツ(そったすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 50,
+      "def": 60,
+      "spa": 120,
+      "spd": 95,
+      "spe": 82
+    },
+    "abilities": [
+      "Commander",
+      "Storm Drain"
+    ],
+    "weightkg": 8,
+    "baseSpecies": null,
+    "otherFormes": [
+      "Tatsugiri-Droopy",
+      "Tatsugiri-Stretchy",
+      "Tatsugiri-Curly-Mega",
+      "Tatsugiri-Droopy-Mega",
+      "Tatsugiri-Stretchy-Mega"
+    ]
+  },
+  {
+    "id": "tatsugiridroopy",
+    "name": "Tatsugiri-Droopy",
+    "nameJa": "シャリタツ(たれたすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 50,
+      "def": 60,
+      "spa": 120,
+      "spd": 95,
+      "spe": 82
+    },
+    "abilities": [
+      "Commander",
+      "Storm Drain"
+    ],
+    "weightkg": 8,
+    "baseSpecies": "Tatsugiri",
+    "otherFormes": null
+  },
+  {
+    "id": "tatsugiristretchy",
+    "name": "Tatsugiri-Stretchy",
+    "nameJa": "シャリタツ(のびたすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 50,
+      "def": 60,
+      "spa": 120,
+      "spd": 95,
+      "spe": 82
+    },
+    "abilities": [
+      "Commander",
+      "Storm Drain"
+    ],
+    "weightkg": 8,
+    "baseSpecies": "Tatsugiri",
+    "otherFormes": null
+  },
+  {
+    "id": "greninjabond",
+    "name": "Greninja-Bond",
+    "nameJa": "ゲッコウガ(きずなへんげ)",
+    "types": [
+      "Water",
+      "Dark"
+    ],
+    "baseStats": {
+      "hp": 72,
+      "atk": 95,
+      "def": 67,
+      "spa": 103,
+      "spd": 71,
+      "spe": 122
+    },
+    "abilities": [
+      "Battle Bond"
+    ],
+    "weightkg": 40,
+    "baseSpecies": "Greninja",
+    "otherFormes": null
+  },
+  {
+    "id": "latiasmega",
+    "name": "Latias-Mega",
+    "nameJa": "メガラティアス",
+    "types": [
+      "Dragon",
+      "Psychic"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 100,
+      "def": 120,
+      "spa": 140,
+      "spd": 150,
+      "spe": 110
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 52,
+    "baseSpecies": "Latias",
+    "otherFormes": null
+  },
+  {
+    "id": "latiosmega",
+    "name": "Latios-Mega",
+    "nameJa": "メガラティオス",
+    "types": [
+      "Dragon",
+      "Psychic"
+    ],
+    "baseStats": {
+      "hp": 80,
+      "atk": 130,
+      "def": 100,
+      "spa": 160,
+      "spd": 120,
+      "spe": 110
+    },
+    "abilities": [
+      "Levitate"
+    ],
+    "weightkg": 70,
+    "baseSpecies": "Latios",
+    "otherFormes": null
+  },
+  {
+    "id": "heatranmega",
+    "name": "Heatran-Mega",
+    "nameJa": "メガヒードラン",
+    "types": [
+      "Fire",
+      "Steel"
+    ],
+    "baseStats": {
+      "hp": 91,
+      "atk": 120,
+      "def": 106,
+      "spa": 175,
+      "spd": 141,
+      "spe": 67
+    },
+    "abilities": [
+      "Water Compaction"
+    ],
+    "weightkg": 570,
+    "baseSpecies": "Heatran",
+    "otherFormes": null
+  },
+  {
+    "id": "tatsugiricurlymega",
+    "name": "Tatsugiri-Curly-Mega",
+    "nameJa": "メガシャリタツ(そったすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "abilities": [
+      "Special Order"
+    ],
+    "weightkg": 24,
+    "baseSpecies": "Tatsugiri",
+    "otherFormes": null
+  },
+  {
+    "id": "tatsugiridroopymega",
+    "name": "Tatsugiri-Droopy-Mega",
+    "nameJa": "メガシャリタツ(たれたすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "abilities": [
+      "Special Order"
+    ],
+    "weightkg": 24,
+    "baseSpecies": "Tatsugiri",
+    "otherFormes": null
+  },
+  {
+    "id": "tatsugiristretchymega",
+    "name": "Tatsugiri-Stretchy-Mega",
+    "nameJa": "メガシャリタツ(のびたすがた)",
+    "types": [
+      "Dragon",
+      "Water"
+    ],
+    "baseStats": {
+      "hp": 68,
+      "atk": 65,
+      "def": 90,
+      "spa": 135,
+      "spd": 125,
+      "spe": 92
+    },
+    "abilities": [
+      "Special Order"
+    ],
+    "weightkg": 24,
+    "baseSpecies": "Tatsugiri",
     "otherFormes": null
   }
 ]

@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { moveNameResolver } from "../../name-resolvers";
 import { movesById, toDataId } from "../../data-store";
 import { damageCalculator } from "../../calc/damage-calculator";
-import { findMinimalSurvivalSp } from "./damage-range";
+import { findMinimalSurvivalSp, registerDamageRangeTool } from "./damage-range";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PokemonInput } from "@ai-rotom/shared";
 
 describe("analyze_damage_range logic", () => {
@@ -317,5 +318,28 @@ describe("analyze_damage_range logic", () => {
         expect(survived).toBe(true);
       }
     });
+  });
+});
+
+describe("analyze_damage_range の計算エンジン未対応の技", () => {
+  it("計算エンジンに無い技は、0 ダメージ・耐えられる扱いにせず未対応のエラーを返す", async () => {
+    type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+
+    const res = await handler!({
+      attacker: { name: "ヒードラン" },
+      defender: { name: "ガブリアス" },
+      moveName: "マグマストーム",
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("技「マグマストーム」は計算エンジンが未対応のため計算できません。");
   });
 });

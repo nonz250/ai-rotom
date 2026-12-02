@@ -94,6 +94,54 @@ describe("get_move_info logic", () => {
     });
   });
 
+  describe("レギュレーション M-D で追加した技 10 件", () => {
+    it.each([
+      { nameJa: "テクスチャー", name: "Conversion", type: "Normal", category: "Status", basePower: 0, accuracy: true, pp: 20 },
+      { nameJa: "テクスチャー２", name: "Conversion 2", type: "Normal", category: "Status", basePower: 0, accuracy: true, pp: 20 },
+      { nameJa: "にぎりつぶす", name: "Crush Grip", type: "Normal", category: "Physical", basePower: 0, accuracy: 100, pp: 8 },
+      { nameJa: "うつしえ", name: "Doodle", type: "Normal", category: "Status", basePower: 0, accuracy: 100, pp: 12 },
+      { nameJa: "ドラゴンエナジー", name: "Dragon Energy", type: "Dragon", category: "Special", basePower: 150, accuracy: 100, pp: 8 },
+      { nameJa: "ラスターパージ", name: "Luster Purge", type: "Psychic", category: "Special", basePower: 95, accuracy: 100, pp: 8 },
+      { nameJa: "マグマストーム", name: "Magma Storm", type: "Fire", category: "Special", basePower: 100, accuracy: 75, pp: 8 },
+      { nameJa: "ミストボール", name: "Mist Ball", type: "Psychic", category: "Special", basePower: 95, accuracy: 100, pp: 8 },
+      { nameJa: "いっちょうあがり", name: "Order Up", type: "Dragon", category: "Physical", basePower: 80, accuracy: 100, pp: 12 },
+      { nameJa: "サンダープリズン", name: "Thunder Cage", type: "Electric", category: "Special", basePower: 80, accuracy: 90, pp: 16 },
+    ])(
+      "$nameJa（$name）が日英双方向で解決でき、type / category / basePower / accuracy / pp が取得できる",
+      ({ nameJa, name, type, category, basePower, accuracy, pp }) => {
+        expect(moveNameResolver.toEnglish(nameJa)).toBe(name);
+        expect(moveNameResolver.toJapanese(name)).toBe(nameJa);
+
+        const entry = movesById.get(toDataId(name));
+        expect(entry!.type).toBe(type);
+        expect(entry!.category).toBe(category);
+        expect(entry!.basePower).toBe(basePower);
+        expect(entry!.accuracy).toBe(accuracy);
+        expect(entry!.pp).toBe(pp);
+      },
+    );
+  });
+
+  describe("2026 年 12 月 2 日のバランス調整", () => {
+    it.each([
+      { nameJa: "いやなおと", accuracy: 100 },
+      { nameJa: "いわなだれ", accuracy: 95 },
+      { nameJa: "はがねのつばさ", accuracy: 100 },
+      { nameJa: "きんぞくおん", accuracy: 100 },
+      { nameJa: "こおりのいぶき", accuracy: 100 },
+    ])("$nameJa の命中は $accuracy になっている", ({ nameJa, accuracy }) => {
+      const entry = movesById.get(toDataId(moveNameResolver.toEnglish(nameJa)!));
+      expect(entry!.accuracy).toBe(accuracy);
+    });
+
+    it("いわなだれは威力 75 のまま、ひるみの確率が 20% になっている", () => {
+      const entry = movesById.get(toDataId("Rock Slide"));
+      expect(entry!.basePower).toBe(75);
+      expect(entry!.desc).toContain("20% chance to make the target flinch");
+      expect(entry!.shortDesc).toContain("20% chance");
+    });
+  });
+
   describe("追加した専用技 13 件", () => {
     // 件数が多いため table-driven に統一する
     it.each([

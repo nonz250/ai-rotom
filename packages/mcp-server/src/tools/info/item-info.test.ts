@@ -131,6 +131,34 @@ describe("get_item_info logic", () => {
     );
   });
 
+  describe("レギュレーション M-D で追加した持ち物 12 件", () => {
+    it.each([
+      { nameJa: "ラティアスナイト", name: "Latiasite", megaStone: "Latias-Mega", megaEvolves: "Latias" },
+      { nameJa: "ラティオスナイト", name: "Latiosite", megaStone: "Latios-Mega", megaEvolves: "Latios" },
+      { nameJa: "ヒードラナイト", name: "Heatranite", megaStone: "Heatran-Mega", megaEvolves: "Heatran" },
+      { nameJa: "シャリタツナイト", name: "Tatsugirinite", megaStone: "Tatsugiri-Curly-Mega", megaEvolves: "Tatsugiri" },
+      { nameJa: "こだわりハチマキ", name: "Choice Band", megaStone: null, megaEvolves: null },
+      { nameJa: "こだわりメガネ", name: "Choice Specs", megaStone: null, megaEvolves: null },
+      { nameJa: "とつげきチョッキ", name: "Assault Vest", megaStone: null, megaEvolves: null },
+      { nameJa: "じゃくてんほけん", name: "Weakness Policy", megaStone: null, megaEvolves: null },
+      { nameJa: "どくどくだま", name: "Toxic Orb", megaStone: null, megaEvolves: null },
+      { nameJa: "かえんだま", name: "Flame Orb", megaStone: null, megaEvolves: null },
+      { nameJa: "ビビリだま", name: "Adrenaline Orb", megaStone: null, megaEvolves: null },
+      { nameJa: "ものまねハーブ", name: "Mirror Herb", megaStone: null, megaEvolves: null },
+    ])(
+      "$nameJa（$name）が日英双方向で解決でき、megaStone / megaEvolves が取得できる",
+      ({ nameJa, name, megaStone, megaEvolves }) => {
+        expect(itemNameResolver.toEnglish(nameJa)).toBe(name);
+        expect(itemNameResolver.toJapanese(name)).toBe(nameJa);
+
+        const entry = itemsById.get(toDataId(name));
+        expect(entry!.shortDesc.length).toBeGreaterThan(0);
+        expect(entry!.megaStone).toBe(megaStone);
+        expect(entry!.megaEvolves).toBe(megaEvolves);
+      },
+    );
+  });
+
   describe("グソクムシャナイト", () => {
     it("megaStone / megaEvolves が取得できる", () => {
       const entry = itemsById.get(toDataId("Golisopite"));

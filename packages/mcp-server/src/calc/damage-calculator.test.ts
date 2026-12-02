@@ -92,18 +92,39 @@ describe("@smogon/calc Champions integration", () => {
 
 describe("items.json と計算エンジンの持ち物データの突合", () => {
   const gen = Generations.get(CHAMPIONS_GEN_NUM);
+  // 実行時は英語名を toID した値で引くため、id 列ではなく name から照合する。
+  const missingItems = championsItems.filter(
+    (item) => gen.items.get(toID(item.name)) === undefined,
+  );
 
-  it("items.json の全持ち物が gen0 の内蔵持ち物データに存在する", () => {
-    // gen0 の威力補正処理は防御側の持ち物を gen.items.get(...)! で非 null 前提に参照する。
-    // 内蔵に無い持ち物を持たせると、はたきおとすに限らずその防御側への全計算が
-    // TypeError で落ちる。実行時は英語名を toID した値で引くため、id 列ではなく
-    // name から照合する。
-    const missingIds = championsItems
-      .map((item) => toID(item.name))
-      .filter((id) => gen.items.get(id) === undefined);
-
-    expect(missingIds).toEqual([]);
+  it("計算エンジンの内蔵持ち物に無いのは、レギュレーション M-D で足した 12 件だけ", () => {
+    expect(missingItems.map((item) => item.id).sort()).toEqual([
+      "adrenalineorb",
+      "assaultvest",
+      "choiceband",
+      "choicespecs",
+      "flameorb",
+      "heatranite",
+      "latiasite",
+      "latiosite",
+      "mirrorherb",
+      "tatsugirinite",
+      "toxicorb",
+      "weaknesspolicy",
+    ]);
   });
+
+  it.each(missingItems.map((item) => item.nameJa!))(
+    "計算エンジンの内蔵に無い持ち物「%s」を防御側が持っていても、はたきおとすの計算が落ちない",
+    (itemJa) => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "サーフゴー", item: itemJa },
+        moveName: "はたきおとす",
+      });
+      expect(result.max).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe("DamageCalculatorAdapter", () => {
@@ -462,6 +483,16 @@ describe("DamageCalculatorAdapter.calculateAllMoves", () => {
       damageCalculator.calculateAllMoves({
         attacker: { name: "ガブリアス", moves: ["じしん", "たいあたり"] },
         defender: { name: "サーフゴー" },
+      }),
+    ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
+  });
+
+  it("単発のダメ計でも、計算エンジンが対応していない技は 0 ダメージを返さずエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "サーフゴー" },
+        moveName: "たいあたり",
       }),
     ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
@@ -825,5 +856,53 @@ describe("DamageCalculatorAdapter.resolveMoveNames", () => {
     expect(() =>
       damageCalculator.resolveMoveNames(["じしん", "たいあたり"]),
     ).toThrow("技「たいあたり」は計算エンジンが未対応のため計算できません。");
+  });
+});
+
+describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケモン", () => {
+  it("計算エンジンに無いメガヒードランも、pokemon.json の種族値と特性で計算する", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガヒードラン" });
+
+    // 種族値 HP 91・とくこう 175、Lv50・個体値 31・SP 0・性格補正なしの実数値
+    expect(pokemon.stats.hp).toBe(166);
+    expect(pokemon.stats.spa).toBe(195);
+    expect(pokemon.ability).toBe("Water Compaction");
+  });
+
+  it("メガシャリタツは種族値とくこう 135 と特性とくじょうで計算する", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({
+      name: "メガシャリタツ(たれたすがた)",
+    });
+
+    expect(pokemon.stats.spa).toBe(155);
+    expect(pokemon.ability).toBe("Special Order");
+  });
+
+  it("もらいびのヒードランには、ほのお技がダメージにならない", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["ほのおのキバ", "じしん"] },
+      defender: { name: "ヒードラン" },
+    });
+
+    expect(results.map((r) => r.move)).toEqual(["Earthquake"]);
+  });
+
+  it("ふゆうのラティアスには、じめん技がダメージにならない", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["じしん", "げきりん"] },
+      defender: { name: "ラティアス" },
+    });
+
+    expect(results.map((r) => r.move)).toEqual(["Outrage"]);
+  });
+
+  it("計算エンジンに無い専用技マグマストームは、0 ダメージを返さず未対応のエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ヒードラン" },
+        defender: { name: "ガブリアス" },
+        moveName: "マグマストーム",
+      }),
+    ).toThrow("技「マグマストーム」は計算エンジンが未対応のため計算できません。");
   });
 });

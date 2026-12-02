@@ -524,6 +524,312 @@ describe("get_pokemon_info", () => {
     );
   });
 
+  describe("レギュレーション M-D の追加ポケモンとメガシンカ", () => {
+    it.each([
+      {
+        nameJa: "ブーピッグ",
+        name: "Grumpig",
+        types: ["Psychic"],
+        baseStats: { hp: 80, atk: 45, def: 65, spa: 90, spd: 110, spe: 80 },
+        weightkg: 71.5,
+        abilities: ["Thick Fat", "Own Tempo", "Gluttony"],
+      },
+      {
+        nameJa: "フライゴン",
+        name: "Flygon",
+        types: ["Ground", "Dragon"],
+        baseStats: { hp: 80, atk: 100, def: 80, spa: 80, spd: 80, spe: 100 },
+        weightkg: 82,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "ザングース",
+        name: "Zangoose",
+        types: ["Normal"],
+        baseStats: { hp: 73, atk: 115, def: 60, spa: 60, spd: 60, spe: 90 },
+        weightkg: 40.3,
+        abilities: ["Immunity", "Toxic Boost"],
+      },
+      {
+        nameJa: "ハブネーク",
+        name: "Seviper",
+        types: ["Poison"],
+        baseStats: { hp: 73, atk: 100, def: 60, spa: 100, spd: 60, spe: 65 },
+        weightkg: 52.5,
+        abilities: ["Shed Skin", "Infiltrator"],
+      },
+      {
+        nameJa: "カクレオン",
+        name: "Kecleon",
+        types: ["Normal"],
+        baseStats: { hp: 60, atk: 90, def: 70, spa: 60, spd: 120, spe: 40 },
+        weightkg: 22,
+        abilities: ["Color Change", "Protean"],
+      },
+      {
+        nameJa: "レジロック",
+        name: "Regirock",
+        types: ["Rock"],
+        baseStats: { hp: 80, atk: 100, def: 200, spa: 50, spd: 100, spe: 50 },
+        weightkg: 230,
+        abilities: ["Clear Body", "Sturdy"],
+      },
+      {
+        nameJa: "レジアイス",
+        name: "Regice",
+        types: ["Ice"],
+        baseStats: { hp: 80, atk: 50, def: 100, spa: 100, spd: 200, spe: 50 },
+        weightkg: 175,
+        abilities: ["Clear Body", "Ice Body"],
+      },
+      {
+        nameJa: "レジスチル",
+        name: "Registeel",
+        types: ["Steel"],
+        baseStats: { hp: 80, atk: 75, def: 150, spa: 75, spd: 150, spe: 50 },
+        weightkg: 205,
+        abilities: ["Clear Body", "Light Metal"],
+      },
+      {
+        nameJa: "ラティアス",
+        name: "Latias",
+        types: ["Dragon", "Psychic"],
+        baseStats: { hp: 80, atk: 80, def: 90, spa: 110, spd: 130, spe: 110 },
+        weightkg: 40,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "メガラティアス",
+        name: "Latias-Mega",
+        types: ["Dragon", "Psychic"],
+        baseStats: { hp: 80, atk: 100, def: 120, spa: 140, spd: 150, spe: 110 },
+        weightkg: 52,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "ラティオス",
+        name: "Latios",
+        types: ["Dragon", "Psychic"],
+        baseStats: { hp: 80, atk: 90, def: 80, spa: 130, spd: 110, spe: 110 },
+        weightkg: 60,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "メガラティオス",
+        name: "Latios-Mega",
+        types: ["Dragon", "Psychic"],
+        baseStats: { hp: 80, atk: 130, def: 100, spa: 160, spd: 120, spe: 110 },
+        weightkg: 70,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "ポリゴンＺ",
+        name: "Porygon-Z",
+        types: ["Normal"],
+        baseStats: { hp: 85, atk: 80, def: 70, spa: 135, spd: 75, spe: 90 },
+        weightkg: 34,
+        abilities: ["Adaptability", "Download", "Analytic"],
+      },
+      {
+        nameJa: "ヒードラン",
+        name: "Heatran",
+        types: ["Fire", "Steel"],
+        baseStats: { hp: 91, atk: 90, def: 106, spa: 130, spd: 106, spe: 77 },
+        weightkg: 430,
+        abilities: ["Flash Fire", "Flame Body"],
+      },
+      {
+        nameJa: "メガヒードラン",
+        name: "Heatran-Mega",
+        types: ["Fire", "Steel"],
+        baseStats: { hp: 91, atk: 120, def: 106, spa: 175, spd: 141, spe: 67 },
+        weightkg: 570,
+        abilities: ["Water Compaction"],
+      },
+      {
+        nameJa: "レジギガス",
+        name: "Regigigas",
+        types: ["Normal"],
+        baseStats: { hp: 110, atk: 160, def: 110, spa: 80, spd: 110, spe: 100 },
+        weightkg: 420,
+        abilities: ["Slow Start"],
+      },
+      {
+        nameJa: "フリージオ",
+        name: "Cryogonal",
+        types: ["Ice"],
+        baseStats: { hp: 80, atk: 50, def: 50, spa: 95, spd: 135, spe: 105 },
+        weightkg: 148,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "コバルオン",
+        name: "Cobalion",
+        types: ["Steel", "Fighting"],
+        baseStats: { hp: 91, atk: 90, def: 129, spa: 90, spd: 72, spe: 108 },
+        weightkg: 250,
+        abilities: ["Justified"],
+      },
+      {
+        nameJa: "テラキオン",
+        name: "Terrakion",
+        types: ["Rock", "Fighting"],
+        baseStats: { hp: 91, atk: 129, def: 90, spa: 72, spd: 90, spe: 108 },
+        weightkg: 260,
+        abilities: ["Justified"],
+      },
+      {
+        nameJa: "ビリジオン",
+        name: "Virizion",
+        types: ["Grass", "Fighting"],
+        baseStats: { hp: 91, atk: 90, def: 72, spa: 90, spd: 129, spe: 108 },
+        weightkg: 200,
+        abilities: ["Justified"],
+      },
+      {
+        nameJa: "ゲッコウガ(きずなへんげ)",
+        name: "Greninja-Bond",
+        types: ["Water", "Dark"],
+        baseStats: { hp: 72, atk: 95, def: 67, spa: 103, spd: 71, spe: 122 },
+        weightkg: 40,
+        abilities: ["Battle Bond"],
+      },
+      {
+        nameJa: "レジエレキ",
+        name: "Regieleki",
+        types: ["Electric"],
+        baseStats: { hp: 80, atk: 100, def: 50, spa: 100, spd: 50, spe: 200 },
+        weightkg: 145,
+        abilities: ["Transistor"],
+      },
+      {
+        nameJa: "レジドラゴ",
+        name: "Regidrago",
+        types: ["Dragon"],
+        baseStats: { hp: 200, atk: 100, def: 50, spa: 100, spd: 50, spe: 80 },
+        weightkg: 200,
+        abilities: ["Dragon's Maw"],
+      },
+      {
+        nameJa: "タギングル",
+        name: "Grafaiai",
+        types: ["Poison", "Normal"],
+        baseStats: { hp: 63, atk: 95, def: 65, spa: 80, spd: 72, spe: 110 },
+        weightkg: 27.2,
+        abilities: ["Unburden", "Poison Touch", "Prankster"],
+      },
+      {
+        nameJa: "カラミンゴ",
+        name: "Flamigo",
+        types: ["Flying", "Fighting"],
+        baseStats: { hp: 82, atk: 115, def: 74, spa: 75, spd: 64, spe: 90 },
+        weightkg: 37,
+        abilities: ["Scrappy", "Tangled Feet", "Costar"],
+      },
+      {
+        nameJa: "ヘイラッシャ",
+        name: "Dondozo",
+        types: ["Water"],
+        baseStats: { hp: 150, atk: 100, def: 115, spa: 65, spd: 65, spe: 35 },
+        weightkg: 220,
+        abilities: ["Unaware", "Oblivious", "Water Veil"],
+      },
+      {
+        nameJa: "シャリタツ(そったすがた)",
+        name: "Tatsugiri",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
+        weightkg: 8,
+        abilities: ["Commander", "Storm Drain"],
+      },
+      {
+        nameJa: "シャリタツ(たれたすがた)",
+        name: "Tatsugiri-Droopy",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
+        weightkg: 8,
+        abilities: ["Commander", "Storm Drain"],
+      },
+      {
+        nameJa: "シャリタツ(のびたすがた)",
+        name: "Tatsugiri-Stretchy",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
+        weightkg: 8,
+        abilities: ["Commander", "Storm Drain"],
+      },
+      {
+        nameJa: "メガシャリタツ(そったすがた)",
+        name: "Tatsugiri-Curly-Mega",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
+        weightkg: 24,
+        abilities: ["Special Order"],
+      },
+      {
+        nameJa: "メガシャリタツ(たれたすがた)",
+        name: "Tatsugiri-Droopy-Mega",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
+        weightkg: 24,
+        abilities: ["Special Order"],
+      },
+      {
+        nameJa: "メガシャリタツ(のびたすがた)",
+        name: "Tatsugiri-Stretchy-Mega",
+        types: ["Dragon", "Water"],
+        baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
+        weightkg: 24,
+        abilities: ["Special Order"],
+      },
+    ])(
+      "$nameJa（$name）の types / baseStats / abilities / weightkg が取得でき、日本語名で解決できる",
+      ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
+        const englishName = pokemonNameResolver.toEnglish(nameJa);
+        expect(englishName).toBe(name);
+
+        const entry = pokemonById.get(toDataId(englishName!));
+        expect(entry!.types).toEqual(types);
+        expect(entry!.baseStats).toEqual(baseStats);
+        expect(entry!.weightkg).toBe(weightkg);
+        expect(entry!.abilities).toEqual(abilities);
+      },
+    );
+
+    it.each([
+      { name: "Latias", otherFormes: ["Latias-Mega"] },
+      { name: "Latios", otherFormes: ["Latios-Mega"] },
+      { name: "Heatran", otherFormes: ["Heatran-Mega"] },
+      { name: "Greninja", otherFormes: ["Greninja-Bond", "Greninja-Mega"] },
+      {
+        name: "Tatsugiri",
+        otherFormes: [
+          "Tatsugiri-Droopy",
+          "Tatsugiri-Stretchy",
+          "Tatsugiri-Curly-Mega",
+          "Tatsugiri-Droopy-Mega",
+          "Tatsugiri-Stretchy-Mega",
+        ],
+      },
+    ])("$name の otherFormes が追加したフォルムを指す", ({ name, otherFormes }) => {
+      expect(pokemonById.get(toDataId(name))!.otherFormes).toEqual(otherFormes);
+    });
+
+    it.each([
+      { name: "Latias-Mega", baseSpecies: "Latias" },
+      { name: "Latios-Mega", baseSpecies: "Latios" },
+      { name: "Heatran-Mega", baseSpecies: "Heatran" },
+      { name: "Greninja-Bond", baseSpecies: "Greninja" },
+      { name: "Tatsugiri-Droopy", baseSpecies: "Tatsugiri" },
+      { name: "Tatsugiri-Stretchy", baseSpecies: "Tatsugiri" },
+      { name: "Tatsugiri-Curly-Mega", baseSpecies: "Tatsugiri" },
+      { name: "Tatsugiri-Droopy-Mega", baseSpecies: "Tatsugiri" },
+      { name: "Tatsugiri-Stretchy-Mega", baseSpecies: "Tatsugiri" },
+    ])("$name の baseSpecies が $baseSpecies になる", ({ name, baseSpecies }) => {
+      expect(pokemonById.get(toDataId(name))!.baseSpecies).toBe(baseSpecies);
+    });
+  });
+
   describe("英語名での情報取得", () => {
     it("英語名からポケモン情報が取得できる", () => {
       const inputName = "Garchomp";

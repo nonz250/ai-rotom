@@ -99,6 +99,55 @@ describe("get_ability_info logic", () => {
     );
   });
 
+  describe("レギュレーション M-D で追加した特性 8 件", () => {
+    it.each([
+      { nameJa: "しれいとう", name: "Commander" },
+      { nameJa: "きょうえん", name: "Costar" },
+      { nameJa: "ダウンロード", name: "Download" },
+      { nameJa: "りゅうのあぎと", name: "Dragon's Maw" },
+      { nameJa: "とくじょう", name: "Special Order" },
+      { nameJa: "どくぼうそう", name: "Toxic Boost" },
+      { nameJa: "トランジスタ", name: "Transistor" },
+      { nameJa: "みずがため", name: "Water Compaction" },
+    ])(
+      "$nameJa（$name）が日英双方向で解決でき、desc / shortDesc が取得できる",
+      ({ nameJa, name }) => {
+        expect(abilityNameResolver.toEnglish(nameJa)).toBe(name);
+        expect(abilityNameResolver.toJapanese(name)).toBe(nameJa);
+
+        const entry = abilitiesById.get(toDataId(name));
+        expect(entry!.desc.length).toBeGreaterThan(0);
+        expect(entry!.shortDesc.length).toBeGreaterThan(0);
+      },
+    );
+
+    it("とくじょうは登場時にとくこうを 1 段階上げる", () => {
+      const entry = abilitiesById.get(toDataId("Special Order"));
+      expect(entry!.shortDesc).toBe("On switch-in, this Pokemon's Sp. Atk is raised by 1 stage.");
+    });
+
+    it("みずがためはみずタイプの技でダメージを受けるとぼうぎょを 2 段階上げる", () => {
+      const entry = abilitiesById.get(toDataId("Water Compaction"));
+      expect(entry!.shortDesc).toBe(
+        "This Pokemon's Defense is raised 2 stages after it is damaged by a Water-type move.",
+      );
+    });
+  });
+
+  describe("2026 年 12 月 2 日のバランス調整", () => {
+    it("もらいびの効果説明に、ほのおの威力アップがメガシンカ後も続くことが書かれている", () => {
+      const entry = abilitiesById.get(toDataId(abilityNameResolver.toEnglish("もらいび")!));
+      expect(entry!.desc).toContain("kept even if this Pokemon Mega Evolves");
+      expect(entry!.shortDesc).toContain("kept after Mega Evolution");
+    });
+
+    it("すじがねいりの効果説明に、みがわりを無視することが書かれている", () => {
+      const entry = abilitiesById.get(toDataId(abilityNameResolver.toEnglish("すじがねいり")!));
+      expect(entry!.desc).toContain("ignore substitutes");
+      expect(entry!.shortDesc).toContain("ignore substitutes");
+    });
+  });
+
   describe("存在しない特性", () => {
     it("toEnglish で存在しない日本語名は undefined を返す", () => {
       const result = abilityNameResolver.toEnglish("ない特性");
