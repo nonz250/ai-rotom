@@ -94,6 +94,26 @@ describe("get_move_info logic", () => {
     });
   });
 
+  describe("2026 年 12 月 2 日のバランス調整", () => {
+    it.each([
+      { nameJa: "いやなおと", accuracy: 100 },
+      { nameJa: "いわなだれ", accuracy: 95 },
+      { nameJa: "はがねのつばさ", accuracy: 100 },
+      { nameJa: "きんぞくおん", accuracy: 100 },
+      { nameJa: "こおりのいぶき", accuracy: 100 },
+    ])("$nameJa の命中は $accuracy になっている", ({ nameJa, accuracy }) => {
+      const entry = movesById.get(toDataId(moveNameResolver.toEnglish(nameJa)!));
+      expect(entry!.accuracy).toBe(accuracy);
+    });
+
+    it("いわなだれは威力 75 のまま、ひるみの確率が 20% になっている", () => {
+      const entry = movesById.get(toDataId("Rock Slide"));
+      expect(entry!.basePower).toBe(75);
+      expect(entry!.desc).toContain("20% chance to make the target flinch");
+      expect(entry!.shortDesc).toContain("20% chance");
+    });
+  });
+
   describe("追加した専用技 13 件", () => {
     // 件数が多いため table-driven に統一する
     it.each([
