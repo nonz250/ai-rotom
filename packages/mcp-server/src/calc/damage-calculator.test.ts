@@ -92,18 +92,39 @@ describe("@smogon/calc Champions integration", () => {
 
 describe("items.json と計算エンジンの持ち物データの突合", () => {
   const gen = Generations.get(CHAMPIONS_GEN_NUM);
+  // 実行時は英語名を toID した値で引くため、id 列ではなく name から照合する。
+  const missingItems = championsItems.filter(
+    (item) => gen.items.get(toID(item.name)) === undefined,
+  );
 
-  it("items.json の全持ち物が gen0 の内蔵持ち物データに存在する", () => {
-    // gen0 の威力補正処理は防御側の持ち物を gen.items.get(...)! で非 null 前提に参照する。
-    // 内蔵に無い持ち物を持たせると、はたきおとすに限らずその防御側への全計算が
-    // TypeError で落ちる。実行時は英語名を toID した値で引くため、id 列ではなく
-    // name から照合する。
-    const missingIds = championsItems
-      .map((item) => toID(item.name))
-      .filter((id) => gen.items.get(id) === undefined);
-
-    expect(missingIds).toEqual([]);
+  it("計算エンジンの内蔵持ち物に無いのは、レギュレーション M-D で足した 12 件だけ", () => {
+    expect(missingItems.map((item) => item.id).sort()).toEqual([
+      "adrenalineorb",
+      "assaultvest",
+      "choiceband",
+      "choicespecs",
+      "flameorb",
+      "heatranite",
+      "latiasite",
+      "latiosite",
+      "mirrorherb",
+      "tatsugirinite",
+      "toxicorb",
+      "weaknesspolicy",
+    ]);
   });
+
+  it.each(missingItems.map((item) => item.nameJa!))(
+    "計算エンジンの内蔵に無い持ち物「%s」を防御側が持っていても、はたきおとすの計算が落ちない",
+    (itemJa) => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "サーフゴー", item: itemJa },
+        moveName: "はたきおとす",
+      });
+      expect(result.max).toBeGreaterThan(0);
+    },
+  );
 });
 
 describe("DamageCalculatorAdapter", () => {
