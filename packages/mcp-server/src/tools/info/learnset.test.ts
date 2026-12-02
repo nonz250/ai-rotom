@@ -108,6 +108,53 @@ describe("get_learnset logic", () => {
       expect(learnset).toContain(toDataId(moveEn!));
     });
   });
+  describe("レギュレーション M-D の追加ポケモン 23 種", () => {
+    // 件数は攻略サイトのチャンピオンズ図鑑に載っている技の数
+    it.each([
+      { id: "cobalion", count: 56 },
+      { id: "cryogonal", count: 46 },
+      { id: "dondozo", count: 40 },
+      { id: "flamigo", count: 49 },
+      { id: "flygon", count: 78 },
+      { id: "grafaiai", count: 55 },
+      { id: "grumpig", count: 83 },
+      { id: "heatran", count: 58 },
+      { id: "kecleon", count: 58 },
+      { id: "latias", count: 81 },
+      { id: "latios", count: 80 },
+      { id: "porygonz", count: 55 },
+      { id: "regice", count: 52 },
+      { id: "regidrago", count: 37 },
+      { id: "regieleki", count: 43 },
+      { id: "regigigas", count: 55 },
+      { id: "regirock", count: 59 },
+      { id: "registeel", count: 58 },
+      { id: "seviper", count: 76 },
+      { id: "tatsugiri", count: 32 },
+      { id: "terrakion", count: 53 },
+      { id: "virizion", count: 56 },
+      { id: "zangoose", count: 78 },
+    ])("$id の learnset が $count 件になる", ({ id, count }) => {
+      expect(championsLearnsets[id].length).toBe(count);
+    });
+
+    it.each([
+      { pokemonJa: "ヒードラン", moveJa: "マグマストーム" },
+      { pokemonJa: "ラティアス", moveJa: "ミストボール" },
+      { pokemonJa: "ラティオス", moveJa: "ラスターパージ" },
+      { pokemonJa: "レジギガス", moveJa: "にぎりつぶす" },
+      { pokemonJa: "レジエレキ", moveJa: "サンダープリズン" },
+      { pokemonJa: "レジドラゴ", moveJa: "ドラゴンエナジー" },
+      { pokemonJa: "ヘイラッシャ", moveJa: "いっちょうあがり" },
+      { pokemonJa: "タギングル", moveJa: "うつしえ" },
+      { pokemonJa: "ポリゴンＺ", moveJa: "テクスチャー２" },
+    ])("$pokemonJa は専用技「$moveJa」を覚える", ({ pokemonJa, moveJa }) => {
+      const pokemonEn = pokemonNameResolver.toEnglish(pokemonJa);
+      const moveEn = moveNameResolver.toEnglish(moveJa);
+      expect(championsLearnsets[toDataId(pokemonEn!)]).toContain(toDataId(moveEn!));
+    });
+  });
+
   describe("2026 年 12 月 2 日のバランス調整で使えるようになった技", () => {
     it.each([
       { moveJa: "じこあんじ", pokemonIds: ["alakazam", "starmie", "mrmime", "mawile", "altaria", "castform", "absol", "roserade", "weavile", "rotom", "rotomheat", "rotomwash", "rotomfrost", "rotomfan", "rotommow", "liepard", "musharna", "audino", "cofagrigus", "slurpuff", "drampa", "annihilape"] },
