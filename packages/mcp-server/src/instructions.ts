@@ -114,7 +114,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 ## 計算・分析系ツールでの ability / item 指定
 
 - 計算・対面分析系ツール (calculate_damage_single / calculate_damage_all_moves / calculate_damage_party_matchup / analyze_damage_range / analyze_matchup / analyze_selection) を呼ぶ前に、攻撃側・防御側の ability / item を確認してから指定すること。
-- 省略時の挙動: ability は通常特性 (pokemon.json の abilities[0]) が自動設定され、item は持ち物なし扱いとなる。そのためメガシンカ・こだわり系・半減きのみ・ちからのハチマキ 等が反映されず、実戦想定の build と乖離した結果になる。
+- 省略時の挙動: ability は通常特性 (pokemon.json の abilities[0]) が自動設定され、item は持ち物なし扱いとなる。そのためメガシンカ・こだわりスカーフ・半減きのみ・ちからのハチマキ 等が反映されず、実戦想定の build と乖離した結果になる。
 - 正確な計算のためには ability / item を明示的に指定することを強く推奨する。
 - 一方で、育成データ (evs・nature) が不明な場合は省略してよい (デフォルト値で計算)。
 `.trim();
