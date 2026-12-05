@@ -334,12 +334,12 @@ describe("analyze_damage_range の計算エンジン未対応の技", () => {
     registerDamageRangeTool(mockServer);
 
     const res = await handler!({
-      attacker: { name: "ヒードラン" },
-      defender: { name: "ガブリアス" },
-      moveName: "マグマストーム",
+      attacker: { name: "ガブリアス" },
+      defender: { name: "サーフゴー" },
+      moveName: "たいあたり",
     });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「マグマストーム」は計算エンジンが未対応のため計算できません。");
+    expect(res.content[0].text).toContain("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
 });
