@@ -92,39 +92,15 @@ describe("@smogon/calc Champions integration", () => {
 
 describe("items.json と計算エンジンの持ち物データの突合", () => {
   const gen = Generations.get(CHAMPIONS_GEN_NUM);
-  // 実行時は英語名を toID した値で引くため、id 列ではなく name から照合する。
-  const missingItems = championsItems.filter(
-    (item) => gen.items.get(toID(item.name)) === undefined,
-  );
 
-  it("計算エンジンの内蔵持ち物に無いのは、レギュレーション M-D で足した 12 件だけ", () => {
-    expect(missingItems.map((item) => item.id).sort()).toEqual([
-      "adrenalineorb",
-      "assaultvest",
-      "choiceband",
-      "choicespecs",
-      "flameorb",
-      "heatranite",
-      "latiasite",
-      "latiosite",
-      "mirrorherb",
-      "tatsugirinite",
-      "toxicorb",
-      "weaknesspolicy",
-    ]);
+  it("items.json の持ち物はすべて計算エンジンが持っている", () => {
+    // 実行時は英語名を toID した値で引くため、id 列ではなく name から照合する。
+    const missingItems = championsItems.filter(
+      (item) => gen.items.get(toID(item.name)) === undefined,
+    );
+
+    expect(missingItems.map((item) => item.id)).toEqual([]);
   });
-
-  it.each(missingItems.map((item) => item.nameJa!))(
-    "計算エンジンの内蔵に無い持ち物「%s」を防御側が持っていても、はたきおとすの計算が落ちない",
-    (itemJa) => {
-      const result = damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: { name: "サーフゴー", item: itemJa },
-        moveName: "はたきおとす",
-      });
-      expect(result.max).toBeGreaterThan(0);
-    },
-  );
 });
 
 describe("DamageCalculatorAdapter", () => {
@@ -896,13 +872,19 @@ describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケ�
     expect(results.map((r) => r.move)).toEqual(["Outrage"]);
   });
 
-  it("計算エンジンに無い専用技マグマストームは、0 ダメージを返さず未対応のエラーになる", () => {
-    expect(() =>
-      damageCalculator.calculate({
-        attacker: { name: "ヒードラン" },
-        defender: { name: "ガブリアス" },
-        moveName: "マグマストーム",
-      }),
-    ).toThrow("技「マグマストーム」は計算エンジンが未対応のため計算できません。");
+  it("ヒードランの専用技マグマストームを、タイプ一致のほのお技として計算する", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ヒードラン" },
+      defender: { name: "ガブリアス" },
+      moveName: "マグマストーム",
+    });
+
+    // ほのおはドラゴンに半減、じめんに等倍
+    const FIRE_VS_DRAGON_GROUND_MULTIPLIER = 0.5;
+    expect(result.move).toBe("Magma Storm");
+    expect(result.moveType).toBe("Fire");
+    expect(result.isStab).toBe(true);
+    expect(result.typeMultiplier).toBe(FIRE_VS_DRAGON_GROUND_MULTIPLIER);
+    expect(result.min).toBeGreaterThan(0);
   });
 });

@@ -36,15 +36,17 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## パッケージの境界
 
-- `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` は、どのパッケージからも使うルート直下の資産
+- `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` と `vendor/` は、どのパッケージからも使うルート直下の資産
 - `shared/` は package.json を持たないソースディレクトリで、alias で参照する。mcp-server の `dist` に bundle して配るので、npm パッケージにしない
 - shared は mcp-server を import しない。具象データが必要なら `PokemonEntryProvider` や `LearnsetProvider` のように DI で受ける。ランタイム依存は `@smogon/calc` と `zod` だけにする
 - remote-server が mcp-server から使ってよいのは `@ai-rotom/mcp-core`（`packages/mcp-server/src/core.ts`）に出したものだけ。wrangler などの Workers 用の依存を mcp-server に入れない
-- remote-server は第三者パッケージの版を自分で宣言しない。mcp-server の `dependencies` から hoist されたものをバンドルする。別々に固定すると版がずれ、MCP SDK が 2 つ入って Worker 内で混ざる
+- remote-server は第三者パッケージの版を自分で宣言しない。mcp-server の `dependencies` と、ルートが `vendor/` から入れた計算エンジンを、hoist されたまま使ってバンドルする。別々に固定すると版がずれ、MCP SDK が 2 つ入って Worker 内で混ざる
 
 ## 配布物の依存
 
-- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）だけ。第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
+- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）と、`vendor/` に取り込んだ計算エンジンだけ。それ以外の第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
+- 計算エンジン `@smogon/calc` は、npm に未リリースの上流 master を `scripts/vendor-smogon-calc.sh` でビルドして `vendor/smogon-calc/` に置き、ルートの `devDependencies` から `file:` で参照している。`dependencies` に書くと利用者環境で解決できないのでバンドルする。上流が npm にリリースしたら、`vendor/` を消して mcp-server の `dependencies` に戻す
+- `vendor/smogon-calc/` は手で編集しない。スクリプトを同じコミットで再実行して `git diff` が出ないことで、上流のソースから組み立てたものだと確かめられる
 - alias の paths は `tsconfig.base.json` に集約し、各パッケージは extends するだけにする。新しいパッケージを足すときに alias を書き直さずに済む
 - mcp-server の `tsconfig.json` は `rootDir: "../.."` にしている。alias で shared や data のファイルがプログラムに入っても TS6059 にならないようにするため
 

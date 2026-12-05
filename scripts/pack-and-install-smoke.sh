@@ -32,7 +32,6 @@ readonly EXTRACTED_PACKAGE_SUBDIR='package'
 readonly EXPECTED_RUNTIME_DEPENDENCIES=(
   '@modelcontextprotocol/sdk'
   '@pokesol/pokesol-text-parser-ts'
-  '@smogon/calc'
   'zod'
 )
 
