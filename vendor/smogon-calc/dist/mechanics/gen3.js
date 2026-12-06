@@ -375,4 +375,3 @@ function calculateFinalModsADV(baseDamage, attacker, move, field, desc, isCritic
     }
     return baseDamage;
 }
-//# sourceMappingURL=gen3.js.map

@@ -930,4 +930,3 @@ function toDisplay(notation, a, b, f) {
     if (f === void 0) { f = 1; }
     return notation === '%' ? Math.floor((a * (1000 / f)) / b) / 10 : Math.floor((a * (48 / f)) / b);
 }
-//# sourceMappingURL=desc.js.map

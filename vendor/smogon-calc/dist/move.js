@@ -243,4 +243,3 @@ var MAXMOVES_TYPING = {
     Steel: 'Steelspike',
     Water: 'Geyser'
 };
-//# sourceMappingURL=move.js.map

@@ -234,4 +234,3 @@ var Pokemon = (function () {
     return Pokemon;
 }());
 exports.Pokemon = Pokemon;
-//# sourceMappingURL=pokemon.js.map

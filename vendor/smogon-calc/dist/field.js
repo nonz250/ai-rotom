@@ -113,4 +113,3 @@ var Side = (function () {
     return Side;
 }());
 exports.Side = Side;
-//# sourceMappingURL=field.js.map

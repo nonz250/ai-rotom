@@ -846,4 +846,3 @@ exports.calculateFinalModsChampions = calculateFinalModsChampions;
 function hasTerrainSeed(pokemon) {
     return pokemon.hasItem('Electric Seed', 'Misty Seed', 'Grassy Seed', 'Psychic Seed');
 }
-//# sourceMappingURL=champions.js.map

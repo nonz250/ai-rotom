@@ -622,4 +622,3 @@ function getSimpleModifiedStat(stat, mod) {
         ? Math.floor((stat * (2 + simpleMod)) / 2)
         : simpleMod < 0 ? Math.floor((stat * 2) / (2 - simpleMod)) : stat;
 }
-//# sourceMappingURL=gen4.js.map

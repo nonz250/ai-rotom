@@ -9,9 +9,11 @@
 #
 # The build follows the upstream release steps: install the locked devDependencies
 # of calc/ and compile with its own tsc. Building the commit tagged as v0.12.0 this
-# way reproduces the dist of the npm release byte for byte, so rerunning this script
-# with the commit recorded in vendor/smogon-calc/package.json and checking
-# `git diff --exit-code vendor/` verifies the vendored files.
+# way reproduces the dist of the npm release byte for byte, except for the browser
+# bundles and source maps that this script leaves out and the sourceMappingURL
+# comments that point to them. Rerunning this script with the commit recorded in
+# vendor/smogon-calc/package.json and checking `git diff --exit-code vendor/`
+# therefore verifies the vendored files.
 
 set -euo pipefail
 
@@ -55,6 +57,19 @@ for excluded in "${EXCLUDED_BUILD_OUTPUTS[@]}"; do
   rm -rf "${CALC_DIR}/dist/${excluded}"
 done
 find "${CALC_DIR}/dist" -name '*.map' -delete
+# map を消したので、それを指す末尾の sourceMappingURL も外す。残すと Vite が
+# 存在しない map を読みに行き、テストのたびにスタックトレースをログに出す。
+node --input-type=module -e "
+  import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+  import { join } from 'node:path';
+  const [distDir] = process.argv.slice(1);
+  for (const entry of readdirSync(distDir, { recursive: true })) {
+    if (!entry.endsWith('.js')) continue;
+    const path = join(distDir, entry);
+    const source = readFileSync(path, 'utf8');
+    writeFileSync(path, source.replace(/^\/\/# sourceMappingURL=.*$/m, ''));
+  }
+" "${CALC_DIR}/dist"
 
 echo ">>> write ${VENDOR_DIR}"
 rm -rf "${VENDOR_DIR}"

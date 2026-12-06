@@ -124,4 +124,3 @@ for (var nature in exports.NATURES) {
     var n = new Nature(nature, exports.NATURES[nature]);
     NATURES_BY_ID[n.id] = n;
 }
-//# sourceMappingURL=natures.js.map

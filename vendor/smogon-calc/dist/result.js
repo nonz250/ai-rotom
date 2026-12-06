@@ -113,4 +113,3 @@ function multiDamageRange(damage) {
     return [d[0], d[d.length - 1]];
 }
 exports.multiDamageRange = multiDamageRange;
-//# sourceMappingURL=result.js.map

@@ -273,4 +273,3 @@ function calculateRBYGSC(gen, attacker, defender, move, field) {
     return result;
 }
 exports.calculateRBYGSC = calculateRBYGSC;
-//# sourceMappingURL=gen12.js.map

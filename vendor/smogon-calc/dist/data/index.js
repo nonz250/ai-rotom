@@ -27,4 +27,3 @@ var Generation = (function () {
     }
     return Generation;
 }());
-//# sourceMappingURL=index.js.map

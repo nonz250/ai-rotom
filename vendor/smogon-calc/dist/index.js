@@ -96,4 +96,3 @@ __createBinding(exports, types_1, "TYPE_CHART");
 var stats_1 = require("./stats");
 __createBinding(exports, stats_1, "STATS");
 __createBinding(exports, stats_1, "Stats");
-//# sourceMappingURL=index.js.map

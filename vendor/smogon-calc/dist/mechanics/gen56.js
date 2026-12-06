@@ -846,4 +846,3 @@ function calculateFinalModsBWXY(gen, attacker, defender, move, field, desc, isCr
     }
     return finalMods;
 }
-//# sourceMappingURL=gen56.js.map
