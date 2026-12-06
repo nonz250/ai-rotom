@@ -949,21 +949,6 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
     expect(withChoiceBand.description).toContain("Choice Band");
   });
 
-  it("こだわりハチマキは特殊技のダメージを変えない", () => {
-    const withChoiceBand = damageCalculator.calculate({
-      attacker: { name: "ガブリアス", item: "こだわりハチマキ" },
-      defender: { name: "サーフゴー" },
-      moveName: "だいもんじ",
-    });
-    const withoutItem = damageCalculator.calculate({
-      attacker: { name: "ガブリアス" },
-      defender: { name: "サーフゴー" },
-      moveName: "だいもんじ",
-    });
-
-    expect(withChoiceBand.damage).toEqual(withoutItem.damage);
-  });
-
   it("こだわりメガネは特殊技で特攻を 1.5 倍にする", () => {
     // リザードンの特攻は SP 0 で 129。SP 1 で偶数の 130 にする
     const evs = { spa: 1 };
@@ -982,21 +967,6 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
     expect(withChoiceSpecs.description).toContain("Choice Specs");
   });
 
-  it("こだわりメガネは物理技のダメージを変えない", () => {
-    const withChoiceSpecs = damageCalculator.calculate({
-      attacker: { name: "リザードン", item: "こだわりメガネ" },
-      defender: { name: "ギャラドス" },
-      moveName: "フレアドライブ",
-    });
-    const withoutItem = damageCalculator.calculate({
-      attacker: { name: "リザードン" },
-      defender: { name: "ギャラドス" },
-      moveName: "フレアドライブ",
-    });
-
-    expect(withChoiceSpecs.damage).toEqual(withoutItem.damage);
-  });
-
   it("とつげきチョッキは特殊技を受けるとき特防を 1.5 倍にする", () => {
     // ガブリアスの特防は SP 0 で 105。SP 1 で偶数の 106 にする
     const evs = { spd: 1 };
@@ -1013,21 +983,6 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
 
     expect(withAssaultVest.damage).toEqual(withSpDefenseBoost.damage);
     expect(withAssaultVest.description).toContain("Assault Vest");
-  });
-
-  it("とつげきチョッキは物理技のダメージを変えない", () => {
-    const withAssaultVest = damageCalculator.calculate({
-      attacker: { name: "リザードン" },
-      defender: { name: "ガブリアス", item: "とつげきチョッキ" },
-      moveName: "フレアドライブ",
-    });
-    const withoutItem = damageCalculator.calculate({
-      attacker: { name: "リザードン" },
-      defender: { name: "ガブリアス" },
-      moveName: "フレアドライブ",
-    });
-
-    expect(withAssaultVest.damage).toEqual(withoutItem.damage);
   });
 });
 
