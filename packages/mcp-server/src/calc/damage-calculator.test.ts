@@ -836,7 +836,7 @@ describe("DamageCalculatorAdapter.resolveMoveNames", () => {
 });
 
 describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケモン", () => {
-  it("計算エンジンに無いメガヒードランも、pokemon.json の種族値と特性で計算する", () => {
+  it("メガヒードランは、pokemon.json の種族値と特性で計算する", () => {
     const { pokemon } = damageCalculator.createPokemonObject({ name: "メガヒードラン" });
 
     // 種族値 HP 91・とくこう 175、Lv50・個体値 31・SP 0・性格補正なしの実数値
