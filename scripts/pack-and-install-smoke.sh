@@ -47,6 +47,7 @@ readonly EXPECTED_TOP_LEVEL_ENTRIES=(
 
 readonly REQUIRED_LICENSE_FILES=(
   'LICENSE'
+  'dist/LICENSE.smogon-calc'
 )
 
 # 起動後この秒数だけ生存していれば、依存解決は通ったと判断する。
@@ -128,7 +129,7 @@ if [[ "${ACTUAL_TOP_LEVEL}" != "${EXPECTED_TOP_LEVEL}" ]]; then
 fi
 echo "  OK: top-level entries are exactly as expected"
 
-echo ">>> Step 5/8: verify LICENSE is shipped"
+echo ">>> Step 5/8: verify license files are shipped"
 for required_file in "${REQUIRED_LICENSE_FILES[@]}"; do
   if [[ ! -f "${PACKAGE_DIR}/${required_file}" ]]; then
     echo "::error::missing required file in published tarball: ${required_file}" >&2
