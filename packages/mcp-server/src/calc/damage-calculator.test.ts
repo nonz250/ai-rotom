@@ -928,6 +928,9 @@ describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケ�
   });
 });
 
+const ONE_STAGE_BOOST = 1;
+const SP_TO_MAKE_STAT_EVEN = 1;
+
 describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した持ち物", () => {
   // ランク +1 も持ち物も能力値を 1.5 倍にする。能力値が偶数なら端数が出ず、
   // ランク +1 と同じダメージになることで 1.5 倍が掛かったと確かめられる。
@@ -940,7 +943,7 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
       moveName: "じしん",
     });
     const withAttackBoost = damageCalculator.calculate({
-      attacker: { name: "ガブリアス", boosts: { atk: 1 } },
+      attacker: { name: "ガブリアス", boosts: { atk: ONE_STAGE_BOOST } },
       defender: { name: "サーフゴー" },
       moveName: "じしん",
     });
@@ -951,14 +954,14 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
 
   it("こだわりメガネは特殊技で特攻を 1.5 倍にする", () => {
     // リザードンの特攻は SP 0 で 129。SP 1 で偶数の 130 にする
-    const evs = { spa: 1 };
+    const evs = { spa: SP_TO_MAKE_STAT_EVEN };
     const withChoiceSpecs = damageCalculator.calculate({
       attacker: { name: "リザードン", evs, item: "こだわりメガネ" },
       defender: { name: "ギャラドス" },
       moveName: "かえんほうしゃ",
     });
     const withSpAttackBoost = damageCalculator.calculate({
-      attacker: { name: "リザードン", evs, boosts: { spa: 1 } },
+      attacker: { name: "リザードン", evs, boosts: { spa: ONE_STAGE_BOOST } },
       defender: { name: "ギャラドス" },
       moveName: "かえんほうしゃ",
     });
@@ -969,7 +972,7 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
 
   it("とつげきチョッキは特殊技を受けるとき特防を 1.5 倍にする", () => {
     // ガブリアスの特防は SP 0 で 105。SP 1 で偶数の 106 にする
-    const evs = { spd: 1 };
+    const evs = { spd: SP_TO_MAKE_STAT_EVEN };
     const withAssaultVest = damageCalculator.calculate({
       attacker: { name: "リザードン" },
       defender: { name: "ガブリアス", evs, item: "とつげきチョッキ" },
@@ -977,7 +980,7 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
     });
     const withSpDefenseBoost = damageCalculator.calculate({
       attacker: { name: "リザードン" },
-      defender: { name: "ガブリアス", evs, boosts: { spd: 1 } },
+      defender: { name: "ガブリアス", evs, boosts: { spd: ONE_STAGE_BOOST } },
       moveName: "かえんほうしゃ",
     });
 
@@ -997,7 +1000,7 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
       attacker: {
         name: "メガシャリタツ(たれたすがた)",
         ability: "ものひろい",
-        boosts: { spa: 1 },
+        boosts: { spa: ONE_STAGE_BOOST },
       },
       defender: { name: "ガブリアス" },
       moveName: "なみのり",
@@ -1023,7 +1026,7 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
       moveName: "ドラゴンクロー",
     });
     const withAttackBoost = damageCalculator.calculate({
-      attacker: { name: "レジドラゴ", ability: "ものひろい", boosts: { atk: 1 } },
+      attacker: { name: "レジドラゴ", ability: "ものひろい", boosts: { atk: ONE_STAGE_BOOST } },
       defender: { name: "ガブリアス" },
       moveName: "ドラゴンクロー",
     });
