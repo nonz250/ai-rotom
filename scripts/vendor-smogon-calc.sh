@@ -5,7 +5,9 @@
 # Build @smogon/calc from a commit of the upstream repository and place the
 # compiled package under vendor/smogon-calc/.
 #
-# Usage: bash scripts/vendor-smogon-calc.sh <commit-sha>
+# Usage: bash scripts/vendor-smogon-calc.sh [commit-sha]
+#   Without an argument, the commit recorded as gitHead in
+#   vendor/smogon-calc/package.json is rebuilt.
 #
 # The build follows the upstream release steps: install the locked devDependencies
 # of calc/ and compile with its own tsc. Building the commit tagged as v0.12.0 this
@@ -29,11 +31,16 @@ readonly EXCLUDED_BUILD_OUTPUTS=(
 )
 readonly SHORT_SHA_LENGTH=7
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <commit-sha>" >&2
+if [[ $# -gt 1 ]]; then
+  echo "usage: $0 [commit-sha]" >&2
   exit 1
 fi
-readonly COMMIT="$1"
+if [[ $# -eq 1 ]]; then
+  COMMIT="$1"
+else
+  COMMIT="$(node -p "require(process.argv[1]).gitHead" "${VENDOR_DIR}/package.json")"
+fi
+readonly COMMIT
 
 WORK_DIR="$(mktemp -d)"
 readonly WORK_DIR
