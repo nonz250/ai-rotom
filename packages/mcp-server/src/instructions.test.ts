@@ -52,7 +52,8 @@ describe("SERVER_INSTRUCTIONS", () => {
 
   it("documents that item effects after being hit are not part of a single damage calculation", () => {
     expect(SERVER_INSTRUCTIONS).toContain("じゃくてんほけん");
-    expect(SERVER_INSTRUCTIONS).toContain("get_item_info");
+    expect(SERVER_INSTRUCTIONS).toContain("1 回のダメージ計算に含まれない");
+    expect(SERVER_INSTRUCTIONS).toContain("必要なら boosts や status を指定");
   });
 
   it("documents that some pokemon have unmaintained learnset data", () => {
