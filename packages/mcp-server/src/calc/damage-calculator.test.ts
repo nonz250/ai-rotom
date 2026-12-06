@@ -3,7 +3,7 @@ import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc
 import { STAB_MULTIPLIER } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "./damage-calculator.js";
-import { championsItems } from "../data-store.js";
+import { championsItems, championsMoves } from "../data-store.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 
@@ -100,6 +100,45 @@ describe("items.json と計算エンジンの持ち物データの突合", () =>
     );
 
     expect(missingItems.map((item) => item.id)).toEqual([]);
+  });
+});
+
+describe("moves.json と計算エンジンの技データの突合", () => {
+  const gen = Generations.get(CHAMPIONS_GEN_NUM);
+
+  it("計算エンジンが持たない技は、ダメ計で未対応のエラーになる既知の 26 件だけ", () => {
+    const missingMoveIds = championsMoves
+      .filter((move) => gen.moves.get(toID(move.name)) === undefined)
+      .map((move) => move.id);
+
+    expect(missingMoveIds.sort()).toEqual([
+      "absorb",
+      "bubblebeam",
+      "cometpunch",
+      "doublekick",
+      "dragonbreath",
+      "dualchop",
+      "falseswipe",
+      "grasspledge",
+      "growl",
+      "magnetbomb",
+      "metronome",
+      "ominouswind",
+      "pound",
+      "razorwind",
+      "rockthrow",
+      "sludge",
+      "smokescreen",
+      "stomp",
+      "supersonic",
+      "swift",
+      "tackle",
+      "tailwhip",
+      "takedown",
+      "twister",
+      "watergun",
+      "workup",
+    ]);
   });
 });
 
