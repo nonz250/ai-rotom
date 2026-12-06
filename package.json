@@ -17,6 +17,7 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@smogon/calc": "file:vendor/smogon-calc",
     "@types/node": "26.6.6",
     "tsdown": "0.23.7",
     "typescript": "7.0.2",

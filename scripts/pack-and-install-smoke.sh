@@ -7,7 +7,7 @@
 #   2. Extract and inspect the tarball's static structure
 #      - package.json must declare every expected runtime dependency
 #      - top-level entries must match the expected shipping list exactly
-#      - LICENSE must be shipped
+#      - LICENSE and dist/LICENSE.smogon-calc must be shipped
 #   3. `npm install` the tarball into a fresh scratch project to confirm the
 #      package is installable as-is
 #   4. Start the installed bin to confirm its external dependencies resolve
@@ -32,7 +32,6 @@ readonly EXTRACTED_PACKAGE_SUBDIR='package'
 readonly EXPECTED_RUNTIME_DEPENDENCIES=(
   '@modelcontextprotocol/sdk'
   '@pokesol/pokesol-text-parser-ts'
-  '@smogon/calc'
   'zod'
 )
 
@@ -48,6 +47,7 @@ readonly EXPECTED_TOP_LEVEL_ENTRIES=(
 
 readonly REQUIRED_LICENSE_FILES=(
   'LICENSE'
+  'dist/LICENSE.smogon-calc'
 )
 
 # 起動後この秒数だけ生存していれば、依存解決は通ったと判断する。
@@ -129,7 +129,7 @@ if [[ "${ACTUAL_TOP_LEVEL}" != "${EXPECTED_TOP_LEVEL}" ]]; then
 fi
 echo "  OK: top-level entries are exactly as expected"
 
-echo ">>> Step 5/8: verify LICENSE is shipped"
+echo ">>> Step 5/8: verify license files are shipped"
 for required_file in "${REQUIRED_LICENSE_FILES[@]}"; do
   if [[ ! -f "${PACKAGE_DIR}/${required_file}" ]]; then
     echo "::error::missing required file in published tarball: ${required_file}" >&2

@@ -50,6 +50,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("get_ability_info");
   });
 
+  it("documents that item effects after being hit are not part of a single damage calculation", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("じゃくてんほけん");
+    expect(SERVER_INSTRUCTIONS).toContain("1 回のダメージ計算に含まれない");
+    expect(SERVER_INSTRUCTIONS).toContain("必要なら boosts や status を指定");
+  });
+
   it("documents that some pokemon have unmaintained learnset data", () => {
     // learnset 欠落を「技を覚えない」と誤読させない意図の注記を固定化する。
     expect(SERVER_INSTRUCTIONS).toContain("未整備");

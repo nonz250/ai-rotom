@@ -155,11 +155,13 @@ describe("dist bundle integrity", () => {
   });
 
   const EXTERNAL_PACKAGES = [
-    "@smogon/calc",
     "@modelcontextprotocol/sdk",
     "@pokesol/pokesol-text-parser-ts",
     "zod",
   ] as const;
+
+  // npm に未リリースの版を vendor/ から取り込んでいるので、利用者の環境では解決できない。
+  const INLINED_PACKAGES = ["@smogon/calc"] as const;
 
   const staticImportPattern = (pkg: string): RegExp =>
     new RegExp(`\\bfrom\\s+["'\`]${pkg}(/[^"'\`]*)?["'\`]`);
@@ -170,6 +172,15 @@ describe("dist bundle integrity", () => {
 
   it.each(EXTERNAL_PACKAGES)("keeps %s as an external import", (pkg) => {
     expect(bundleSource).toMatch(staticImportPattern(pkg));
+  });
+
+  // 外部に残った CommonJS のパッケージは require() の形で、副作用だけの import は from なしで出てくるので、
+  // from だけを見ると見逃す。範囲は scripts/verify-dist-bundle.sh の検査とそろえている。
+  const anyImportPattern = (pkg: string): RegExp =>
+    new RegExp(`(\\bfrom\\s*|\\bimport\\s*(\\(\\s*)?|require\\s*\\(\\s*)["'\`]${pkg}(/[^"'\`]*)?["'\`]`);
+
+  it.each(INLINED_PACKAGES)("inlines %s instead of importing it", (pkg) => {
+    expect(bundleSource).not.toMatch(anyImportPattern(pkg));
   });
 });
 

@@ -1,0 +1,41 @@
+name: Verify vendor
+
+on:
+  pull_request:
+    paths:
+      - "vendor/**"
+      - "scripts/vendor-smogon-calc.sh"
+      - ".github/workflows/verify-vendor.yml"
+  push:
+    branches: [main]
+    paths:
+      - "vendor/**"
+      - "scripts/vendor-smogon-calc.sh"
+      - ".github/workflows/verify-vendor.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rebuild:
+    name: Rebuild vendored calc
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+
+      - name: Rebuild from the recorded upstream commit
+        run: bash scripts/vendor-smogon-calc.sh
+
+      # intent-to-add で、スクリプトが新しく作ったファイルも git diff に出す。
+      - name: Verify vendor/ is unchanged
+        run: |
+          git add --intent-to-add vendor/
+          git diff --exit-code -- vendor/

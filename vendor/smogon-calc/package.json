@@ -1,0 +1,11 @@
+{
+  "name": "@smogon/calc",
+  "version": "0.12.0-git.e47f474",
+  "private": true,
+  "description": "Pokémon battle calculator",
+  "repository": "github:smogon/damage-calc",
+  "license": "MIT",
+  "gitHead": "e47f4745ce51d1c562af977101a4841cdecf9479",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts"
+}

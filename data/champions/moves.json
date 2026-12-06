@@ -6213,23 +6213,6 @@
     "shortDesc": "No additional effect."
   },
   {
-    "id": "powershift",
-    "name": "Power Shift",
-    "nameJa": "パワーシフト",
-    "type": "Normal",
-    "category": "Status",
-    "basePower": 0,
-    "accuracy": true,
-    "pp": 10,
-    "priority": 0,
-    "target": "self",
-    "flags": [
-      "snatch"
-    ],
-    "desc": "The user swaps its Attack and Defense stats, and stat stage changes remain on their respective stats. This move can be used again to swap the stats back. If the user uses Baton Pass, the replacement will have its Attack and Defense stats swapped if the effect is active. If the user has its stats recalculated by changing forme while its stats are swapped, this effect is ignored but is still active for the purposes of Baton Pass.",
-    "shortDesc": "Switches user's Attack and Defense stats."
-  },
-  {
     "id": "powersplit",
     "name": "Power Split",
     "nameJa": "パワーシェア",
@@ -7776,25 +7759,6 @@
     "shortDesc": "Changes the target's type to Water."
   },
   {
-    "id": "softboiled",
-    "name": "Soft-Boiled",
-    "nameJa": "タマゴうみ",
-    "type": "Normal",
-    "category": "Status",
-    "basePower": 0,
-    "accuracy": true,
-    "pp": 5,
-    "priority": 0,
-    "target": "self",
-    "flags": [
-      "heal",
-      "metronome",
-      "snatch"
-    ],
-    "desc": "The user restores 1/2 of its maximum HP, rounded half up.",
-    "shortDesc": "Heals the user by 50% of its max HP."
-  },
-  {
     "id": "solarbeam",
     "name": "Solar Beam",
     "nameJa": "ソーラービーム",
@@ -7996,27 +7960,6 @@
     ],
     "desc": "Power is equal to 100 times the user's Stockpile count. Fails if the user's Stockpile count is 0. Whether or not this move is successful, the user's Defense and Special Defense decrease by as many stages as Stockpile had increased them, and the user's Stockpile count resets to 0.",
     "shortDesc": "More power with more uses of Stockpile."
-  },
-  {
-    "id": "spore",
-    "name": "Spore",
-    "nameJa": "キノコのほうし",
-    "type": "Grass",
-    "category": "Status",
-    "basePower": 0,
-    "accuracy": 100,
-    "pp": 15,
-    "priority": 0,
-    "target": "normal",
-    "flags": [
-      "metronome",
-      "mirror",
-      "powder",
-      "protect",
-      "reflectable"
-    ],
-    "desc": "Causes the target to fall asleep.",
-    "shortDesc": "Causes the target to fall asleep."
   },
   {
     "id": "stealthrock",
