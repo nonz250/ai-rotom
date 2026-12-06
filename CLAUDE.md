@@ -46,7 +46,7 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 - `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）と、`vendor/` に取り込んだ計算エンジンだけ。それ以外の第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
 - 計算エンジン `@smogon/calc` は、npm に未リリースの上流 master を `scripts/vendor-smogon-calc.sh` でビルドして `vendor/smogon-calc/` に置き、ルートの `devDependencies` から `file:` で参照している。`dependencies` に書くと利用者環境で解決できないのでバンドルする。上流が npm にリリースしたら、`vendor/` を消して mcp-server の `dependencies` に戻す
-- `vendor/smogon-calc/` は手で編集しない。スクリプトを引数なしで再実行すると `package.json` の `gitHead` から組み立て直すので、`git diff` が出ないことで上流のソースから組み立てたものだと確かめられる。`vendor/` かスクリプトを変えた PR では、CI の `verify-vendor.yml` がこれを確かめる
+- `vendor/smogon-calc/` は手で編集しない。スクリプトを引数なしで再実行すると `package.json` の `gitHead` から組み立て直すので、`git diff` が出ないことで上流のソースから組み立てたものだと確かめられる。`vendor/` かスクリプトを変えた PR では、CI の `verify-vendor.yml` がこれを確かめる。ただしこのジョブは PR の版のスクリプトを動かすので、スクリプトを変えた PR では、スクリプトの差分をレビューで確かめる
 - alias の paths は `tsconfig.base.json` に集約し、各パッケージは extends するだけにする。新しいパッケージを足すときに alias を書き直さずに済む
 - mcp-server の `tsconfig.json` は `rootDir: "../.."` にしている。alias で shared や data のファイルがプログラムに入っても TS6059 にならないようにするため
 
