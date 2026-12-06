@@ -888,3 +888,193 @@ describe("DamageCalculatorAdapter レギュレーション M-D の追加ポケ�
     expect(result.min).toBeGreaterThan(0);
   });
 });
+
+describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した持ち物", () => {
+  // ランク +1 も持ち物も能力値を 1.5 倍にする。能力値が偶数なら端数が出ず、
+  // ランク +1 と同じダメージになることで 1.5 倍が掛かったと確かめられる。
+
+  it("こだわりハチマキは物理技で攻撃を 1.5 倍にする", () => {
+    // ガブリアスの攻撃は SP 0・性格補正なしで 150
+    const withChoiceBand = damageCalculator.calculate({
+      attacker: { name: "ガブリアス", item: "こだわりハチマキ" },
+      defender: { name: "サーフゴー" },
+      moveName: "じしん",
+    });
+    const withAttackBoost = damageCalculator.calculate({
+      attacker: { name: "ガブリアス", boosts: { atk: 1 } },
+      defender: { name: "サーフゴー" },
+      moveName: "じしん",
+    });
+
+    expect(withChoiceBand.damage).toEqual(withAttackBoost.damage);
+    expect(withChoiceBand.description).toContain("Choice Band");
+  });
+
+  it("こだわりハチマキは特殊技のダメージを変えない", () => {
+    const withChoiceBand = damageCalculator.calculate({
+      attacker: { name: "ガブリアス", item: "こだわりハチマキ" },
+      defender: { name: "サーフゴー" },
+      moveName: "だいもんじ",
+    });
+    const withoutItem = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "サーフゴー" },
+      moveName: "だいもんじ",
+    });
+
+    expect(withChoiceBand.damage).toEqual(withoutItem.damage);
+  });
+
+  it("こだわりメガネは特殊技で特攻を 1.5 倍にする", () => {
+    // リザードンの特攻は SP 0 で 129。SP 1 で偶数の 130 にする
+    const evs = { spa: 1 };
+    const withChoiceSpecs = damageCalculator.calculate({
+      attacker: { name: "リザードン", evs, item: "こだわりメガネ" },
+      defender: { name: "ギャラドス" },
+      moveName: "かえんほうしゃ",
+    });
+    const withSpAttackBoost = damageCalculator.calculate({
+      attacker: { name: "リザードン", evs, boosts: { spa: 1 } },
+      defender: { name: "ギャラドス" },
+      moveName: "かえんほうしゃ",
+    });
+
+    expect(withChoiceSpecs.damage).toEqual(withSpAttackBoost.damage);
+    expect(withChoiceSpecs.description).toContain("Choice Specs");
+  });
+
+  it("こだわりメガネは物理技のダメージを変えない", () => {
+    const withChoiceSpecs = damageCalculator.calculate({
+      attacker: { name: "リザードン", item: "こだわりメガネ" },
+      defender: { name: "ギャラドス" },
+      moveName: "フレアドライブ",
+    });
+    const withoutItem = damageCalculator.calculate({
+      attacker: { name: "リザードン" },
+      defender: { name: "ギャラドス" },
+      moveName: "フレアドライブ",
+    });
+
+    expect(withChoiceSpecs.damage).toEqual(withoutItem.damage);
+  });
+
+  it("とつげきチョッキは特殊技を受けるとき特防を 1.5 倍にする", () => {
+    // ガブリアスの特防は SP 0 で 105。SP 1 で偶数の 106 にする
+    const evs = { spd: 1 };
+    const withAssaultVest = damageCalculator.calculate({
+      attacker: { name: "リザードン" },
+      defender: { name: "ガブリアス", evs, item: "とつげきチョッキ" },
+      moveName: "かえんほうしゃ",
+    });
+    const withSpDefenseBoost = damageCalculator.calculate({
+      attacker: { name: "リザードン" },
+      defender: { name: "ガブリアス", evs, boosts: { spd: 1 } },
+      moveName: "かえんほうしゃ",
+    });
+
+    expect(withAssaultVest.damage).toEqual(withSpDefenseBoost.damage);
+    expect(withAssaultVest.description).toContain("Assault Vest");
+  });
+
+  it("とつげきチョッキは物理技のダメージを変えない", () => {
+    const withAssaultVest = damageCalculator.calculate({
+      attacker: { name: "リザードン" },
+      defender: { name: "ガブリアス", item: "とつげきチョッキ" },
+      moveName: "フレアドライブ",
+    });
+    const withoutItem = damageCalculator.calculate({
+      attacker: { name: "リザードン" },
+      defender: { name: "ガブリアス" },
+      moveName: "フレアドライブ",
+    });
+
+    expect(withAssaultVest.damage).toEqual(withoutItem.damage);
+  });
+});
+
+describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した特性", () => {
+  it("メガシャリタツのとくじょうは、場に出たときの特攻ランク +1 として計算する", () => {
+    const withSpecialOrder = damageCalculator.calculate({
+      attacker: { name: "メガシャリタツ(たれたすがた)" },
+      defender: { name: "ガブリアス" },
+      moveName: "なみのり",
+    });
+    const withSpAttackBoost = damageCalculator.calculate({
+      attacker: {
+        name: "メガシャリタツ(たれたすがた)",
+        ability: "ものひろい",
+        boosts: { spa: 1 },
+      },
+      defender: { name: "ガブリアス" },
+      moveName: "なみのり",
+    });
+
+    expect(withSpecialOrder.damage).toEqual(withSpAttackBoost.damage);
+  });
+
+  it("よびみずのシャリタツには、みず技がダメージにならない", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ギャラドス", moves: ["たきのぼり", "かみくだく"] },
+      defender: { name: "シャリタツ(そったすがた)", ability: "よびみず" },
+    });
+
+    expect(results.map((r) => r.move)).toEqual(["Crunch"]);
+  });
+
+  it("レジドラゴのりゅうのあぎとは、ドラゴン技で攻撃を 1.5 倍にする", () => {
+    // レジドラゴの攻撃は SP 0・性格補正なしで 120
+    const withDragonsMaw = damageCalculator.calculate({
+      attacker: { name: "レジドラゴ" },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンクロー",
+    });
+    const withAttackBoost = damageCalculator.calculate({
+      attacker: { name: "レジドラゴ", ability: "ものひろい", boosts: { atk: 1 } },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンクロー",
+    });
+
+    expect(withDragonsMaw.damage).toEqual(withAttackBoost.damage);
+    expect(withDragonsMaw.description).toContain("Dragon's Maw");
+  });
+
+  it("レジエレキのトランジスタは、でんき技のダメージを上げる", () => {
+    const withTransistor = damageCalculator.calculate({
+      attacker: { name: "レジエレキ" },
+      defender: { name: "ギャラドス" },
+      moveName: "１０まんボルト",
+    });
+    const withUnrelatedAbility = damageCalculator.calculate({
+      attacker: { name: "レジエレキ", ability: "ものひろい" },
+      defender: { name: "ギャラドス" },
+      moveName: "１０まんボルト",
+    });
+
+    expect(withTransistor.max).toBeGreaterThan(withUnrelatedAbility.max);
+    expect(withTransistor.description).toContain("Transistor");
+  });
+});
+
+describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した技", () => {
+  // ダメ計の入力は残り HP を受けないので、攻撃側も防御側も HP 満タンで計算する。
+
+  it("にぎりつぶすは、相手の HP が満タンなら威力 120 で計算する", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス" },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(result.description).toContain("(120 BP");
+  });
+
+  it("ドラゴンエナジーは、自分の HP が満タンなら威力 150 で計算する", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "レジドラゴ" },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンエナジー",
+    });
+
+    expect(result.description).toContain("(150 BP");
+  });
+});
