@@ -1,4 +1,5 @@
 import { calculate, Generations, Pokemon, Move, toID } from "@smogon/calc";
+import type { Field } from "@smogon/calc";
 import type { TypeName } from "@smogon/calc/dist/data/interface";
 import { NameResolver } from "../utils/name-resolver.js";
 import type {
@@ -19,6 +20,7 @@ import { buildField } from "./builders/field-builder.js";
 import { flattenDamage, toPercent } from "./formatters/result-formatter.js";
 import type {
   AllMovesCalcInput,
+  ConditionsInput,
   DamageCalcInput,
   DamageCalcResult,
   PokemonInput,
@@ -58,6 +60,11 @@ function buildTypeMetrics(
     isStab,
     effectivePowerMultiplier: stabMultiplier * typeMultiplier,
   };
+}
+
+interface ResolvedPokemon {
+  name: string;
+  pokemon: Pokemon;
 }
 
 export interface NameResolvers {
@@ -160,44 +167,16 @@ export class DamageCalculatorAdapter {
       ),
     );
 
-    const move = new Move(gen, moveName, {
-      isCrit: input.conditions?.isCriticalHit,
-    });
-
     const field = buildField(input.conditions);
 
-    const result = calculate(gen, attacker, defender, move, field);
-
-    const [min, max] = result.range();
-    const defenderMaxHP = defender.maxHP();
-    const minPercent = toPercent(min, defenderMaxHP);
-    const maxPercent = toPercent(max, defenderMaxHP);
-
-    const koResult = result.kochance();
-    const damageArray = flattenDamage(result.damage);
-    // @smogon/calc の calculate() は move/attacker/defender を clone してから計算し、
-    // スカイスキン等のタイプ変換はクローン側にだけ反映される。入力側の move を読むと
-    // 変換前タイプでメトリクスを計算してしまうため、Result が保持する計算後のクローンを読む。
-    const typeMetrics = buildTypeMetrics(
+    return this.runCalculation(
       gen,
-      result.move,
-      result.attacker,
-      result.defender,
+      { name: attackerName, pokemon: attacker },
+      { name: defenderName, pokemon: defender },
+      moveName,
+      input.conditions,
+      field,
     );
-
-    return {
-      attacker: attackerName,
-      defender: defenderName,
-      move: moveName,
-      damage: damageArray,
-      min,
-      max,
-      minPercent,
-      maxPercent,
-      koChance: koResult.text,
-      description: result.fullDesc(),
-      ...typeMetrics,
-    };
   }
 
   calculateAllMoves(input: AllMovesCalcInput): DamageCalcResult[] {
@@ -264,7 +243,6 @@ export class DamageCalculatorAdapter {
     );
 
     const field = buildField(input.conditions);
-    const defenderMaxHP = defender.maxHP();
     const candidateMoveNames = this.resolveCandidateMoveNames(
       gen,
       attackerName,
@@ -275,43 +253,20 @@ export class DamageCalculatorAdapter {
 
     for (const moveName of candidateMoveNames) {
       try {
-        const move = new Move(gen, moveName, {
-          isCrit: input.conditions?.isCriticalHit,
-        });
+        const result = this.runCalculation(
+          gen,
+          { name: attackerName, pokemon: attacker },
+          { name: defenderName, pokemon: defender },
+          moveName,
+          input.conditions,
+          field,
+        );
 
-        const result = calculate(gen, attacker, defender, move, field);
-        const [min, max] = result.range();
-
-        if (max <= 0) {
+        if (result.max <= 0) {
           continue;
         }
 
-        const minPercent = toPercent(min, defenderMaxHP);
-        const maxPercent = toPercent(max, defenderMaxHP);
-
-        const koResult = result.kochance();
-        const damageArray = flattenDamage(result.damage);
-        // 計算後のクローンを読む理由は calculate() 内の同種コメントを参照。
-        const typeMetrics = buildTypeMetrics(
-          gen,
-          result.move,
-          result.attacker,
-          result.defender,
-        );
-
-        results.push({
-          attacker: attackerName,
-          defender: defenderName,
-          move: moveName,
-          damage: damageArray,
-          min,
-          max,
-          minPercent,
-          maxPercent,
-          koChance: koResult.text,
-          description: result.fullDesc(),
-          ...typeMetrics,
-        });
+        results.push(result);
       } catch {
         // 計算不可能な技はスキップする
       }
@@ -400,6 +355,52 @@ export class DamageCalculatorAdapter {
 
   get natureResolver(): NameResolver {
     return this.resolvers.nature;
+  }
+
+  private runCalculation(
+    gen: ReturnType<typeof Generations.get>,
+    attacker: ResolvedPokemon,
+    defender: ResolvedPokemon,
+    moveName: string,
+    conditions: ConditionsInput | undefined,
+    field: Field,
+  ): DamageCalcResult {
+    const move = new Move(gen, moveName, {
+      isCrit: conditions?.isCriticalHit,
+    });
+
+    const result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
+
+    const [min, max] = result.range();
+    const defenderMaxHP = defender.pokemon.maxHP();
+    const minPercent = toPercent(min, defenderMaxHP);
+    const maxPercent = toPercent(max, defenderMaxHP);
+
+    const koResult = result.kochance();
+    const damageArray = flattenDamage(result.damage);
+    // @smogon/calc の calculate() は move/attacker/defender を clone してから計算し、
+    // スカイスキン等のタイプ変換はクローン側にだけ反映される。入力側の move を読むと
+    // 変換前タイプでメトリクスを計算してしまうため、Result が保持する計算後のクローンを読む。
+    const typeMetrics = buildTypeMetrics(
+      gen,
+      result.move,
+      result.attacker,
+      result.defender,
+    );
+
+    return {
+      attacker: attacker.name,
+      defender: defender.name,
+      move: moveName,
+      damage: damageArray,
+      min,
+      max,
+      minPercent,
+      maxPercent,
+      koChance: koResult.text,
+      description: result.fullDesc(),
+      ...typeMetrics,
+    };
   }
 
   private resolveCandidateMoveNames(
