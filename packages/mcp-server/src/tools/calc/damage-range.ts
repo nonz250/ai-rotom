@@ -28,6 +28,7 @@ const TOOL_DESCRIPTION =
   "ダメージ計算を逆引きして、防御側を耐えさせるために必要な最小 SP 配分を探索する。"
   + "`damage` には min/max ダメージと % を、`nHitKo` には確定 X 発の数を、"
   + "`survivalSpConfig` には確定耐えに必要な最小 SP 配分を返す。"
+  + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
 
@@ -108,9 +109,11 @@ function trySurvive(
   hpSp: number,
   defenseSp: number,
   defenseKey: DefenseStatKey,
-): { survived: boolean; result: DamageCalcResult | null } {
+): { survived: boolean; result: DamageCalcResult } {
+  // 残り HP は HP の SP で変わる最大 HP を超えうるので、探索では満タンとして扱う。
+  const { currentHp: _currentHp, ...fullHpDefender } = defender;
   const testDefender: PokemonInput = {
-    ...defender,
+    ...fullHpDefender,
     evs: {
       ...defender.evs,
       hp: hpSp,
@@ -118,22 +121,17 @@ function trySurvive(
     },
   };
 
-  try {
-    const result = damageCalculator.calculate({
-      attacker,
-      defender: testDefender,
-      moveName,
-      conditions,
-    });
+  const result = damageCalculator.calculate({
+    attacker,
+    defender: testDefender,
+    moveName,
+    conditions,
+  });
 
-    // damageCalculator から maxHp を再取得するために createPokemonObject を使う
-    const { pokemon: defObj } = damageCalculator.createPokemonObject(testDefender);
-    const survived = survivesSingleHit(result.max, defObj.maxHP());
-    return { survived, result };
-  } catch {
-    // ダメージが全 0（無効タイプ等）で calculate が例外を投げた場合は「耐えた」扱い
-    return { survived: true, result: null };
-  }
+  // damageCalculator から maxHp を再取得するために createPokemonObject を使う
+  const { pokemon: defObj } = damageCalculator.createPokemonObject(testDefender);
+  const survived = survivesSingleHit(result.max, defObj.maxHP());
+  return { survived, result };
 }
 
 /**
@@ -295,7 +293,7 @@ export function registerDamageRangeTool(server: McpServer): void {
 
       // 防御側 HP を取得
       const { pokemon: defObj } = damageCalculator.createPokemonObject(args.defender);
-      const defenderMaxHp = defObj.maxHP();
+      const defenderCurrentHp = defObj.curHP();
 
       const baseResult: DamageCalcResult | null =
         moveEntry.category === "Status"
@@ -309,11 +307,11 @@ export function registerDamageRangeTool(server: McpServer): void {
 
       const ohkoChance =
         baseResult !== null
-          ? calculateOhkoChance(baseResult.damage, defenderMaxHp)
+          ? calculateOhkoChance(baseResult.damage, defenderCurrentHp)
           : 0;
       const nHitKoRaw =
         baseResult !== null
-          ? calculateNHitKo(baseResult.damage, defenderMaxHp)
+          ? calculateNHitKo(baseResult.damage, defenderCurrentHp)
           : Number.POSITIVE_INFINITY;
       const nHitKo = Number.isFinite(nHitKoRaw) ? nHitKoRaw : 0;
 
