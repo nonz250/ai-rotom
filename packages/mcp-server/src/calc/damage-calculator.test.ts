@@ -1288,3 +1288,211 @@ describe("DamageCalculatorAdapter 残り HP (currentHp) の入力", () => {
     expect(pokemon.curHP()).toBe(GARCHOMP_MAX_HP + HP_STAT_POINT);
   });
 });
+
+describe("DamageCalculatorAdapter 残り HP でダメージが決まる技", () => {
+  // Lv50・個体値 31・能力ポイント 0 の最大 HP。(種族値×2+31)×50/100+60
+  const SNORLAX_MAX_HP = 235;
+  const GARCHOMP_MAX_HP = 183;
+  const AGGRON_MAX_HP = 145;
+  const LAST_HP = 1;
+
+  describe("いかりのまえば", () => {
+    const superFang = (defenderCurrentHp?: number) =>
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ガブリアス", currentHp: defenderCurrentHp },
+        moveName: "いかりのまえば",
+      });
+
+    it("相手の残り HP の半分を、端数を切り捨てて与える", () => {
+      // 183 の半分の端数を切り捨てた値
+      const HALF_OF_GARCHOMP_MAX_HP = 91;
+      const result = superFang();
+
+      expect(result.min).toBe(HALF_OF_GARCHOMP_MAX_HP);
+      expect(result.max).toBe(HALF_OF_GARCHOMP_MAX_HP);
+      expect(result.hasNoEffect).toBe(false);
+    });
+
+    // 半分の端数を切り捨てると 0 か 1 になる残り HP
+    const HP_GIVING_MIN_DAMAGE = [1, 2, 3];
+    const SUPER_FANG_MIN_DAMAGE = 1;
+
+    it.each(HP_GIVING_MIN_DAMAGE)("相手の残り HP が %i なら 1 を与える", (currentHp) => {
+      const result = superFang(currentHp);
+
+      expect(result.min).toBe(SUPER_FANG_MIN_DAMAGE);
+      expect(result.max).toBe(SUPER_FANG_MIN_DAMAGE);
+    });
+
+    it("相手を倒せないときは、同じダメージが続く前提の確定数を出さない", () => {
+      const result = superFang();
+
+      expect(result.koChance).toBe("");
+      expect(result.description).not.toContain(" -- ");
+    });
+
+    it("残り HP 1 の相手は 1 発で倒せる", () => {
+      const result = superFang(LAST_HP);
+
+      expect(result.koChance).toBe("guaranteed OHKO");
+      expect(result.description).toContain("guaranteed OHKO");
+    });
+
+    it("ゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "いかりのまえば",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("全技の計算でも、指定すれば結果に含まれる", () => {
+      const results = damageCalculator.calculateAllMoves({
+        attacker: { name: "カビゴン", moves: ["いかりのまえば"] },
+        defender: { name: "ガブリアス" },
+      });
+
+      expect(results.map((r) => r.move)).toEqual(["Super Fang"]);
+    });
+  });
+
+  describe("がむしゃら", () => {
+    const endeavor = (attackerCurrentHp?: number) =>
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン", currentHp: attackerCurrentHp },
+        defender: { name: "ガブリアス" },
+        moveName: "がむしゃら",
+      });
+
+    it("相手の残り HP と自分の残り HP の差を与え、確定数を出さない", () => {
+      const result = endeavor(LAST_HP);
+
+      expect(result.min).toBe(GARCHOMP_MAX_HP - LAST_HP);
+      expect(result.max).toBe(GARCHOMP_MAX_HP - LAST_HP);
+      expect(result.hasNoEffect).toBe(false);
+      expect(result.koChance).toBe("");
+    });
+
+    it("自分の残り HP が相手と同じなら失敗し、効果がない", () => {
+      const result = endeavor(GARCHOMP_MAX_HP);
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("自分の残り HP が相手より多いなら失敗し、効果がない", () => {
+      const result = endeavor();
+
+      expect(SNORLAX_MAX_HP).toBeGreaterThan(GARCHOMP_MAX_HP);
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("ゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン", currentHp: LAST_HP },
+        defender: { name: "ゲンガー" },
+        moveName: "がむしゃら",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+  });
+
+  describe("一撃必殺", () => {
+    it("つのドリルは相手の最大 HP を与え、1 発で倒せる", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "カビゴン" },
+        moveName: "つのドリル",
+      });
+
+      expect(result.min).toBe(SNORLAX_MAX_HP);
+      expect(result.max).toBe(SNORLAX_MAX_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+      expect(result.hasNoEffect).toBe(false);
+    });
+
+    it("相手の残り HP が減っていれば、その残り HP を与える", () => {
+      const CURRENT_HP = 100;
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "カビゴン", currentHp: CURRENT_HP },
+        moveName: "つのドリル",
+      });
+
+      expect(result.max).toBe(CURRENT_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+    });
+
+    it("ぜったいれいどは、こおりタイプでない相手には最大 HP を与える", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ユキノオー" },
+        defender: { name: "カビゴン" },
+        moveName: "ぜったいれいど",
+      });
+
+      expect(result.max).toBe(SNORLAX_MAX_HP);
+    });
+
+    it("ぜったいれいどは、こおりタイプの相手には効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ユキノオー" },
+        defender: { name: "オニゴーリ" },
+        moveName: "ぜったいれいど",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("じわれは、ふゆうの相手には効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "ラティアス" },
+        moveName: "じわれ",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it.each(["つのドリル", "じわれ"])("%s は、がんじょうの相手には効果がない", (moveName) => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "ボスゴドラ" },
+        moveName,
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("かたやぶりの攻撃側は、がんじょうの相手も倒せる", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドリュウズ", ability: "かたやぶり" },
+        defender: { name: "ボスゴドラ" },
+        moveName: "じわれ",
+      });
+
+      expect(result.max).toBe(AGGRON_MAX_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+    });
+
+    it("ハサミギロチンはゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "ハサミギロチン",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+  });
+});

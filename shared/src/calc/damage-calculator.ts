@@ -27,16 +27,37 @@ import type {
 } from "./types.js";
 import { UserFacingError } from "../errors/user-facing-error.js";
 import { MIN_CURRENT_HP } from "../schemas/pokemon-input.js";
+import {
+  calculateHpBasedDamage,
+  isDamageNotRepeatable,
+  isHpBasedDamageMove,
+} from "./hp-based-damage.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
+const ONE_HIT = 1;
 
-// 計算エンジンは乱数がすべて 0 だと、確定数を作るところで例外を投げるか、例外を止めると
-// 標準出力に書く。標準出力は stdio 版の MCP の通信路なので使えない。変化技の説明文には
-// 確定数を付けないので、変化技として扱って説明文を作る。
+// 計算エンジンの説明文は確定数を末尾に付けるが、変化技には付けない。確定数を出せないときや
+// 出してはいけないときは、変化技として扱って説明文を作る。
 function describeWithoutKoChance(result: Result): string {
   result.move.category = "Status";
   return result.fullDesc();
+}
+
+function describeKoChance(
+  result: Result,
+  moveName: string,
+): { koChance: string; description: string } {
+  // 計算エンジンは乱数がすべて 0 だと、確定数を作るところで例外を投げるか、例外を止めると
+  // 標準出力に書く。標準出力は stdio 版の MCP の通信路なので、確定数を作らない。
+  if (result.range()[1] === 0) {
+    return { koChance: "", description: describeWithoutKoChance(result) };
+  }
+  const koResult = result.kochance();
+  if (isDamageNotRepeatable(moveName) && koResult.n !== ONE_HIT) {
+    return { koChance: "", description: describeWithoutKoChance(result) };
+  }
+  return { koChance: koResult.text, description: result.fullDesc() };
 }
 
 function unsupportedMoveError(moveName: string): UserFacingError {
@@ -408,13 +429,18 @@ export class DamageCalculatorAdapter {
 
     const result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
 
-    const [min, max] = result.range();
-    const hasNoEffect = max === 0;
     // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
     // 無効によるものか、計算エンジンが対応していない技によるものかを、ほかに見分ける手段がない。
-    if (hasNoEffect && result.rawDesc.HPEVs !== undefined) {
-      throw unsupportedMoveError(moveNameForMessage);
+    const [, engineMax] = result.range();
+    if (engineMax === 0 && result.rawDesc.HPEVs !== undefined) {
+      if (!isHpBasedDamageMove(moveName)) {
+        throw unsupportedMoveError(moveNameForMessage);
+      }
+      result.damage = calculateHpBasedDamage(moveName, result.attacker, result.defender);
     }
+
+    const [min, max] = result.range();
+    const hasNoEffect = max === 0;
 
     const defenderMaxHP = defender.pokemon.maxHP();
     const minPercent = toPercent(min, defenderMaxHP);
@@ -430,6 +456,7 @@ export class DamageCalculatorAdapter {
       result.attacker,
       result.defender,
     );
+    const { koChance, description } = describeKoChance(result, moveName);
 
     return {
       attacker: attacker.name,
@@ -440,8 +467,8 @@ export class DamageCalculatorAdapter {
       max,
       minPercent,
       maxPercent,
-      koChance: hasNoEffect ? "" : result.kochance().text,
-      description: hasNoEffect ? describeWithoutKoChance(result) : result.fullDesc(),
+      koChance,
+      description,
       hasNoEffect,
       ...typeMetrics,
     };
