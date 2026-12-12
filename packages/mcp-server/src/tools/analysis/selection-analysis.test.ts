@@ -123,6 +123,7 @@ describe("analyze_selection logic", () => {
         maxPercent: SAMPLE_MAX_PERCENT,
         koChance: "guaranteed OHKO",
         description: "test",
+        hasNoEffect: false,
         moveType: "Ice",
         typeMultiplier: SAMPLE_TYPE_MULTIPLIER,
         isStab: false,
@@ -286,6 +287,37 @@ describe("analyze_selection logic", () => {
       expect(results[0].move).toBe("Blizzard");
     });
 
+    it("movesMap 明示指定時も、ダメージが 0 の技は候補に含めない", () => {
+      const attackerId = toDataId("Garchomp");
+      const movesMap = new Map<string, string[]>([
+        [attackerId, ["Earthquake", "Outrage"]],
+      ]);
+
+      const results = calculateDamageForMatchup(
+        damageCalculator,
+        { name: "ガブリアス" },
+        { name: "ラティアス" },
+        attackerId,
+        movesMap,
+      );
+
+      expect(results.map((r) => r.move)).toEqual(["Outrage"]);
+    });
+
+    it("movesMap 明示指定の技がすべて無効なら、結果は空になる", () => {
+      const attackerId = toDataId("Snorlax");
+      const movesMap = new Map<string, string[]>([[attackerId, ["Double-Edge"]]]);
+
+      const results = calculateDamageForMatchup(
+        damageCalculator,
+        { name: "カビゴン" },
+        { name: "ゲンガー" },
+        attackerId,
+        movesMap,
+      );
+
+      expect(results).toEqual([]);
+    });
   });
 
   describe("learnset データ前提確認", () => {

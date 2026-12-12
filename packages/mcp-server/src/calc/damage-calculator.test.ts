@@ -1,9 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc";
-import { STAB_MULTIPLIER } from "@ai-rotom/shared";
+import { MIN_CURRENT_HP, STAB_MULTIPLIER, UserFacingError } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "./damage-calculator.js";
-import { championsItems, championsMoves } from "../data-store.js";
+import { championsItems, championsMoves, championsPokemon } from "../data-store.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 
@@ -100,6 +100,20 @@ describe("items.json と計算エンジンの持ち物データの突合", () =>
     );
 
     expect(missingItems.map((item) => item.id)).toEqual([]);
+  });
+});
+
+describe("pokemon.json と計算エンジンの特性データの突合", () => {
+  const gen = Generations.get(CHAMPIONS_GEN_NUM);
+
+  it("pokemon.json の特性はすべて計算エンジンが持っている", () => {
+    const missingAbilities = championsPokemon.flatMap((pokemon) =>
+      pokemon.abilities
+        .filter((ability) => gen.abilities.get(toID(ability)) === undefined)
+        .map((ability) => ({ id: pokemon.id, ability })),
+    );
+
+    expect(missingAbilities).toEqual([]);
   });
 });
 
@@ -839,18 +853,16 @@ describe("DamageCalculatorAdapter ふうせん (Air Balloon) のじめん技無�
     expect(withBalloon.max).toBe(withoutBalloon.max);
   });
 
-  it("ふうせん所持の防御側へのじしんは単発計算が例外になる", () => {
-    // 全ロール 0 のとき kochance() が例外を投げる。タイプ無効の場合と同じ経路で、
-    // calculateAllMoves 側は max <= 0 で技ごと除外されるためここだけ挙動が分かれる。
-    const earthquake = (item?: string) => () =>
-      damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: { name: "カビゴン", item },
-        moveName: "じしん",
-      });
+  it("ふうせん所持の防御側へのじしんは、単発計算で例外にならず効果がない結果を返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン", item: "ふうせん" },
+      moveName: "じしん",
+    });
 
-    expect(earthquake()).not.toThrow();
-    expect(earthquake("ふうせん")).toThrow();
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.description).toContain("Air Balloon");
   });
 });
 
@@ -1053,8 +1065,6 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
 });
 
 describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した技", () => {
-  // ダメ計の入力は残り HP を受けないので、攻撃側も防御側も HP 満タンで計算する。
-
   it("にぎりつぶすは、相手の HP が満タンなら威力 120 で計算する", () => {
     const result = damageCalculator.calculate({
       attacker: { name: "レジギガス" },
@@ -1073,5 +1083,656 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
     });
 
     expect(result.description).toContain("(150 BP");
+  });
+});
+
+describe("DamageCalculatorAdapter 特性を省略したメガシンカの特性", () => {
+  it("メガメガニウムは特性メガソーラーになり、ウェザーボールが晴れ扱いの威力 100 のほのお技になる", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "メガメガニウム" },
+      defender: { name: "カビゴン" },
+      moveName: "ウェザーボール",
+    });
+
+    // とくこう 163、カビゴンのとくぼう 130、威力 100、晴れ扱い 1.5 倍、タイプ不一致、相性等倍
+    const EXPECTED_MIN = 72;
+    const EXPECTED_MAX = 85;
+    expect(result.moveType).toBe("Fire");
+    expect(result.description).toContain("(100 BP Fire)");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("メガメガニウムの特性は計算エンジンの Mega Sol になる", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガメガニウム" });
+
+    expect(pokemon.ability).toBe("Mega Sol");
+  });
+
+  it("メガスコヴィランの特性は計算エンジンのとびだすハバネロ (Spicy Spray) になる", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガスコヴィラン" });
+
+    expect(pokemon.ability).toBe("Spicy Spray");
+  });
+});
+
+describe("DamageCalculatorAdapter ダメージが 0 になる組み合わせ", () => {
+  it("ノーマル技をゴーストに撃つと、例外にならずダメージ 0 と効果がないことを返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "すてみタックル",
+    });
+
+    expect(result.min).toBe(0);
+    expect(result.max).toBe(0);
+    expect(result.damage.every((d) => d === 0)).toBe(true);
+    expect(result.minPercent).toBe(0);
+    expect(result.maxPercent).toBe(0);
+    expect(result.typeMultiplier).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.koChance).toBe("");
+    expect(result.description).toBe("Snorlax Double-Edge vs. Gengar: 0-0 (0 - 0%)");
+  });
+
+  it("効果がない結果を作るときに標準出力へ書かない", () => {
+    // stdio 版では標準出力が MCP の通信路なので、計算エンジンの出力が混ざると応答が壊れる。
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "すてみタックル",
+      });
+
+      expect(consoleLog).not.toHaveBeenCalled();
+    } finally {
+      consoleLog.mockRestore();
+    }
+  });
+
+  it("ふゆうの相手へのじめん技は、タイプ相性が等倍のまま効果がないことを返し、説明文に特性が入る", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス" },
+      moveName: "じしん",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.typeMultiplier).toBe(1);
+    expect(result.description).toContain("Levitate");
+  });
+
+  it("ダメージが入る技では効果がないことにならない", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス" },
+      moveName: "すてみタックル",
+    });
+
+    expect(result.max).toBeGreaterThan(0);
+    expect(result.hasNoEffect).toBe(false);
+  });
+
+  it.each(["カウンター", "ミラーコート"])(
+    "計算エンジンが計算できない %s は、効果がないではなく未対応のエラーになる",
+    (moveName) => {
+      expect(() =>
+        damageCalculator.calculate({
+          attacker: { name: "ガブリアス" },
+          defender: { name: "カビゴン" },
+          moveName,
+        }),
+      ).toThrow(`技「${moveName}」は計算エンジンが未対応のため計算できません。`);
+    },
+  );
+
+  it("変化技は、効果がないではなく変化技のためダメージを計算できないエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "カビゴン" },
+        moveName: "つるぎのまい",
+      }),
+    ).toThrow("技「つるぎのまい」は変化技のためダメージを計算できません。");
+  });
+});
+
+describe("DamageCalculatorAdapter 残り HP (currentHp) の入力", () => {
+  // ガブリアスの最大 HP。(種族値 108×2+31)×50/100+60
+  const GARCHOMP_MAX_HP = 183;
+
+  it("防御側の残り HP が計算に渡り、にぎりつぶすの威力が残り HP の割合で下がる", () => {
+    // 威力は 120 × 92 / 183 の端数を切り捨てた 60
+    const HALF_HP = 92;
+    const result = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス", currentHp: HALF_HP },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(result.description).toContain("(60 BP");
+  });
+
+  it("確定数は防御側の残り HP に対して出す", () => {
+    const fullHp = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "げきりん",
+    });
+    const lowHp = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
+      moveName: "げきりん",
+    });
+
+    expect(fullHp.koChance).toBe("guaranteed 2HKO");
+    expect(lowHp.koChance).toBe("guaranteed OHKO");
+    expect(lowHp.min).toBe(fullHp.min);
+    expect(lowHp.max).toBe(fullHp.max);
+  });
+
+  it("残り HP が最大 HP ちょうどなら、省略したときと同じ結果になる", () => {
+    const omitted = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス" },
+      moveName: "にぎりつぶす",
+    });
+    const atMax = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(atMax).toEqual(omitted);
+  });
+
+  it("残り HP が最大 HP を 1 超えるとエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "レジギガス" },
+        defender: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 },
+        moveName: "にぎりつぶす",
+      }),
+    ).toThrow(`ガブリアス の残り HP (currentHp) は 1 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`);
+  });
+
+  it("残り HP が 0 ならエラーになり、満タン扱いにしない", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "レジギガス" },
+        defender: { name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 },
+        moveName: "にぎりつぶす",
+      }),
+    ).toThrow(UserFacingError);
+  });
+
+  it("攻撃側の残り HP も検証する", () => {
+    expect(() =>
+      damageCalculator.calculateAllMoves({
+        attacker: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1, moves: ["じしん"] },
+        defender: { name: "カビゴン" },
+      }),
+    ).toThrow(UserFacingError);
+  });
+
+  it("最大 HP は能力ポイントで変わり、HP に振った分まで残り HP を受け付ける", () => {
+    const HP_STAT_POINT = 32;
+    const { pokemon } = damageCalculator.createPokemonObject({
+      name: "ガブリアス",
+      evs: { hp: HP_STAT_POINT },
+      currentHp: GARCHOMP_MAX_HP + HP_STAT_POINT,
+    });
+
+    expect(pokemon.curHP()).toBe(GARCHOMP_MAX_HP + HP_STAT_POINT);
+  });
+});
+
+describe("DamageCalculatorAdapter 残り HP でダメージが決まる技", () => {
+  // Lv50・個体値 31・能力ポイント 0 の最大 HP。(種族値×2+31)×50/100+60
+  const SNORLAX_MAX_HP = 235;
+  const GARCHOMP_MAX_HP = 183;
+  const AGGRON_MAX_HP = 145;
+  const LAST_HP = 1;
+
+  describe("いかりのまえば", () => {
+    const superFang = (defenderCurrentHp?: number) =>
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ガブリアス", currentHp: defenderCurrentHp },
+        moveName: "いかりのまえば",
+      });
+
+    it("相手の残り HP の半分を、端数を切り捨てて与える", () => {
+      // 183 の半分の端数を切り捨てた値
+      const HALF_OF_GARCHOMP_MAX_HP = 91;
+      const result = superFang();
+
+      expect(result.min).toBe(HALF_OF_GARCHOMP_MAX_HP);
+      expect(result.max).toBe(HALF_OF_GARCHOMP_MAX_HP);
+      expect(result.hasNoEffect).toBe(false);
+    });
+
+    // 半分の端数を切り捨てると 0 か 1 になる残り HP
+    const HP_GIVING_MIN_DAMAGE = [1, 2, 3];
+    const SUPER_FANG_MIN_DAMAGE = 1;
+
+    it.each(HP_GIVING_MIN_DAMAGE)("相手の残り HP が %i なら 1 を与える", (currentHp) => {
+      const result = superFang(currentHp);
+
+      expect(result.min).toBe(SUPER_FANG_MIN_DAMAGE);
+      expect(result.max).toBe(SUPER_FANG_MIN_DAMAGE);
+    });
+
+    it("相手を倒せないときは、同じダメージが続く前提の確定数を出さない", () => {
+      const result = superFang();
+
+      expect(result.koChance).toBe("");
+      expect(result.description).not.toContain(" -- ");
+    });
+
+    it("残り HP 1 の相手は 1 発で倒せる", () => {
+      const result = superFang(LAST_HP);
+
+      expect(result.koChance).toBe("guaranteed OHKO");
+      expect(result.description).toContain("guaranteed OHKO");
+    });
+
+    it("ゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "いかりのまえば",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("全技の計算でも、指定すれば結果に含まれる", () => {
+      const results = damageCalculator.calculateAllMoves({
+        attacker: { name: "カビゴン", moves: ["いかりのまえば"] },
+        defender: { name: "ガブリアス" },
+      });
+
+      expect(results.map((r) => r.move)).toEqual(["Super Fang"]);
+    });
+  });
+
+  describe("がむしゃら", () => {
+    const endeavor = (attackerCurrentHp?: number) =>
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン", currentHp: attackerCurrentHp },
+        defender: { name: "ガブリアス" },
+        moveName: "がむしゃら",
+      });
+
+    it("相手の残り HP と自分の残り HP の差を与え、確定数を出さない", () => {
+      const result = endeavor(LAST_HP);
+
+      expect(result.min).toBe(GARCHOMP_MAX_HP - LAST_HP);
+      expect(result.max).toBe(GARCHOMP_MAX_HP - LAST_HP);
+      expect(result.hasNoEffect).toBe(false);
+      expect(result.koChance).toBe("");
+    });
+
+    it("自分の残り HP が相手と同じなら失敗し、効果がない", () => {
+      const result = endeavor(GARCHOMP_MAX_HP);
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("自分の残り HP が相手より多いなら失敗し、効果がない", () => {
+      const result = endeavor();
+
+      expect(SNORLAX_MAX_HP).toBeGreaterThan(GARCHOMP_MAX_HP);
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("ゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン", currentHp: LAST_HP },
+        defender: { name: "ゲンガー" },
+        moveName: "がむしゃら",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+  });
+
+  describe("一撃必殺", () => {
+    it("つのドリルは相手の最大 HP を与え、1 発で倒せる", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "カビゴン" },
+        moveName: "つのドリル",
+      });
+
+      expect(result.min).toBe(SNORLAX_MAX_HP);
+      expect(result.max).toBe(SNORLAX_MAX_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+      expect(result.hasNoEffect).toBe(false);
+    });
+
+    it("相手の残り HP が減っていれば、その残り HP を与える", () => {
+      const CURRENT_HP = 100;
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "カビゴン", currentHp: CURRENT_HP },
+        moveName: "つのドリル",
+      });
+
+      expect(result.max).toBe(CURRENT_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+    });
+
+    it("ぜったいれいどは、こおりタイプでない相手には最大 HP を与える", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ユキノオー" },
+        defender: { name: "カビゴン" },
+        moveName: "ぜったいれいど",
+      });
+
+      expect(result.max).toBe(SNORLAX_MAX_HP);
+    });
+
+    it("ぜったいれいどは、こおりタイプの相手には効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ユキノオー" },
+        defender: { name: "オニゴーリ" },
+        moveName: "ぜったいれいど",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it("じわれは、ふゆうの相手には効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "ラティアス" },
+        moveName: "じわれ",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+
+    it.each(["つのドリル", "じわれ"])("%s は、がんじょうの相手には効果がなく、説明文に特性が入る", (moveName) => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドサイドン" },
+        defender: { name: "ボスゴドラ" },
+        moveName,
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+      expect(result.description).toContain("Sturdy");
+    });
+
+    it("かたやぶりの攻撃側は、がんじょうの相手も倒せる", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "ドリュウズ", ability: "かたやぶり" },
+        defender: { name: "ボスゴドラ" },
+        moveName: "じわれ",
+      });
+
+      expect(result.max).toBe(AGGRON_MAX_HP);
+      expect(result.koChance).toBe("guaranteed OHKO");
+    });
+
+    it("ハサミギロチンはゴーストには効果がない", () => {
+      const result = damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "ハサミギロチン",
+      });
+
+      expect(result.max).toBe(0);
+      expect(result.hasNoEffect).toBe(true);
+    });
+  });
+});
+
+describe("DamageCalculatorAdapter くろいてっきゅうを持つふゆうの相手", () => {
+  it("じしんが当たり、ふゆうのない相手と同じダメージになる", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+      moveName: "じしん",
+    });
+
+    // こうげき 150、ラティアスのぼうぎょ 110、威力 100、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 78;
+    const EXPECTED_MAX = 93;
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+    expect(result.hasNoEffect).toBe(false);
+    expect(result.description).not.toContain("No Ability");
+  });
+
+  it("くろいてっきゅうを持たなければ、じしんは効果がない", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス" },
+      moveName: "じしん",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+  });
+
+  it("全技の計算でも、結果にじしんが含まれる", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["じしん", "げきりん"] },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+    });
+
+    expect(results.map((r) => r.move).sort()).toEqual(["Earthquake", "Outrage"]);
+  });
+
+  it("じめん以外の技のダメージは、くろいてっきゅうの有無で変わらない", () => {
+    const outrage = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "ラティアス", item },
+        moveName: "げきりん",
+      });
+
+    const withIronBall = outrage("くろいてっきゅう");
+    const withoutItem = outrage();
+    expect(withIronBall.min).toBe(withoutItem.min);
+    expect(withIronBall.max).toBe(withoutItem.max);
+  });
+
+  it("じわれも当たり、相手の最大 HP を与える", () => {
+    // ラティアスの最大 HP。(種族値 80×2+31)×50/100+60
+    const LATIAS_MAX_HP = 155;
+    const result = damageCalculator.calculate({
+      attacker: { name: "ドサイドン" },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+      moveName: "じわれ",
+    });
+
+    expect(result.max).toBe(LATIAS_MAX_HP);
+    expect(result.hasNoEffect).toBe(false);
+  });
+});
+
+describe("DamageCalculatorAdapter 半減きのみと複数回当たる技", () => {
+  // 乱数 16 通りぶんのダメージが、当たった回数だけ並ぶ
+  const ROLLS_PER_HIT = 16;
+
+  it("おやこあいは 1 発目だけが半減され、2 発目は持ち物なしと同じダメージになる", () => {
+    const doubleEdge = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "メガガルーラ" },
+        defender: { name: "カビゴン", item },
+        moveName: "すてみタックル",
+      });
+
+    const withBerry = doubleEdge("ホズのみ");
+    const withoutItem = doubleEdge();
+
+    // 1 発目 117-138 の半分の 58-69 と、2 発目 28-34 の合計
+    const EXPECTED_MIN = 86;
+    const EXPECTED_MAX = 103;
+    expect(withBerry.min).toBe(EXPECTED_MIN);
+    expect(withBerry.max).toBe(EXPECTED_MAX);
+    expect(withBerry.damage.slice(ROLLS_PER_HIT)).toEqual(
+      withoutItem.damage.slice(ROLLS_PER_HIT),
+    );
+  });
+
+  it("おやこあいでも、半減きのみが働かない組み合わせでは持ち物なしと同じになる", () => {
+    const doubleEdge = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "メガガルーラ" },
+        defender: { name: "カビゴン", item },
+        moveName: "すてみタックル",
+      });
+
+    expect(doubleEdge("ヤチェのみ").damage).toEqual(doubleEdge().damage);
+  });
+
+  it("連続技は 1 発目だけが半減され、2 発目以降は持ち物なしと同じダメージになる", () => {
+    const scaleShot = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "セグレイブ" },
+        defender: { name: "ガブリアス", item },
+        moveName: "スケイルショット",
+      });
+
+    const withBerry = scaleShot("ハバンのみ");
+    const withoutItem = scaleShot();
+
+    // 3 発で、持ち物なしは 1 発 42-50 の合計 126-150。1 発目だけが 21-25 になる
+    const EXPECTED_MIN_WITHOUT_ITEM = 126;
+    const EXPECTED_MAX_WITHOUT_ITEM = 150;
+    const EXPECTED_MIN_WITH_BERRY = 105;
+    const EXPECTED_MAX_WITH_BERRY = 125;
+    expect(withoutItem.min).toBe(EXPECTED_MIN_WITHOUT_ITEM);
+    expect(withoutItem.max).toBe(EXPECTED_MAX_WITHOUT_ITEM);
+    expect(withBerry.min).toBe(EXPECTED_MIN_WITH_BERRY);
+    expect(withBerry.max).toBe(EXPECTED_MAX_WITH_BERRY);
+    expect(withBerry.damage.slice(ROLLS_PER_HIT)).toEqual(
+      withoutItem.damage.slice(ROLLS_PER_HIT),
+    );
+  });
+
+  it("単発の技はこれまでどおり半減される", () => {
+    const icicleCrash = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "セグレイブ" },
+        defender: { name: "ガブリアス", item },
+        moveName: "つららおとし",
+      });
+
+    const EXPECTED_MIN_WITHOUT_ITEM = 276;
+    const EXPECTED_MAX_WITHOUT_ITEM = 328;
+    const EXPECTED_MIN_WITH_BERRY = 138;
+    const EXPECTED_MAX_WITH_BERRY = 164;
+    expect(icicleCrash().min).toBe(EXPECTED_MIN_WITHOUT_ITEM);
+    expect(icicleCrash().max).toBe(EXPECTED_MAX_WITHOUT_ITEM);
+    expect(icicleCrash("ヤチェのみ").min).toBe(EXPECTED_MIN_WITH_BERRY);
+    expect(icicleCrash("ヤチェのみ").max).toBe(EXPECTED_MAX_WITH_BERRY);
+  });
+});
+
+describe("DamageCalculatorAdapter タイプを変える特性と天候なしのウェザーボール", () => {
+  const weatherBall = (attackerName: string, weather?: string) =>
+    damageCalculator.calculate({
+      attacker: { name: attackerName },
+      defender: { name: "カビゴン" },
+      moveName: "ウェザーボール",
+      conditions: weather === undefined ? undefined : { weather },
+    });
+
+  it("フェアリースキンは、天候なしのウェザーボールをフェアリータイプにして威力を 1.2 倍にする", () => {
+    const result = weatherBall("メガチルタリス");
+
+    // とくこう 130、カビゴンのとくぼう 130、威力 50 の 1.2 倍、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 34;
+    const EXPECTED_MAX = 42;
+    expect(result.moveType).toBe("Fairy");
+    expect(result.isStab).toBe(true);
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("天候に空文字を渡しても天候なしとして扱い、フェアリータイプで威力 1.2 倍にする", () => {
+    const result = weatherBall("メガチルタリス", "");
+
+    // 天候なしと同じく、とくこう 130、カビゴンのとくぼう 130、威力 50 の 1.2 倍、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 34;
+    const EXPECTED_MAX = 42;
+    expect(result.moveType).toBe("Fairy");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("説明文の技名はウェザーボールのままで、変換後のタイプを示す", () => {
+    const result = weatherBall("メガチルタリス");
+
+    expect(result.move).toBe("Weather Ball");
+    expect(result.description).toContain("Weather Ball (Fairy)");
+    expect(result.description).not.toContain("Type Changed");
+  });
+
+  it("晴れでは、フェアリースキンでもほのおタイプの威力 100 のままになる", () => {
+    const result = weatherBall("メガチルタリス", "Sun");
+
+    // 威力 100、晴れ 1.5 倍、タイプ不一致、相性等倍
+    const EXPECTED_MIN = 58;
+    const EXPECTED_MAX = 69;
+    expect(result.moveType).toBe("Fire");
+    expect(result.description).toContain("(100 BP Fire)");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("雨では、フェアリースキンでもみずタイプのままになる", () => {
+    expect(weatherBall("メガチルタリス", "Rain").moveType).toBe("Water");
+  });
+
+  it("フリーズスキンは、天候なしのウェザーボールをこおりタイプにする", () => {
+    expect(weatherBall("アマルルガ").moveType).toBe("Ice");
+  });
+
+  it("タイプを変える特性がなければ、天候なしのウェザーボールはノーマルタイプのままになる", () => {
+    const result = weatherBall("リザードン");
+
+    expect(result.moveType).toBe("Normal");
+    expect(result.description).toContain("Weather Ball");
+  });
+});
+
+describe("DamageCalculatorAdapter なげつける", () => {
+  it("投げられる持ち物を持っていなければ失敗し、未対応のエラーではなく効果がない結果を返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガルーラ" },
+      defender: { name: "カビゴン" },
+      moveName: "なげつける",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+  });
+
+  it("持ち物を持っていれば、その持ち物の威力でダメージを返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガルーラ", item: "くろいてっきゅう" },
+      defender: { name: "カビゴン" },
+      moveName: "なげつける",
+    });
+
+    // くろいてっきゅうを投げたときの威力
+    expect(result.description).toContain("(130 BP");
+    expect(result.max).toBeGreaterThan(0);
+    expect(result.hasNoEffect).toBe(false);
   });
 });

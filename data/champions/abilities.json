@@ -758,13 +758,6 @@
   {
     "id": "megasol",
     "name": "Mega Sol",
-    "nameJa": "メガソル",
-    "desc": "This Pokemon's moves are used as if the effects of Sunny Day were active.",
-    "shortDesc": "This Pokemon's moves are used as if the effects of Sunny Day were active."
-  },
-  {
-    "id": "megasolar",
-    "name": "Mega Solar",
     "nameJa": "メガソーラー",
     "desc": "このポケモンが使う技は天気が「にほんばれ」扱いで発動する。ソーラービームがためなしで発動し、ウェザーボールがほのおタイプになるなど、晴れ時の効果を常に得る。",
     "shortDesc": "使用する技は天気が「にほんばれ」扱いで発動する。"
@@ -1323,18 +1316,11 @@
     "shortDesc": "This Pokemon's Speed is raised 1 stage at the end of each full turn on the field."
   },
   {
-    "id": "spicyextract",
-    "name": "Spicy Extract",
+    "id": "spicyspray",
+    "name": "Spicy Spray",
     "nameJa": "とびだすハバネロ",
     "desc": "このポケモンが技でダメージを受けると、攻撃してきた相手をやけど状態にする。",
     "shortDesc": "ダメージ技を受けると、攻撃してきた相手をやけど状態にする。"
-  },
-  {
-    "id": "spicyspray",
-    "name": "Spicy Spray",
-    "nameJa": "スパイシースプレー",
-    "desc": "If this Pokemon is hit by an attack, the attacker becomes burned.",
-    "shortDesc": "If this Pokemon is hit by an attack, the attacker becomes burned."
   },
   {
     "id": "stakeout",

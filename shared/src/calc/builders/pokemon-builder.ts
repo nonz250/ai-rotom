@@ -75,6 +75,7 @@ export function buildPokemonOptions(
     ability: abilityEn ?? pokemonEntry?.abilities[0],
     item: itemEn,
     status: (input.status ?? "") as StatusName,
+    curHP: input.currentHp,
   };
 
   if (pokemonEntry !== undefined) {

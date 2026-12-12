@@ -72,6 +72,28 @@ describe("get_ability_info logic", () => {
     });
   });
 
+  describe("メガシンカで得る特性の英語名", () => {
+    it.each([
+      { nameJa: "メガソーラー", name: "Mega Sol" },
+      { nameJa: "とびだすハバネロ", name: "Spicy Spray" },
+    ])("$nameJa は計算エンジンと同じ英語名 $name に解決され、日本語の説明が返る", ({ nameJa, name }) => {
+      const englishName = abilityNameResolver.toEnglish(nameJa);
+      expect(englishName).toBe(name);
+
+      const entry = abilitiesById.get(toDataId(englishName!));
+      expect(entry).toBeDefined();
+      expect(entry!.nameJa).toBe(nameJa);
+      expect(entry!.desc).toMatch(/[ぁ-ん]/);
+    });
+
+    it.each(["Mega Solar", "Spicy Extract"])(
+      "計算エンジンにない英語名 %s の特性データを持たない",
+      (name) => {
+        expect(abilitiesById.get(toDataId(name))).toBeUndefined();
+      },
+    );
+  });
+
   describe("追加特性 9 件", () => {
     // 件数が多いため table-driven に統一する
     it.each([

@@ -4,6 +4,7 @@ import { movesById, toDataId } from "../../data-store";
 import { damageCalculator } from "../../calc/damage-calculator";
 import { findMinimalSurvivalSp, registerDamageRangeTool } from "./damage-range";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { PokemonInput } from "@ai-rotom/shared";
 
 describe("analyze_damage_range logic", () => {
@@ -341,5 +342,160 @@ describe("analyze_damage_range の計算エンジン未対応の技", () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("技「たいあたり」は計算エンジンが未対応のため計算できません。");
+  });
+});
+
+describe("analyze_damage_range の効果がない技", () => {
+  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+  function captureHandler(): ToolHandler {
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+    return handler!;
+  }
+
+  it("無効の技は、ダメージ 0 と効果がない基準結果を返し、耐久の SP 探索をしない", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "すてみタックル",
+    });
+    const output = JSON.parse(res.content[0].text);
+
+    expect(res.isError).toBeUndefined();
+    expect(output.damage).toEqual({ min: 0, max: 0, percentage: { min: 0, max: 0 } });
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(0);
+    expect(output.survivalSpConfig).toBeNull();
+    expect(output.baseResult.hasNoEffect).toBe(true);
+  });
+
+  it("変化技は、基準結果を null にしてエラーにしない", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+    });
+    const output = JSON.parse(res.content[0].text);
+
+    expect(res.isError).toBeUndefined();
+    expect(output.moveCategory).toBe("Status");
+    expect(output.baseResult).toBeNull();
+    expect(output.survivalSpConfig).toBeNull();
+  });
+});
+
+describe("analyze_damage_range の防御側の残り HP", () => {
+  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+  function captureHandler(): ToolHandler {
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+    return handler!;
+  }
+
+  it("確定数は防御側の残り HP に対して出す", async () => {
+    const outrage = async (currentHp?: number) =>
+      JSON.parse(
+        (
+          await captureHandler()({
+            attacker: { name: "ガブリアス" },
+            defender: { name: "カビゴン", currentHp },
+            moveName: "げきりん",
+          })
+        ).content[0].text,
+      );
+
+    const fullHp = await outrage();
+    const lastHp = await outrage(MIN_CURRENT_HP);
+
+    const FULL_HP_N_HIT_KO = 2;
+    expect(fullHp.ohkoChance).toBe(0);
+    expect(fullHp.nHitKo).toBe(FULL_HP_N_HIT_KO);
+    expect(lastHp.ohkoChance).toBe(1);
+    expect(lastHp.nHitKo).toBe(1);
+  });
+
+  it("耐久の SP 配分は、残り HP を指定しても HP 満タンとして探索する", async () => {
+    // HP に 32 振ったガブリアスの最大 HP。SP を探索して HP の SP が減ると、この残り HP は最大 HP を超える
+    const HP_STAT_POINT = 32;
+    const MAX_HP_WITH_STAT_POINT = 215;
+    const outrage = async (currentHp?: number) =>
+      captureHandler()({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp },
+        moveName: "げきりん",
+      });
+
+    const withCurrentHp = await outrage(MAX_HP_WITH_STAT_POINT);
+    const withoutCurrentHp = await outrage();
+    const withoutCurrentHpConfig = JSON.parse(withoutCurrentHp.content[0].text).survivalSpConfig;
+
+    expect(withCurrentHp.isError).toBeUndefined();
+    expect(withoutCurrentHpConfig).not.toMatchObject({ hpSp: 0, defenseSp: 0 });
+    expect(JSON.parse(withCurrentHp.content[0].text).survivalSpConfig).toEqual(
+      withoutCurrentHpConfig,
+    );
+  });
+});
+
+describe("analyze_damage_range の 2 発目のダメージが変わる技", () => {
+  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+  async function analyze(args: unknown): Promise<{ ohkoChance: number; nHitKo: number }> {
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+    const res = await handler!(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("いかりのまえばは、同じダメージを繰り返す前提の確定数を出さない", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス" },
+      moveName: "いかりのまえば",
+    });
+
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(0);
+  });
+
+  it("いかりのまえばで残り HP 1 の相手を倒せるなら、確定 1 発を返す", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス", currentHp: MIN_CURRENT_HP },
+      moveName: "いかりのまえば",
+    });
+
+    expect(output.ohkoChance).toBe(1);
+    expect(output.nHitKo).toBe(1);
+  });
+
+  it("がむしゃらは、同じダメージを繰り返す前提の確定数を出さない", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
+      defender: { name: "ガブリアス" },
+      moveName: "がむしゃら",
+    });
+
+    expect(output.nHitKo).toBe(0);
   });
 });

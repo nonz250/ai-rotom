@@ -1,5 +1,7 @@
 import { calculate, Generations, Pokemon, Move, toID } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
+import type { Field, Result } from "@smogon/calc";
+import { getBerryResistType } from "@smogon/calc/dist/items";
+import type { MoveName, TypeName } from "@smogon/calc/dist/data/interface";
 import { NameResolver } from "../utils/name-resolver.js";
 import type {
   LearnsetProvider,
@@ -19,14 +21,100 @@ import { buildField } from "./builders/field-builder.js";
 import { flattenDamage, toPercent } from "./formatters/result-formatter.js";
 import type {
   AllMovesCalcInput,
+  ConditionsInput,
   DamageCalcInput,
   DamageCalcResult,
   PokemonInput,
 } from "./types.js";
 import { UserFacingError } from "../errors/user-facing-error.js";
+import { MIN_CURRENT_HP } from "../schemas/pokemon-input.js";
+import {
+  applyHpBasedDamage,
+  isDamageNotRepeatable,
+  isHpBasedDamageMove,
+} from "./hp-based-damage.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
+const LEVITATING_ABILITIES: ReadonlySet<string> = new Set(["Levitate", "Eelevate"]);
+const IRON_BALL = "Iron Ball";
+const PARENTAL_BOND = "Parental Bond";
+const WEATHER_BALL = "Weather Ball";
+const WEATHER_BALL_TYPE_CHANGING_ABILITIES = [
+  "Aerilate",
+  "Dragonize",
+  "Pixilate",
+  "Refrigerate",
+] as const;
+// 計算エンジンは名前が Weather Ball の技にタイプ変換の特性を掛けない。チャンピオンズでは
+// 天候なしのときに掛かるので、名前だけを変えて計算する。天候があるときは威力 2 倍が
+// 掛からなくなるので使わない。
+const WEATHER_BALL_ALIAS = "Weather Ball (Type Changed)" as MoveName;
+// 計算エンジンは空文字の特性を種族の特性に戻すので、どの判定にも当たらない名前で特性なしを表す。
+const NO_ABILITY = "No Ability";
+const ONE_HIT = 1;
+const FLING = "Fling";
+
+function isGroundedByIronBall(result: Result): boolean {
+  return (
+    result.range()[1] === 0 &&
+    result.rawDesc.defenderAbility !== undefined &&
+    LEVITATING_ABILITIES.has(result.rawDesc.defenderAbility) &&
+    result.defender.hasItem(IRON_BALL) &&
+    result.move.hasType("Ground")
+  );
+}
+
+function isWeatherlessWeatherBallWithTypeChange(
+  moveName: string,
+  attacker: Pokemon,
+  field: Field,
+): boolean {
+  return (
+    moveName === WEATHER_BALL &&
+    !field.weather &&
+    attacker.hasAbility(...WEATHER_BALL_TYPE_CHANGING_ABILITIES)
+  );
+}
+
+function isResistBerryAppliedToParentalBondHits(result: Result): boolean {
+  return (
+    result.attacker.hasAbility(PARENTAL_BOND) &&
+    Array.isArray(result.damage) &&
+    Array.isArray(result.damage[0]) &&
+    getBerryResistType(result.defender.item) !== undefined &&
+    result.rawDesc.defenderItem === result.defender.item
+  );
+}
+
+// 計算エンジンの説明文は確定数を末尾に付けるが、変化技には付けない。確定数を出せないときや
+// 出してはいけないときは、変化技として扱って説明文を作る。
+function describeWithoutKoChance(result: Result): string {
+  result.move.category = "Status";
+  return result.fullDesc();
+}
+
+function describeKoChance(
+  result: Result,
+  moveName: string,
+): { koChance: string; description: string } {
+  // 計算エンジンは乱数がすべて 0 だと、確定数を作るところで例外を投げるか、例外を止めると
+  // 標準出力に書く。標準出力は stdio 版の MCP の通信路なので、確定数を作らない。
+  if (result.range()[1] === 0) {
+    return { koChance: "", description: describeWithoutKoChance(result) };
+  }
+  const koResult = result.kochance();
+  if (isDamageNotRepeatable(moveName) && koResult.n !== ONE_HIT) {
+    return { koChance: "", description: describeWithoutKoChance(result) };
+  }
+  return { koChance: koResult.text, description: result.fullDesc() };
+}
+
+function unsupportedMoveError(moveName: string): UserFacingError {
+  return new UserFacingError(
+    `技「${moveName}」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。`,
+  );
+}
 
 interface TypeMetrics {
   moveType: string;
@@ -58,6 +146,11 @@ function buildTypeMetrics(
     isStab,
     effectivePowerMultiplier: stabMultiplier * typeMultiplier,
   };
+}
+
+interface ResolvedPokemon {
+  name: string;
+  pokemon: Pokemon;
 }
 
 export interface NameResolvers {
@@ -136,68 +229,34 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const attacker = new Pokemon(
+    const attacker = this.buildPokemon(
       gen,
       attackerName,
-      buildPokemonOptions(
-        input.attacker,
-        attackerNature,
-        attackerAbility,
-        attackerItem,
-        this.entryProvider.getByName(attackerName),
-      ),
+      input.attacker,
+      attackerNature,
+      attackerAbility,
+      attackerItem,
     );
 
-    const defender = new Pokemon(
+    const defender = this.buildPokemon(
       gen,
       defenderName,
-      buildPokemonOptions(
-        input.defender,
-        defenderNature,
-        defenderAbility,
-        defenderItem,
-        this.entryProvider.getByName(defenderName),
-      ),
+      input.defender,
+      defenderNature,
+      defenderAbility,
+      defenderItem,
     );
-
-    const move = new Move(gen, moveName, {
-      isCrit: input.conditions?.isCriticalHit,
-    });
 
     const field = buildField(input.conditions);
 
-    const result = calculate(gen, attacker, defender, move, field);
-
-    const [min, max] = result.range();
-    const defenderMaxHP = defender.maxHP();
-    const minPercent = toPercent(min, defenderMaxHP);
-    const maxPercent = toPercent(max, defenderMaxHP);
-
-    const koResult = result.kochance();
-    const damageArray = flattenDamage(result.damage);
-    // @smogon/calc の calculate() は move/attacker/defender を clone してから計算し、
-    // スカイスキン等のタイプ変換はクローン側にだけ反映される。入力側の move を読むと
-    // 変換前タイプでメトリクスを計算してしまうため、Result が保持する計算後のクローンを読む。
-    const typeMetrics = buildTypeMetrics(
+    return this.runCalculation(
       gen,
-      result.move,
-      result.attacker,
-      result.defender,
+      { name: attackerName, pokemon: attacker },
+      { name: defenderName, pokemon: defender },
+      moveName,
+      input.conditions,
+      field,
     );
-
-    return {
-      attacker: attackerName,
-      defender: defenderName,
-      move: moveName,
-      damage: damageArray,
-      min,
-      max,
-      minPercent,
-      maxPercent,
-      koChance: koResult.text,
-      description: result.fullDesc(),
-      ...typeMetrics,
-    };
   }
 
   calculateAllMoves(input: AllMovesCalcInput): DamageCalcResult[] {
@@ -239,32 +298,25 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const attacker = new Pokemon(
+    const attacker = this.buildPokemon(
       gen,
       attackerName,
-      buildPokemonOptions(
-        input.attacker,
-        attackerNature,
-        attackerAbility,
-        attackerItem,
-        this.entryProvider.getByName(attackerName),
-      ),
+      input.attacker,
+      attackerNature,
+      attackerAbility,
+      attackerItem,
     );
 
-    const defender = new Pokemon(
+    const defender = this.buildPokemon(
       gen,
       defenderName,
-      buildPokemonOptions(
-        input.defender,
-        defenderNature,
-        defenderAbility,
-        defenderItem,
-        this.entryProvider.getByName(defenderName),
-      ),
+      input.defender,
+      defenderNature,
+      defenderAbility,
+      defenderItem,
     );
 
     const field = buildField(input.conditions);
-    const defenderMaxHP = defender.maxHP();
     const candidateMoveNames = this.resolveCandidateMoveNames(
       gen,
       attackerName,
@@ -275,43 +327,20 @@ export class DamageCalculatorAdapter {
 
     for (const moveName of candidateMoveNames) {
       try {
-        const move = new Move(gen, moveName, {
-          isCrit: input.conditions?.isCriticalHit,
-        });
+        const result = this.runCalculation(
+          gen,
+          { name: attackerName, pokemon: attacker },
+          { name: defenderName, pokemon: defender },
+          moveName,
+          input.conditions,
+          field,
+        );
 
-        const result = calculate(gen, attacker, defender, move, field);
-        const [min, max] = result.range();
-
-        if (max <= 0) {
+        if (result.max <= 0) {
           continue;
         }
 
-        const minPercent = toPercent(min, defenderMaxHP);
-        const maxPercent = toPercent(max, defenderMaxHP);
-
-        const koResult = result.kochance();
-        const damageArray = flattenDamage(result.damage);
-        // 計算後のクローンを読む理由は calculate() 内の同種コメントを参照。
-        const typeMetrics = buildTypeMetrics(
-          gen,
-          result.move,
-          result.attacker,
-          result.defender,
-        );
-
-        results.push({
-          attacker: attackerName,
-          defender: defenderName,
-          move: moveName,
-          damage: damageArray,
-          min,
-          max,
-          minPercent,
-          maxPercent,
-          koChance: koResult.text,
-          description: result.fullDesc(),
-          ...typeMetrics,
-        });
+        results.push(result);
       } catch {
         // 計算不可能な技はスキップする
       }
@@ -346,16 +375,13 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const pokemon = new Pokemon(
+    const pokemon = this.buildPokemon(
       gen,
       resolvedName,
-      buildPokemonOptions(
-        input,
-        nature,
-        ability,
-        item,
-        this.entryProvider.getByName(resolvedName),
-      ),
+      input,
+      nature,
+      ability,
+      item,
     );
 
     return { pokemon, resolvedName };
@@ -379,9 +405,7 @@ export class DamageCalculatorAdapter {
   ): string {
     const englishName = resolveNameWithFallback(this.resolvers.move, name, "技");
     if (gen.moves.get(toID(englishName)) === undefined) {
-      throw new UserFacingError(
-        `技「${name}」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。`,
-      );
+      throw unsupportedMoveError(name);
     }
     return englishName;
   }
@@ -400,6 +424,135 @@ export class DamageCalculatorAdapter {
 
   get natureResolver(): NameResolver {
     return this.resolvers.nature;
+  }
+
+  private buildPokemon(
+    gen: ReturnType<typeof Generations.get>,
+    name: string,
+    input: PokemonInput,
+    natureEn: string,
+    abilityEn: string | undefined,
+    itemEn: string | undefined,
+  ): Pokemon {
+    const pokemon = new Pokemon(
+      gen,
+      name,
+      buildPokemonOptions(
+        input,
+        natureEn,
+        abilityEn,
+        itemEn,
+        this.entryProvider.getByName(name),
+      ),
+    );
+    // 計算エンジンは最大 HP を超える残り HP を黙って満タンに、0 を満タン扱いにするので、ここで弾く。
+    if (
+      input.currentHp !== undefined &&
+      (!Number.isInteger(input.currentHp) ||
+        input.currentHp < MIN_CURRENT_HP ||
+        input.currentHp > pokemon.maxHP())
+    ) {
+      throw new UserFacingError(
+        `${input.name} の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${pokemon.maxHP()} 以下の整数で指定してください。`,
+      );
+    }
+    return pokemon;
+  }
+
+  private runCalculation(
+    gen: ReturnType<typeof Generations.get>,
+    attacker: ResolvedPokemon,
+    defender: ResolvedPokemon,
+    moveName: string,
+    conditions: ConditionsInput | undefined,
+    field: Field,
+  ): DamageCalcResult {
+    const usesWeatherBallAlias = isWeatherlessWeatherBallWithTypeChange(
+      moveName,
+      attacker.pokemon,
+      field,
+    );
+    const move = new Move(gen, moveName, {
+      isCrit: conditions?.isCriticalHit,
+      overrides: usesWeatherBallAlias ? { name: WEATHER_BALL_ALIAS } : undefined,
+    });
+    const moveNameForMessage = this.resolvers.move.toJapanese(moveName) ?? moveName;
+    if (move.category === "Status") {
+      throw new UserFacingError(
+        `技「${moveNameForMessage}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
+      );
+    }
+
+    let calcDefender = defender.pokemon;
+    let result = calculate(gen, attacker.pokemon, calcDefender, move, field);
+    // 計算エンジンのふゆうの判定はくろいてっきゅうを見ずにじめん技を無効にする。ふゆうが
+    // ダメージに効くのはこの無効だけなので、特性を外して計算し直す。
+    if (isGroundedByIronBall(result)) {
+      calcDefender = calcDefender.clone();
+      calcDefender.ability = NO_ABILITY as typeof calcDefender.ability;
+      result = calculate(gen, attacker.pokemon, calcDefender, move, field);
+    }
+    // 計算エンジンはおやこあいの 2 発目を再帰で計算するので、2 発目にも半減きのみが掛かる。
+    // 半減きのみは 1 発目で消費されるので、2 発目は持ち物なしで計算し直す。
+    if (isResistBerryAppliedToParentalBondHits(result)) {
+      const berryConsumedDefender = calcDefender.clone();
+      berryConsumedDefender.item = undefined;
+      const afterBerry = calculate(gen, attacker.pokemon, berryConsumedDefender, move, field);
+      const [firstHit] = result.damage as number[][];
+      const [, secondHit] = afterBerry.damage as number[][];
+      result.damage = [firstHit, secondHit];
+    }
+    if (usesWeatherBallAlias) {
+      result.rawDesc.moveName = WEATHER_BALL;
+      result.rawDesc.moveType = result.move.type;
+    }
+
+    // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
+    // 無効によるものか、計算エンジンが対応していない技によるものかを、ほかに見分ける手段がない。
+    const [, engineMax] = result.range();
+    if (engineMax === 0 && result.rawDesc.HPEVs !== undefined) {
+      // なげつけるは投げられる持ち物がないと威力 0 で失敗するだけで、計算エンジンが未対応なのではない。
+      const isFlingWithoutPower = moveName === FLING;
+      if (isHpBasedDamageMove(moveName)) {
+        applyHpBasedDamage(result, moveName);
+      } else if (!isFlingWithoutPower) {
+        throw unsupportedMoveError(moveNameForMessage);
+      }
+    }
+
+    const [min, max] = result.range();
+    const hasNoEffect = max === 0;
+
+    const defenderMaxHP = defender.pokemon.maxHP();
+    const minPercent = toPercent(min, defenderMaxHP);
+    const maxPercent = toPercent(max, defenderMaxHP);
+
+    const damageArray = flattenDamage(result.damage);
+    // @smogon/calc の calculate() は move/attacker/defender を clone してから計算し、
+    // スカイスキン等のタイプ変換はクローン側にだけ反映される。入力側の move を読むと
+    // 変換前タイプでメトリクスを計算してしまうため、Result が保持する計算後のクローンを読む。
+    const typeMetrics = buildTypeMetrics(
+      gen,
+      result.move,
+      result.attacker,
+      result.defender,
+    );
+    const { koChance, description } = describeKoChance(result, moveName);
+
+    return {
+      attacker: attacker.name,
+      defender: defender.name,
+      move: moveName,
+      damage: damageArray,
+      min,
+      max,
+      minPercent,
+      maxPercent,
+      koChance,
+      description,
+      hasNoEffect,
+      ...typeMetrics,
+    };
   }
 
   private resolveCandidateMoveNames(

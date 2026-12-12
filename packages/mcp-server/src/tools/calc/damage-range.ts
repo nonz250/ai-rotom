@@ -5,6 +5,7 @@ import {
   MAX_STAT_POINT_PER_STAT,
   MAX_STAT_POINT_TOTAL,
   conditionsSchema,
+  isDamageNotRepeatable,
   pokemonSchema,
   UserFacingError,
 } from "@ai-rotom/shared";
@@ -22,12 +23,15 @@ import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 /** 探索に使う SP 候補ステップ（細かさ）。4 きざみで枝刈り → hit したら 1 きざみで微調整 */
 const SP_COARSE_STEP = 4;
 const SP_FINE_STEP = 1;
+const CERTAIN = 1;
+const ONE_HIT = 1;
 
 const TOOL_NAME = "analyze_damage_range";
 const TOOL_DESCRIPTION =
   "ダメージ計算を逆引きして、防御側を耐えさせるために必要な最小 SP 配分を探索する。"
   + "`damage` には min/max ダメージと % を、`nHitKo` には確定 X 発の数を、"
   + "`survivalSpConfig` には確定耐えに必要な最小 SP 配分を返す。"
+  + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
 
@@ -57,7 +61,7 @@ export interface DamageRangeOutput {
   nHitKo: number;
   survivalSpConfig: SurvivalSpConfig | null;
   moveCategory: MoveCategory;
-  /** 基準となるダメージ計算結果。0 ダメージ技（無効タイプ等）の場合は null */
+  /** 基準となるダメージ計算結果。変化技の場合は null */
   baseResult: DamageCalcResult | null;
 }
 
@@ -86,6 +90,14 @@ function calculateNHitKo(damages: number[], maxHp: number): number {
 }
 
 /**
+ * 2 発目のダメージが 1 発目と変わる技の確定数を出す。
+ * 同じダメージを繰り返す前提では数えられないので、1 発で確実に倒せるときだけ 1 を返す。
+ */
+function calculateNotRepeatableNHitKo(ohkoChance: number): number {
+  return ohkoChance === CERTAIN ? ONE_HIT : Number.POSITIVE_INFINITY;
+}
+
+/**
  * 単発で耐えられるかを判定する。
  * maxDamage < 現在 HP ならば確定耐え。
  */
@@ -108,9 +120,11 @@ function trySurvive(
   hpSp: number,
   defenseSp: number,
   defenseKey: DefenseStatKey,
-): { survived: boolean; result: DamageCalcResult | null } {
+): { survived: boolean; result: DamageCalcResult } {
+  // 残り HP は HP の SP で変わる最大 HP を超えうるので、探索では満タンとして扱う。
+  const { currentHp: _currentHp, ...fullHpDefender } = defender;
   const testDefender: PokemonInput = {
-    ...defender,
+    ...fullHpDefender,
     evs: {
       ...defender.evs,
       hp: hpSp,
@@ -118,22 +132,17 @@ function trySurvive(
     },
   };
 
-  try {
-    const result = damageCalculator.calculate({
-      attacker,
-      defender: testDefender,
-      moveName,
-      conditions,
-    });
+  const result = damageCalculator.calculate({
+    attacker,
+    defender: testDefender,
+    moveName,
+    conditions,
+  });
 
-    // damageCalculator から maxHp を再取得するために createPokemonObject を使う
-    const { pokemon: defObj } = damageCalculator.createPokemonObject(testDefender);
-    const survived = survivesSingleHit(result.max, defObj.maxHP());
-    return { survived, result };
-  } catch {
-    // ダメージが全 0（無効タイプ等）で calculate が例外を投げた場合は「耐えた」扱い
-    return { survived: true, result: null };
-  }
+  // damageCalculator から maxHp を再取得するために createPokemonObject を使う
+  const { pokemon: defObj } = damageCalculator.createPokemonObject(testDefender);
+  const survived = survivesSingleHit(result.max, defObj.maxHP());
+  return { survived, result };
 }
 
 /**
@@ -290,40 +299,38 @@ export function registerDamageRangeTool(server: McpServer): void {
           `技「${args.moveName}」はチャンピオンズでは使用できません。`,
         );
       }
-      // 下の計算は 0 ダメージの例外を握りつぶすので、未対応の技はその前に弾く。
+      // 変化技は下で計算しないので、計算エンジンが持たない技をここで弾く。
       damageCalculator.resolveMoveNames([args.moveName]);
 
       // 防御側 HP を取得
       const { pokemon: defObj } = damageCalculator.createPokemonObject(args.defender);
-      const defenderMaxHp = defObj.maxHP();
+      const defenderCurrentHp = defObj.curHP();
 
-      // ベースライン（入力通り）のダメージ計算。
-      // 0 ダメ（無効タイプ等）の場合は @smogon/calc が例外を投げるので捕捉してフォールバックする。
-      let baseResult: DamageCalcResult | null = null;
-      try {
-        baseResult = damageCalculator.calculate({
-          attacker: args.attacker,
-          defender: args.defender,
-          moveName: args.moveName,
-          conditions: args.conditions,
-        });
-      } catch {
-        baseResult = null;
-      }
+      const baseResult: DamageCalcResult | null =
+        moveEntry.category === "Status"
+          ? null
+          : damageCalculator.calculate({
+              attacker: args.attacker,
+              defender: args.defender,
+              moveName: args.moveName,
+              conditions: args.conditions,
+            });
 
       const ohkoChance =
         baseResult !== null
-          ? calculateOhkoChance(baseResult.damage, defenderMaxHp)
+          ? calculateOhkoChance(baseResult.damage, defenderCurrentHp)
           : 0;
       const nHitKoRaw =
-        baseResult !== null
-          ? calculateNHitKo(baseResult.damage, defenderMaxHp)
-          : Number.POSITIVE_INFINITY;
+        baseResult === null
+          ? Number.POSITIVE_INFINITY
+          : isDamageNotRepeatable(moveEn)
+            ? calculateNotRepeatableNHitKo(ohkoChance)
+            : calculateNHitKo(baseResult.damage, defenderCurrentHp);
       const nHitKo = Number.isFinite(nHitKoRaw) ? nHitKoRaw : 0;
 
       // 変化技は survivalSpConfig 計算しない。0 ダメ技も計算不要（常に耐える）。
       let survivalSpConfig: SurvivalSpConfig | null = null;
-      if (moveEntry.category !== "Status" && baseResult !== null) {
+      if (baseResult !== null && baseResult.max > 0) {
         const defenseKey = defenseKeyForMove(moveEntry.category);
         survivalSpConfig = findMinimalSurvivalSp(
           damageCalculator,

@@ -20,6 +20,8 @@ export interface PokemonInput {
   item?: string;
   boosts?: Partial<StatsInput>;
   status?: string;
+  /** 残り HP の実数値。省略時は満タン */
+  currentHp?: number;
   moves?: string[];
 }
 
@@ -57,6 +59,11 @@ export interface DamageCalcResult {
   maxPercent: number;
   koChance: string;
   description: string;
+  /**
+   * 技が効かないか失敗して、ダメージが 0 のときに true。
+   * 無効の理由がとくせいや持ち物なら、その名前が description に入る。
+   */
+  hasNoEffect: boolean;
   /** 技タイプ（英名）。スカイスキン等の特性・天候による技タイプ変換を反映済みの、メカニクス適用後のタイプ */
   moveType: string;
   /** 防御側複合タイプに対する相性倍率 (0/0.25/0.5/1/2/4) */
