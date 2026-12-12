@@ -1641,3 +1641,60 @@ describe("DamageCalculatorAdapter 半減きのみと複数回当たる技", () =
     expect(icicleCrash("ヤチェのみ").max).toBe(EXPECTED_MAX_WITH_BERRY);
   });
 });
+
+describe("DamageCalculatorAdapter タイプを変える特性と天候なしのウェザーボール", () => {
+  const weatherBall = (attackerName: string, weather?: string) =>
+    damageCalculator.calculate({
+      attacker: { name: attackerName },
+      defender: { name: "カビゴン" },
+      moveName: "ウェザーボール",
+      conditions: weather === undefined ? undefined : { weather },
+    });
+
+  it("フェアリースキンは、天候なしのウェザーボールをフェアリータイプにして威力を 1.2 倍にする", () => {
+    const result = weatherBall("メガチルタリス");
+
+    // とくこう 130、カビゴンのとくぼう 130、威力 50 の 1.2 倍、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 34;
+    const EXPECTED_MAX = 42;
+    expect(result.moveType).toBe("Fairy");
+    expect(result.isStab).toBe(true);
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("説明文の技名はウェザーボールのままで、変換後のタイプを示す", () => {
+    const result = weatherBall("メガチルタリス");
+
+    expect(result.move).toBe("Weather Ball");
+    expect(result.description).toContain("Weather Ball (Fairy)");
+    expect(result.description).not.toContain("Type Changed");
+  });
+
+  it("晴れでは、フェアリースキンでもほのおタイプの威力 100 のままになる", () => {
+    const result = weatherBall("メガチルタリス", "Sun");
+
+    // 威力 100、晴れ 1.5 倍、タイプ不一致、相性等倍
+    const EXPECTED_MIN = 58;
+    const EXPECTED_MAX = 69;
+    expect(result.moveType).toBe("Fire");
+    expect(result.description).toContain("(100 BP Fire)");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("雨では、フェアリースキンでもみずタイプのままになる", () => {
+    expect(weatherBall("メガチルタリス", "Rain").moveType).toBe("Water");
+  });
+
+  it("フリーズスキンは、天候なしのウェザーボールをこおりタイプにする", () => {
+    expect(weatherBall("アマルルガ").moveType).toBe("Ice");
+  });
+
+  it("タイプを変える特性がなければ、天候なしのウェザーボールはノーマルタイプのままになる", () => {
+    const result = weatherBall("リザードン");
+
+    expect(result.moveType).toBe("Normal");
+    expect(result.description).toContain("Weather Ball");
+  });
+});

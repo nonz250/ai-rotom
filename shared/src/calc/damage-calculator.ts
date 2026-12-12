@@ -1,7 +1,7 @@
 import { calculate, Generations, Pokemon, Move, toID } from "@smogon/calc";
 import type { Field, Result } from "@smogon/calc";
 import { getBerryResistType } from "@smogon/calc/dist/items";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
+import type { MoveName, TypeName } from "@smogon/calc/dist/data/interface";
 import { NameResolver } from "../utils/name-resolver.js";
 import type {
   LearnsetProvider,
@@ -39,6 +39,17 @@ const DEFAULT_NATURE_EN = "Serious";
 const LEVITATING_ABILITIES: ReadonlySet<string> = new Set(["Levitate", "Eelevate"]);
 const IRON_BALL = "Iron Ball";
 const PARENTAL_BOND = "Parental Bond";
+const WEATHER_BALL = "Weather Ball";
+const WEATHER_BALL_TYPE_CHANGING_ABILITIES = [
+  "Aerilate",
+  "Dragonize",
+  "Pixilate",
+  "Refrigerate",
+] as const;
+// 計算エンジンは名前が Weather Ball の技にタイプ変換の特性を掛けない。チャンピオンズでは
+// 天候なしのときに掛かるので、名前だけを変えて計算する。天候があるときは威力 2 倍が
+// 掛からなくなるので使わない。
+const WEATHER_BALL_ALIAS = "Weather Ball (Type Changed)" as MoveName;
 // 計算エンジンは空文字の特性を種族の特性に戻すので、どの判定にも当たらない名前で特性なしを表す。
 const NO_ABILITY = "No Ability";
 const ONE_HIT = 1;
@@ -50,6 +61,18 @@ function isGroundedByIronBall(result: Result): boolean {
     LEVITATING_ABILITIES.has(result.rawDesc.defenderAbility) &&
     result.defender.hasItem(IRON_BALL) &&
     result.move.hasType("Ground")
+  );
+}
+
+function isWeatherlessWeatherBallWithTypeChange(
+  moveName: string,
+  attacker: Pokemon,
+  field: Field,
+): boolean {
+  return (
+    moveName === WEATHER_BALL &&
+    field.weather === undefined &&
+    attacker.hasAbility(...WEATHER_BALL_TYPE_CHANGING_ABILITIES)
   );
 }
 
@@ -443,8 +466,14 @@ export class DamageCalculatorAdapter {
     conditions: ConditionsInput | undefined,
     field: Field,
   ): DamageCalcResult {
+    const usesWeatherBallAlias = isWeatherlessWeatherBallWithTypeChange(
+      moveName,
+      attacker.pokemon,
+      field,
+    );
     const move = new Move(gen, moveName, {
       isCrit: conditions?.isCriticalHit,
+      overrides: usesWeatherBallAlias ? { name: WEATHER_BALL_ALIAS } : undefined,
     });
     const moveNameForMessage = this.resolvers.move.toJapanese(moveName) ?? moveName;
     if (move.category === "Status") {
@@ -471,6 +500,10 @@ export class DamageCalculatorAdapter {
       const [firstHit] = result.damage as number[][];
       const [, secondHit] = afterBerry.damage as number[][];
       result.damage = [firstHit, secondHit];
+    }
+    if (usesWeatherBallAlias) {
+      result.rawDesc.moveName = WEATHER_BALL;
+      result.rawDesc.moveType = result.move.type;
     }
 
     // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
