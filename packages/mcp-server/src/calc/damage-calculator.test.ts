@@ -1561,3 +1561,83 @@ describe("DamageCalculatorAdapter くろいてっきゅうを持つふゆうの�
     expect(result.hasNoEffect).toBe(false);
   });
 });
+
+describe("DamageCalculatorAdapter 半減きのみと複数回当たる技", () => {
+  // 乱数 16 通りぶんのダメージが、当たった回数だけ並ぶ
+  const ROLLS_PER_HIT = 16;
+
+  it("おやこあいは 1 発目だけが半減され、2 発目は持ち物なしと同じダメージになる", () => {
+    const doubleEdge = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "メガガルーラ" },
+        defender: { name: "カビゴン", item },
+        moveName: "すてみタックル",
+      });
+
+    const withBerry = doubleEdge("ホズのみ");
+    const withoutItem = doubleEdge();
+
+    // 1 発目 117-138 の半分の 58-69 と、2 発目 28-34 の合計
+    const EXPECTED_MIN = 86;
+    const EXPECTED_MAX = 103;
+    expect(withBerry.min).toBe(EXPECTED_MIN);
+    expect(withBerry.max).toBe(EXPECTED_MAX);
+    expect(withBerry.damage.slice(ROLLS_PER_HIT)).toEqual(
+      withoutItem.damage.slice(ROLLS_PER_HIT),
+    );
+  });
+
+  it("おやこあいでも、半減きのみが働かない組み合わせでは持ち物なしと同じになる", () => {
+    const doubleEdge = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "メガガルーラ" },
+        defender: { name: "カビゴン", item },
+        moveName: "すてみタックル",
+      });
+
+    expect(doubleEdge("ヤチェのみ").damage).toEqual(doubleEdge().damage);
+  });
+
+  it("連続技は 1 発目だけが半減され、2 発目以降は持ち物なしと同じダメージになる", () => {
+    const scaleShot = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "セグレイブ" },
+        defender: { name: "ガブリアス", item },
+        moveName: "スケイルショット",
+      });
+
+    const withBerry = scaleShot("ハバンのみ");
+    const withoutItem = scaleShot();
+
+    // 3 発で、持ち物なしは 1 発 42-50 の合計 126-150。1 発目だけが 21-25 になる
+    const EXPECTED_MIN_WITHOUT_ITEM = 126;
+    const EXPECTED_MAX_WITHOUT_ITEM = 150;
+    const EXPECTED_MIN_WITH_BERRY = 105;
+    const EXPECTED_MAX_WITH_BERRY = 125;
+    expect(withoutItem.min).toBe(EXPECTED_MIN_WITHOUT_ITEM);
+    expect(withoutItem.max).toBe(EXPECTED_MAX_WITHOUT_ITEM);
+    expect(withBerry.min).toBe(EXPECTED_MIN_WITH_BERRY);
+    expect(withBerry.max).toBe(EXPECTED_MAX_WITH_BERRY);
+    expect(withBerry.damage.slice(ROLLS_PER_HIT)).toEqual(
+      withoutItem.damage.slice(ROLLS_PER_HIT),
+    );
+  });
+
+  it("単発の技はこれまでどおり半減される", () => {
+    const icicleCrash = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "セグレイブ" },
+        defender: { name: "ガブリアス", item },
+        moveName: "つららおとし",
+      });
+
+    const EXPECTED_MIN_WITHOUT_ITEM = 276;
+    const EXPECTED_MAX_WITHOUT_ITEM = 328;
+    const EXPECTED_MIN_WITH_BERRY = 138;
+    const EXPECTED_MAX_WITH_BERRY = 164;
+    expect(icicleCrash().min).toBe(EXPECTED_MIN_WITHOUT_ITEM);
+    expect(icicleCrash().max).toBe(EXPECTED_MAX_WITHOUT_ITEM);
+    expect(icicleCrash("ヤチェのみ").min).toBe(EXPECTED_MIN_WITH_BERRY);
+    expect(icicleCrash("ヤチェのみ").max).toBe(EXPECTED_MAX_WITH_BERRY);
+  });
+});

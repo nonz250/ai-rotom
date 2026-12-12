@@ -1,5 +1,6 @@
 import { calculate, Generations, Pokemon, Move, toID } from "@smogon/calc";
 import type { Field, Result } from "@smogon/calc";
+import { getBerryResistType } from "@smogon/calc/dist/items";
 import type { TypeName } from "@smogon/calc/dist/data/interface";
 import { NameResolver } from "../utils/name-resolver.js";
 import type {
@@ -37,6 +38,7 @@ const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
 const LEVITATING_ABILITIES: ReadonlySet<string> = new Set(["Levitate", "Eelevate"]);
 const IRON_BALL = "Iron Ball";
+const PARENTAL_BOND = "Parental Bond";
 // 計算エンジンは空文字の特性を種族の特性に戻すので、どの判定にも当たらない名前で特性なしを表す。
 const NO_ABILITY = "No Ability";
 const ONE_HIT = 1;
@@ -48,6 +50,16 @@ function isGroundedByIronBall(result: Result): boolean {
     LEVITATING_ABILITIES.has(result.rawDesc.defenderAbility) &&
     result.defender.hasItem(IRON_BALL) &&
     result.move.hasType("Ground")
+  );
+}
+
+function isResistBerryAppliedToParentalBondHits(result: Result): boolean {
+  return (
+    result.attacker.hasAbility(PARENTAL_BOND) &&
+    Array.isArray(result.damage) &&
+    Array.isArray(result.damage[0]) &&
+    getBerryResistType(result.defender.item) !== undefined &&
+    result.rawDesc.defenderItem === result.defender.item
   );
 }
 
@@ -441,13 +453,24 @@ export class DamageCalculatorAdapter {
       );
     }
 
-    let result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
+    let calcDefender = defender.pokemon;
+    let result = calculate(gen, attacker.pokemon, calcDefender, move, field);
     // 計算エンジンのふゆうの判定はくろいてっきゅうを見ずにじめん技を無効にする。ふゆうが
     // ダメージに効くのはこの無効だけなので、特性を外して計算し直す。
     if (isGroundedByIronBall(result)) {
-      const groundedDefender = defender.pokemon.clone();
-      groundedDefender.ability = NO_ABILITY as typeof groundedDefender.ability;
-      result = calculate(gen, attacker.pokemon, groundedDefender, move, field);
+      calcDefender = calcDefender.clone();
+      calcDefender.ability = NO_ABILITY as typeof calcDefender.ability;
+      result = calculate(gen, attacker.pokemon, calcDefender, move, field);
+    }
+    // 計算エンジンはおやこあいの 2 発目を再帰で計算するので、2 発目にも半減きのみが掛かる。
+    // 半減きのみは 1 発目で消費されるので、2 発目は持ち物なしで計算し直す。
+    if (isResistBerryAppliedToParentalBondHits(result)) {
+      const berryConsumedDefender = calcDefender.clone();
+      berryConsumedDefender.item = undefined;
+      const afterBerry = calculate(gen, attacker.pokemon, berryConsumedDefender, move, field);
+      const [firstHit] = result.damage as number[][];
+      const [, secondHit] = afterBerry.damage as number[][];
+      result.damage = [firstHit, secondHit];
     }
 
     // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
