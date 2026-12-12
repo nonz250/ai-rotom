@@ -53,6 +53,7 @@ const WEATHER_BALL_ALIAS = "Weather Ball (Type Changed)" as MoveName;
 // 計算エンジンは空文字の特性を種族の特性に戻すので、どの判定にも当たらない名前で特性なしを表す。
 const NO_ABILITY = "No Ability";
 const ONE_HIT = 1;
+const FLING = "Fling";
 
 function isGroundedByIronBall(result: Result): boolean {
   return (
@@ -510,10 +511,13 @@ export class DamageCalculatorAdapter {
     // 無効によるものか、計算エンジンが対応していない技によるものかを、ほかに見分ける手段がない。
     const [, engineMax] = result.range();
     if (engineMax === 0 && result.rawDesc.HPEVs !== undefined) {
-      if (!isHpBasedDamageMove(moveName)) {
+      // なげつけるは投げられる持ち物がないと威力 0 で失敗するだけで、計算エンジンが未対応なのではない。
+      const isFlingWithoutPower = moveName === FLING;
+      if (isHpBasedDamageMove(moveName)) {
+        result.damage = calculateHpBasedDamage(moveName, result.attacker, result.defender);
+      } else if (!isFlingWithoutPower) {
         throw unsupportedMoveError(moveNameForMessage);
       }
-      result.damage = calculateHpBasedDamage(moveName, result.attacker, result.defender);
     }
 
     const [min, max] = result.range();

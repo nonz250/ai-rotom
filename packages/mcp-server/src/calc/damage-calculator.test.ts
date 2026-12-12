@@ -1698,3 +1698,29 @@ describe("DamageCalculatorAdapter タイプを変える特性と天候なしの�
     expect(result.description).toContain("Weather Ball");
   });
 });
+
+describe("DamageCalculatorAdapter なげつける", () => {
+  it("投げられる持ち物を持っていなければ失敗し、未対応のエラーではなく効果がない結果を返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガルーラ" },
+      defender: { name: "カビゴン" },
+      moveName: "なげつける",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+  });
+
+  it("持ち物を持っていれば、その持ち物の威力でダメージを返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガルーラ", item: "くろいてっきゅう" },
+      defender: { name: "カビゴン" },
+      moveName: "なげつける",
+    });
+
+    // くろいてっきゅうを投げたときの威力
+    expect(result.description).toContain("(130 BP");
+    expect(result.max).toBeGreaterThan(0);
+    expect(result.hasNoEffect).toBe(false);
+  });
+});
