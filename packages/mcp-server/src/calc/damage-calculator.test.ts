@@ -3,7 +3,7 @@ import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc
 import { STAB_MULTIPLIER } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "./damage-calculator.js";
-import { championsItems, championsMoves } from "../data-store.js";
+import { championsItems, championsMoves, championsPokemon } from "../data-store.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 
@@ -100,6 +100,20 @@ describe("items.json と計算エンジンの持ち物データの突合", () =>
     );
 
     expect(missingItems.map((item) => item.id)).toEqual([]);
+  });
+});
+
+describe("pokemon.json と計算エンジンの特性データの突合", () => {
+  const gen = Generations.get(CHAMPIONS_GEN_NUM);
+
+  it("pokemon.json の特性はすべて計算エンジンが持っている", () => {
+    const missingAbilities = championsPokemon.flatMap((pokemon) =>
+      pokemon.abilities
+        .filter((ability) => gen.abilities.get(toID(ability)) === undefined)
+        .map((ability) => ({ id: pokemon.id, ability })),
+    );
+
+    expect(missingAbilities).toEqual([]);
   });
 });
 
@@ -1073,5 +1087,35 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
     });
 
     expect(result.description).toContain("(150 BP");
+  });
+});
+
+describe("DamageCalculatorAdapter 特性を省略したメガシンカの特性", () => {
+  it("メガメガニウムは特性メガソーラーになり、ウェザーボールが晴れ扱いの威力 100 のほのお技になる", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "メガメガニウム" },
+      defender: { name: "カビゴン" },
+      moveName: "ウェザーボール",
+    });
+
+    // とくこう 163、カビゴンのとくぼう 130、威力 100、晴れ扱い 1.5 倍、タイプ不一致、相性等倍
+    const EXPECTED_MIN = 72;
+    const EXPECTED_MAX = 85;
+    expect(result.moveType).toBe("Fire");
+    expect(result.description).toContain("(100 BP Fire)");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
+  it("メガメガニウムの特性は計算エンジンの Mega Sol になる", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガメガニウム" });
+
+    expect(pokemon.ability).toBe("Mega Sol");
+  });
+
+  it("メガスコヴィランの特性は計算エンジンのとびだすハバネロ (Spicy Spray) になる", () => {
+    const { pokemon } = damageCalculator.createPokemonObject({ name: "メガスコヴィラン" });
+
+    expect(pokemon.ability).toBe("Spicy Spray");
   });
 });
