@@ -221,14 +221,16 @@ export function calculateDamageForMatchup(
     const results: DamageCalcResult[] = [];
     for (const moveName of explicitMoves) {
       try {
-        results.push(
-          damageCalculator.calculate({
-            attacker,
-            defender,
-            moveName,
-            conditions,
-          }),
-        );
+        const result = damageCalculator.calculate({
+          attacker,
+          defender,
+          moveName,
+          conditions,
+        });
+        if (result.max <= 0) {
+          continue;
+        }
+        results.push(result);
       } catch {
         // 存在しない技名などはスキップ
       }

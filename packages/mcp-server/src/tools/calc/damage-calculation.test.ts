@@ -72,3 +72,23 @@ describe("calculate_damage_all_moves の出力", () => {
     expect(output.results[1]).not.toHaveProperty("description");
   });
 });
+
+describe("calculate_damage_single の出力", () => {
+  it("無効の技は、エラーにせずダメージ 0 と効果がないことを返す", async () => {
+    const res = await captureHandler("calculate_damage_single")({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "すてみタックル",
+    });
+    const output = JSON.parse(res.content[0].text);
+
+    expect(res.isError).toBeUndefined();
+    expect(output).toMatchObject({
+      min: 0,
+      max: 0,
+      typeMultiplier: 0,
+      hasNoEffect: true,
+      koChance: "",
+    });
+  });
+});

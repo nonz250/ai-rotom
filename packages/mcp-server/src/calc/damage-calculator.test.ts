@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc";
 import { STAB_MULTIPLIER } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
@@ -853,18 +853,16 @@ describe("DamageCalculatorAdapter ふうせん (Air Balloon) のじめん技無�
     expect(withBalloon.max).toBe(withoutBalloon.max);
   });
 
-  it("ふうせん所持の防御側へのじしんは単発計算が例外になる", () => {
-    // 全ロール 0 のとき kochance() が例外を投げる。タイプ無効の場合と同じ経路で、
-    // calculateAllMoves 側は max <= 0 で技ごと除外されるためここだけ挙動が分かれる。
-    const earthquake = (item?: string) => () =>
-      damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: { name: "カビゴン", item },
-        moveName: "じしん",
-      });
+  it("ふうせん所持の防御側へのじしんは、単発計算で例外にならず効果がない結果を返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン", item: "ふうせん" },
+      moveName: "じしん",
+    });
 
-    expect(earthquake()).not.toThrow();
-    expect(earthquake("ふうせん")).toThrow();
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.description).toContain("Air Balloon");
   });
 });
 
@@ -1117,5 +1115,88 @@ describe("DamageCalculatorAdapter 特性を省略したメガシンカの特性"
     const { pokemon } = damageCalculator.createPokemonObject({ name: "メガスコヴィラン" });
 
     expect(pokemon.ability).toBe("Spicy Spray");
+  });
+});
+
+describe("DamageCalculatorAdapter ダメージが 0 になる組み合わせ", () => {
+  it("ノーマル技をゴーストに撃つと、例外にならずダメージ 0 と効果がないことを返す", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "すてみタックル",
+    });
+
+    expect(result.min).toBe(0);
+    expect(result.max).toBe(0);
+    expect(result.damage.every((d) => d === 0)).toBe(true);
+    expect(result.minPercent).toBe(0);
+    expect(result.maxPercent).toBe(0);
+    expect(result.typeMultiplier).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.koChance).toBe("");
+    expect(result.description).toBe("Snorlax Double-Edge vs. Gengar: 0-0 (0 - 0%)");
+  });
+
+  it("効果がない結果を作るときに標準出力へ書かない", () => {
+    // stdio 版では標準出力が MCP の通信路なので、計算エンジンの出力が混ざると応答が壊れる。
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      damageCalculator.calculate({
+        attacker: { name: "カビゴン" },
+        defender: { name: "ゲンガー" },
+        moveName: "すてみタックル",
+      });
+
+      expect(consoleLog).not.toHaveBeenCalled();
+    } finally {
+      consoleLog.mockRestore();
+    }
+  });
+
+  it("ふゆうの相手へのじめん技は、タイプ相性が等倍のまま効果がないことを返し、説明文に特性が入る", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス" },
+      moveName: "じしん",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+    expect(result.typeMultiplier).toBe(1);
+    expect(result.description).toContain("Levitate");
+  });
+
+  it("ダメージが入る技では効果がないことにならない", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス" },
+      moveName: "すてみタックル",
+    });
+
+    expect(result.max).toBeGreaterThan(0);
+    expect(result.hasNoEffect).toBe(false);
+  });
+
+  it.each(["カウンター", "ミラーコート"])(
+    "計算エンジンが計算できない %s は、効果がないではなく未対応のエラーになる",
+    (moveName) => {
+      expect(() =>
+        damageCalculator.calculate({
+          attacker: { name: "ガブリアス" },
+          defender: { name: "カビゴン" },
+          moveName,
+        }),
+      ).toThrow(`技「${moveName}」は計算エンジンが未対応のため計算できません。`);
+    },
+  );
+
+  it("変化技は、効果がないではなく変化技のためダメージを計算できないエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "カビゴン" },
+        moveName: "つるぎのまい",
+      }),
+    ).toThrow("技「つるぎのまい」は変化技のためダメージを計算できません。");
   });
 });

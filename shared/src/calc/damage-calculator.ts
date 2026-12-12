@@ -1,5 +1,5 @@
 import { calculate, Generations, Pokemon, Move, toID } from "@smogon/calc";
-import type { Field } from "@smogon/calc";
+import type { Field, Result } from "@smogon/calc";
 import type { TypeName } from "@smogon/calc/dist/data/interface";
 import { NameResolver } from "../utils/name-resolver.js";
 import type {
@@ -29,6 +29,20 @@ import { UserFacingError } from "../errors/user-facing-error.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
+
+// 計算エンジンは乱数がすべて 0 だと、確定数を作るところで例外を投げるか、例外を止めると
+// 標準出力に書く。標準出力は stdio 版の MCP の通信路なので使えない。変化技の説明文には
+// 確定数を付けないので、変化技として扱って説明文を作る。
+function describeWithoutKoChance(result: Result): string {
+  result.move.category = "Status";
+  return result.fullDesc();
+}
+
+function unsupportedMoveError(moveName: string): UserFacingError {
+  return new UserFacingError(
+    `技「${moveName}」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。`,
+  );
+}
 
 interface TypeMetrics {
   moveType: string;
@@ -334,9 +348,7 @@ export class DamageCalculatorAdapter {
   ): string {
     const englishName = resolveNameWithFallback(this.resolvers.move, name, "技");
     if (gen.moves.get(toID(englishName)) === undefined) {
-      throw new UserFacingError(
-        `技「${name}」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。`,
-      );
+      throw unsupportedMoveError(name);
     }
     return englishName;
   }
@@ -368,15 +380,27 @@ export class DamageCalculatorAdapter {
     const move = new Move(gen, moveName, {
       isCrit: conditions?.isCriticalHit,
     });
+    const moveNameForMessage = this.resolvers.move.toJapanese(moveName) ?? moveName;
+    if (move.category === "Status") {
+      throw new UserFacingError(
+        `技「${moveNameForMessage}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
+      );
+    }
 
     const result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
 
     const [min, max] = result.range();
+    const hasNoEffect = max === 0;
+    // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
+    // 無効によるものか、計算エンジンが対応していない技によるものかを、ほかに見分ける手段がない。
+    if (hasNoEffect && result.rawDesc.HPEVs !== undefined) {
+      throw unsupportedMoveError(moveNameForMessage);
+    }
+
     const defenderMaxHP = defender.pokemon.maxHP();
     const minPercent = toPercent(min, defenderMaxHP);
     const maxPercent = toPercent(max, defenderMaxHP);
 
-    const koResult = result.kochance();
     const damageArray = flattenDamage(result.damage);
     // @smogon/calc の calculate() は move/attacker/defender を clone してから計算し、
     // スカイスキン等のタイプ変換はクローン側にだけ反映される。入力側の move を読むと
@@ -397,8 +421,9 @@ export class DamageCalculatorAdapter {
       max,
       minPercent,
       maxPercent,
-      koChance: koResult.text,
-      description: result.fullDesc(),
+      koChance: hasNoEffect ? "" : result.kochance().text,
+      description: hasNoEffect ? describeWithoutKoChance(result) : result.fullDesc(),
+      hasNoEffect,
       ...typeMetrics,
     };
   }

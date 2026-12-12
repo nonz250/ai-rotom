@@ -343,3 +343,49 @@ describe("analyze_damage_range の計算エンジン未対応の技", () => {
     expect(res.content[0].text).toContain("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
 });
+
+describe("analyze_damage_range の効果がない技", () => {
+  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+  function captureHandler(): ToolHandler {
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+    return handler!;
+  }
+
+  it("無効の技は、ダメージ 0 と効果がない基準結果を返し、耐久の SP 探索をしない", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "すてみタックル",
+    });
+    const output = JSON.parse(res.content[0].text);
+
+    expect(res.isError).toBeUndefined();
+    expect(output.damage).toEqual({ min: 0, max: 0, percentage: { min: 0, max: 0 } });
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(0);
+    expect(output.survivalSpConfig).toBeNull();
+    expect(output.baseResult.hasNoEffect).toBe(true);
+  });
+
+  it("変化技は、基準結果を null にしてエラーにしない", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+    });
+    const output = JSON.parse(res.content[0].text);
+
+    expect(res.isError).toBeUndefined();
+    expect(output.moveCategory).toBe("Status");
+    expect(output.baseResult).toBeNull();
+    expect(output.survivalSpConfig).toBeNull();
+  });
+});

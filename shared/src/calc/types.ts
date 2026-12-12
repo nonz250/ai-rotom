@@ -57,6 +57,11 @@ export interface DamageCalcResult {
   maxPercent: number;
   koChance: string;
   description: string;
+  /**
+   * 技が効かないか失敗して、ダメージが 0 のときに true。
+   * タイプ相性・とくせい・持ち物などの無効の理由は description に入る。
+   */
+  hasNoEffect: boolean;
   /** 技タイプ（英名）。スカイスキン等の特性・天候による技タイプ変換を反映済みの、メカニクス適用後のタイプ */
   moveType: string;
   /** 防御側複合タイプに対する相性倍率 (0/0.25/0.5/1/2/4) */

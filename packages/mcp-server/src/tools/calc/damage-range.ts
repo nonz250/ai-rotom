@@ -57,7 +57,7 @@ export interface DamageRangeOutput {
   nHitKo: number;
   survivalSpConfig: SurvivalSpConfig | null;
   moveCategory: MoveCategory;
-  /** 基準となるダメージ計算結果。0 ダメージ技（無効タイプ等）の場合は null */
+  /** 基準となるダメージ計算結果。変化技の場合は null */
   baseResult: DamageCalcResult | null;
 }
 
@@ -290,26 +290,22 @@ export function registerDamageRangeTool(server: McpServer): void {
           `技「${args.moveName}」はチャンピオンズでは使用できません。`,
         );
       }
-      // 下の計算は 0 ダメージの例外を握りつぶすので、未対応の技はその前に弾く。
+      // 変化技は下で計算しないので、計算エンジンが持たない技をここで弾く。
       damageCalculator.resolveMoveNames([args.moveName]);
 
       // 防御側 HP を取得
       const { pokemon: defObj } = damageCalculator.createPokemonObject(args.defender);
       const defenderMaxHp = defObj.maxHP();
 
-      // ベースライン（入力通り）のダメージ計算。
-      // 0 ダメ（無効タイプ等）の場合は @smogon/calc が例外を投げるので捕捉してフォールバックする。
-      let baseResult: DamageCalcResult | null = null;
-      try {
-        baseResult = damageCalculator.calculate({
-          attacker: args.attacker,
-          defender: args.defender,
-          moveName: args.moveName,
-          conditions: args.conditions,
-        });
-      } catch {
-        baseResult = null;
-      }
+      const baseResult: DamageCalcResult | null =
+        moveEntry.category === "Status"
+          ? null
+          : damageCalculator.calculate({
+              attacker: args.attacker,
+              defender: args.defender,
+              moveName: args.moveName,
+              conditions: args.conditions,
+            });
 
       const ohkoChance =
         baseResult !== null
@@ -323,7 +319,7 @@ export function registerDamageRangeTool(server: McpServer): void {
 
       // 変化技は survivalSpConfig 計算しない。0 ダメ技も計算不要（常に耐える）。
       let survivalSpConfig: SurvivalSpConfig | null = null;
-      if (moveEntry.category !== "Status" && baseResult !== null) {
+      if (baseResult !== null && baseResult.max > 0) {
         const defenseKey = defenseKeyForMove(moveEntry.category);
         survivalSpConfig = findMinimalSurvivalSp(
           damageCalculator,
