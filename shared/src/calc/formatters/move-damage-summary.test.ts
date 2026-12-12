@@ -18,6 +18,7 @@ function result(move: string, maxPercent: number): DamageCalcResult {
     typeMultiplier: 2,
     isStab: true,
     effectivePowerMultiplier: 3,
+    hasNoEffect: false,
   };
 }
 
