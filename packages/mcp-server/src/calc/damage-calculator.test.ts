@@ -1664,6 +1664,17 @@ describe("DamageCalculatorAdapter タイプを変える特性と天候なしの�
     expect(result.max).toBe(EXPECTED_MAX);
   });
 
+  it("天候に空文字を渡しても天候なしとして扱い、フェアリータイプで威力 1.2 倍にする", () => {
+    const result = weatherBall("メガチルタリス", "");
+
+    // 天候なしと同じく、とくこう 130、カビゴンのとくぼう 130、威力 50 の 1.2 倍、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 34;
+    const EXPECTED_MAX = 42;
+    expect(result.moveType).toBe("Fairy");
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+  });
+
   it("説明文の技名はウェザーボールのままで、変換後のタイプを示す", () => {
     const result = weatherBall("メガチルタリス");
 

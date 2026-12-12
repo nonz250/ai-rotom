@@ -72,7 +72,7 @@ function isWeatherlessWeatherBallWithTypeChange(
 ): boolean {
   return (
     moveName === WEATHER_BALL &&
-    field.weather === undefined &&
+    !field.weather &&
     attacker.hasAbility(...WEATHER_BALL_TYPE_CHANGING_ABILITIES)
   );
 }
