@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc";
-import { STAB_MULTIPLIER } from "@ai-rotom/shared";
+import { STAB_MULTIPLIER, UserFacingError } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "./damage-calculator.js";
 import { championsItems, championsMoves, championsPokemon } from "../data-store.js";
@@ -1065,8 +1065,6 @@ describe("DamageCalculatorAdapter レギュレーション M-D で計算エン�
 });
 
 describe("DamageCalculatorAdapter レギュレーション M-D で計算エンジンが対応した技", () => {
-  // ダメ計の入力は残り HP を受けないので、攻撃側も防御側も HP 満タンで計算する。
-
   it("にぎりつぶすは、相手の HP が満タンなら威力 120 で計算する", () => {
     const result = damageCalculator.calculate({
       attacker: { name: "レジギガス" },
@@ -1198,5 +1196,95 @@ describe("DamageCalculatorAdapter ダメージが 0 になる組み合わせ", (
         moveName: "つるぎのまい",
       }),
     ).toThrow("技「つるぎのまい」は変化技のためダメージを計算できません。");
+  });
+});
+
+describe("DamageCalculatorAdapter 残り HP (currentHp) の入力", () => {
+  // ガブリアスの最大 HP。(種族値 108×2+31)×50/100+60
+  const GARCHOMP_MAX_HP = 183;
+
+  it("防御側の残り HP が計算に渡り、にぎりつぶすの威力が残り HP の割合で下がる", () => {
+    // 威力は 120 × 92 / 183 の端数を切り捨てた 60
+    const HALF_HP = 92;
+    const result = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス", currentHp: HALF_HP },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(result.description).toContain("(60 BP");
+  });
+
+  it("確定数は防御側の残り HP に対して出す", () => {
+    const fullHp = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "げきりん",
+    });
+    const lowHp = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン", currentHp: 1 },
+      moveName: "げきりん",
+    });
+
+    expect(fullHp.koChance).toBe("guaranteed 2HKO");
+    expect(lowHp.koChance).toBe("guaranteed OHKO");
+    expect(lowHp.min).toBe(fullHp.min);
+    expect(lowHp.max).toBe(fullHp.max);
+  });
+
+  it("残り HP が最大 HP ちょうどなら、省略したときと同じ結果になる", () => {
+    const omitted = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス" },
+      moveName: "にぎりつぶす",
+    });
+    const atMax = damageCalculator.calculate({
+      attacker: { name: "レジギガス" },
+      defender: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(atMax).toEqual(omitted);
+  });
+
+  it("残り HP が最大 HP を 1 超えるとエラーになる", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "レジギガス" },
+        defender: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 },
+        moveName: "にぎりつぶす",
+      }),
+    ).toThrow(`ガブリアス の残り HP (currentHp) は 1 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`);
+  });
+
+  it("残り HP が 0 ならエラーになり、満タン扱いにしない", () => {
+    expect(() =>
+      damageCalculator.calculate({
+        attacker: { name: "レジギガス" },
+        defender: { name: "ガブリアス", currentHp: 0 },
+        moveName: "にぎりつぶす",
+      }),
+    ).toThrow(UserFacingError);
+  });
+
+  it("攻撃側の残り HP も検証する", () => {
+    expect(() =>
+      damageCalculator.calculateAllMoves({
+        attacker: { name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1, moves: ["じしん"] },
+        defender: { name: "カビゴン" },
+      }),
+    ).toThrow(UserFacingError);
+  });
+
+  it("最大 HP は能力ポイントで変わり、HP に振った分まで残り HP を受け付ける", () => {
+    const HP_STAT_POINT = 32;
+    const { pokemon } = damageCalculator.createPokemonObject({
+      name: "ガブリアス",
+      evs: { hp: HP_STAT_POINT },
+      currentHp: GARCHOMP_MAX_HP + HP_STAT_POINT,
+    });
+
+    expect(pokemon.curHP()).toBe(GARCHOMP_MAX_HP + HP_STAT_POINT);
   });
 });

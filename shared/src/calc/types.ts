@@ -20,6 +20,8 @@ export interface PokemonInput {
   item?: string;
   boosts?: Partial<StatsInput>;
   status?: string;
+  /** 残り HP の実数値。省略時は満タン */
+  currentHp?: number;
   moves?: string[];
 }
 

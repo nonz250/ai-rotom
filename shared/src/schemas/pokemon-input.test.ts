@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { MAX_MOVES_PER_MEMBER, MAX_NAME_LENGTH, MAX_PARTY_MEMBERS } from "./party";
 import {
   conditionsSchema,
+  MIN_CURRENT_HP,
   movesByPokemonSchema,
   pokemonSchema,
   pokemonWithMovesSchema,
@@ -110,5 +111,24 @@ describe("movesByPokemonSchema", () => {
   it("技名は最大文字数まで受け付け、超えると拒否する", () => {
     expect(movesByPokemonSchema.safeParse({ ガブリアス: [NAME_AT_LIMIT] }).success).toBe(true);
     expect(movesByPokemonSchema.safeParse({ ガブリアス: [NAME_OVER_LIMIT] }).success).toBe(false);
+  });
+});
+
+describe("pokemonSchema.currentHp", () => {
+  it("残り HP は省略できる", () => {
+    expect(pokemonSchema.safeParse({ name: "ガブリアス" }).success).toBe(true);
+  });
+
+  it("残り HP は下限の 1 を受け付ける", () => {
+    expect(pokemonSchema.safeParse({ name: "ガブリアス", currentHp: MIN_CURRENT_HP }).success).toBe(true);
+  });
+
+  it("残り HP が下限より小さい 0 を拒否する", () => {
+    expect(pokemonSchema.safeParse({ name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 }).success).toBe(false);
+  });
+
+  it("残り HP が整数でなければ拒否する", () => {
+    const NON_INTEGER_HP = 1.5;
+    expect(pokemonSchema.safeParse({ name: "ガブリアス", currentHp: NON_INTEGER_HP }).success).toBe(false);
   });
 });

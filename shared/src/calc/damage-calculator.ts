@@ -26,6 +26,7 @@ import type {
   PokemonInput,
 } from "./types.js";
 import { UserFacingError } from "../errors/user-facing-error.js";
+import { MIN_CURRENT_HP } from "../schemas/pokemon-input.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
@@ -157,28 +158,22 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const attacker = new Pokemon(
+    const attacker = this.buildPokemon(
       gen,
       attackerName,
-      buildPokemonOptions(
-        input.attacker,
-        attackerNature,
-        attackerAbility,
-        attackerItem,
-        this.entryProvider.getByName(attackerName),
-      ),
+      input.attacker,
+      attackerNature,
+      attackerAbility,
+      attackerItem,
     );
 
-    const defender = new Pokemon(
+    const defender = this.buildPokemon(
       gen,
       defenderName,
-      buildPokemonOptions(
-        input.defender,
-        defenderNature,
-        defenderAbility,
-        defenderItem,
-        this.entryProvider.getByName(defenderName),
-      ),
+      input.defender,
+      defenderNature,
+      defenderAbility,
+      defenderItem,
     );
 
     const field = buildField(input.conditions);
@@ -232,28 +227,22 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const attacker = new Pokemon(
+    const attacker = this.buildPokemon(
       gen,
       attackerName,
-      buildPokemonOptions(
-        input.attacker,
-        attackerNature,
-        attackerAbility,
-        attackerItem,
-        this.entryProvider.getByName(attackerName),
-      ),
+      input.attacker,
+      attackerNature,
+      attackerAbility,
+      attackerItem,
     );
 
-    const defender = new Pokemon(
+    const defender = this.buildPokemon(
       gen,
       defenderName,
-      buildPokemonOptions(
-        input.defender,
-        defenderNature,
-        defenderAbility,
-        defenderItem,
-        this.entryProvider.getByName(defenderName),
-      ),
+      input.defender,
+      defenderNature,
+      defenderAbility,
+      defenderItem,
     );
 
     const field = buildField(input.conditions);
@@ -315,16 +304,13 @@ export class DamageCalculatorAdapter {
       "持ち物",
     );
 
-    const pokemon = new Pokemon(
+    const pokemon = this.buildPokemon(
       gen,
       resolvedName,
-      buildPokemonOptions(
-        input,
-        nature,
-        ability,
-        item,
-        this.entryProvider.getByName(resolvedName),
-      ),
+      input,
+      nature,
+      ability,
+      item,
     );
 
     return { pokemon, resolvedName };
@@ -367,6 +353,39 @@ export class DamageCalculatorAdapter {
 
   get natureResolver(): NameResolver {
     return this.resolvers.nature;
+  }
+
+  private buildPokemon(
+    gen: ReturnType<typeof Generations.get>,
+    name: string,
+    input: PokemonInput,
+    natureEn: string,
+    abilityEn: string | undefined,
+    itemEn: string | undefined,
+  ): Pokemon {
+    const pokemon = new Pokemon(
+      gen,
+      name,
+      buildPokemonOptions(
+        input,
+        natureEn,
+        abilityEn,
+        itemEn,
+        this.entryProvider.getByName(name),
+      ),
+    );
+    // 計算エンジンは最大 HP を超える残り HP を黙って満タンに、0 を満タン扱いにするので、ここで弾く。
+    if (
+      input.currentHp !== undefined &&
+      (!Number.isInteger(input.currentHp) ||
+        input.currentHp < MIN_CURRENT_HP ||
+        input.currentHp > pokemon.maxHP())
+    ) {
+      throw new UserFacingError(
+        `${input.name} の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${pokemon.maxHP()} 以下の整数で指定してください。`,
+      );
+    }
+    return pokemon;
   }
 
   private runCalculation(

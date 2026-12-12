@@ -18,6 +18,7 @@ export type PokemonInput = {
   item?: string;
   boosts?: BoostsInput;
   status?: string;
+  currentHp?: number;
   moves?: string[];
 };
 
@@ -40,6 +41,9 @@ export type ConditionsInput = {
 export const nameInputSchema = z.string().max(MAX_NAME_LENGTH);
 
 const moveNameInputSchema = z.string().min(1).max(MAX_NAME_LENGTH);
+
+/** 残り HP の下限。0 は瀕死で技を受けられないので受け付けない。 */
+export const MIN_CURRENT_HP = 1;
 
 /**
  * 1 匹分の技構成の入力スキーマ。
@@ -82,6 +86,12 @@ const pokemonFields = {
     .optional()
     .describe("ランク補正 (-6〜+6 の整数)。省略時は全 0。いかく・ちからをつける等の変動を表現する。"),
   status: nameInputSchema.optional().describe("状態異常"),
+  currentHp: z
+    .number()
+    .int()
+    .min(MIN_CURRENT_HP)
+    .optional()
+    .describe("残り HP の実数値。省略時は満タン。最大 HP を超えるとエラーになる。"),
 };
 
 /**
