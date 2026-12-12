@@ -35,7 +35,21 @@ import {
 
 const CHAMPIONS_GEN_NUM = 0;
 const DEFAULT_NATURE_EN = "Serious";
+const LEVITATING_ABILITIES: ReadonlySet<string> = new Set(["Levitate", "Eelevate"]);
+const IRON_BALL = "Iron Ball";
+// 計算エンジンは空文字の特性を種族の特性に戻すので、どの判定にも当たらない名前で特性なしを表す。
+const NO_ABILITY = "No Ability";
 const ONE_HIT = 1;
+
+function isGroundedByIronBall(result: Result): boolean {
+  return (
+    result.range()[1] === 0 &&
+    result.rawDesc.defenderAbility !== undefined &&
+    LEVITATING_ABILITIES.has(result.rawDesc.defenderAbility) &&
+    result.defender.hasItem(IRON_BALL) &&
+    result.move.hasType("Ground")
+  );
+}
 
 // 計算エンジンの説明文は確定数を末尾に付けるが、変化技には付けない。確定数を出せないときや
 // 出してはいけないときは、変化技として扱って説明文を作る。
@@ -427,7 +441,14 @@ export class DamageCalculatorAdapter {
       );
     }
 
-    const result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
+    let result = calculate(gen, attacker.pokemon, defender.pokemon, move, field);
+    // 計算エンジンのふゆうの判定はくろいてっきゅうを見ずにじめん技を無効にする。ふゆうが
+    // ダメージに効くのはこの無効だけなので、特性を外して計算し直す。
+    if (isGroundedByIronBall(result)) {
+      const groundedDefender = defender.pokemon.clone();
+      groundedDefender.ability = NO_ABILITY as typeof groundedDefender.ability;
+      result = calculate(gen, attacker.pokemon, groundedDefender, move, field);
+    }
 
     // 計算エンジンは無効の判定をすべて通ったあとにだけ HPEVs を入れる。ダメージ 0 が
     // 無効によるものか、計算エンジンが対応していない技によるものかを、ほかに見分ける手段がない。

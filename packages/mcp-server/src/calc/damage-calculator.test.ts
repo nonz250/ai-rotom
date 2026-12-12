@@ -1496,3 +1496,68 @@ describe("DamageCalculatorAdapter 残り HP でダメージが決まる技", () 
     });
   });
 });
+
+describe("DamageCalculatorAdapter くろいてっきゅうを持つふゆうの相手", () => {
+  it("じしんが当たり、ふゆうのない相手と同じダメージになる", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+      moveName: "じしん",
+    });
+
+    // こうげき 150、ラティアスのぼうぎょ 110、威力 100、タイプ一致 1.5、相性等倍
+    const EXPECTED_MIN = 78;
+    const EXPECTED_MAX = 93;
+    expect(result.min).toBe(EXPECTED_MIN);
+    expect(result.max).toBe(EXPECTED_MAX);
+    expect(result.hasNoEffect).toBe(false);
+    expect(result.description).not.toContain("No Ability");
+  });
+
+  it("くろいてっきゅうを持たなければ、じしんは効果がない", () => {
+    const result = damageCalculator.calculate({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ラティアス" },
+      moveName: "じしん",
+    });
+
+    expect(result.max).toBe(0);
+    expect(result.hasNoEffect).toBe(true);
+  });
+
+  it("全技の計算でも、結果にじしんが含まれる", () => {
+    const results = damageCalculator.calculateAllMoves({
+      attacker: { name: "ガブリアス", moves: ["じしん", "げきりん"] },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+    });
+
+    expect(results.map((r) => r.move).sort()).toEqual(["Earthquake", "Outrage"]);
+  });
+
+  it("じめん以外の技のダメージは、くろいてっきゅうの有無で変わらない", () => {
+    const outrage = (item?: string) =>
+      damageCalculator.calculate({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "ラティアス", item },
+        moveName: "げきりん",
+      });
+
+    const withIronBall = outrage("くろいてっきゅう");
+    const withoutItem = outrage();
+    expect(withIronBall.min).toBe(withoutItem.min);
+    expect(withIronBall.max).toBe(withoutItem.max);
+  });
+
+  it("じわれも当たり、相手の最大 HP を与える", () => {
+    // ラティアスの最大 HP。(種族値 80×2+31)×50/100+60
+    const LATIAS_MAX_HP = 155;
+    const result = damageCalculator.calculate({
+      attacker: { name: "ドサイドン" },
+      defender: { name: "ラティアス", item: "くろいてっきゅう" },
+      moveName: "じわれ",
+    });
+
+    expect(result.max).toBe(LATIAS_MAX_HP);
+    expect(result.hasNoEffect).toBe(false);
+  });
+});
