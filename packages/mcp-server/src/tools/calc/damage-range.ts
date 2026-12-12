@@ -5,6 +5,7 @@ import {
   MAX_STAT_POINT_PER_STAT,
   MAX_STAT_POINT_TOTAL,
   conditionsSchema,
+  isDamageNotRepeatable,
   pokemonSchema,
   UserFacingError,
 } from "@ai-rotom/shared";
@@ -22,6 +23,8 @@ import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 /** 探索に使う SP 候補ステップ（細かさ）。4 きざみで枝刈り → hit したら 1 きざみで微調整 */
 const SP_COARSE_STEP = 4;
 const SP_FINE_STEP = 1;
+const CERTAIN = 1;
+const ONE_HIT = 1;
 
 const TOOL_NAME = "analyze_damage_range";
 const TOOL_DESCRIPTION =
@@ -84,6 +87,14 @@ function calculateNHitKo(damages: number[], maxHp: number): number {
   const minDamage = Math.min(...damages);
   if (minDamage <= 0) return Number.POSITIVE_INFINITY;
   return Math.ceil(maxHp / minDamage);
+}
+
+/**
+ * 2 発目のダメージが 1 発目と変わる技の確定数を出す。
+ * 同じダメージを繰り返す前提では数えられないので、1 発で確実に倒せるときだけ 1 を返す。
+ */
+function calculateNotRepeatableNHitKo(ohkoChance: number): number {
+  return ohkoChance === CERTAIN ? ONE_HIT : Number.POSITIVE_INFINITY;
 }
 
 /**
@@ -310,9 +321,11 @@ export function registerDamageRangeTool(server: McpServer): void {
           ? calculateOhkoChance(baseResult.damage, defenderCurrentHp)
           : 0;
       const nHitKoRaw =
-        baseResult !== null
-          ? calculateNHitKo(baseResult.damage, defenderCurrentHp)
-          : Number.POSITIVE_INFINITY;
+        baseResult === null
+          ? Number.POSITIVE_INFINITY
+          : isDamageNotRepeatable(moveEn)
+            ? calculateNotRepeatableNHitKo(ohkoChance)
+            : calculateNHitKo(baseResult.damage, defenderCurrentHp);
       const nHitKo = Number.isFinite(nHitKoRaw) ? nHitKoRaw : 0;
 
       // 変化技は survivalSpConfig 計算しない。0 ダメ技も計算不要（常に耐える）。

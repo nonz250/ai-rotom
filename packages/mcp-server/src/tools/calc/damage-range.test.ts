@@ -450,3 +450,52 @@ describe("analyze_damage_range の防御側の残り HP", () => {
     );
   });
 });
+
+describe("analyze_damage_range の 2 発目のダメージが変わる技", () => {
+  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+  async function analyze(args: unknown): Promise<{ ohkoChance: number; nHitKo: number }> {
+    let handler: ToolHandler | undefined;
+    const mockServer = {
+      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+        handler = h;
+        return {} as never;
+      },
+    } as unknown as McpServer;
+    registerDamageRangeTool(mockServer);
+    const res = await handler!(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("いかりのまえばは、同じダメージを繰り返す前提の確定数を出さない", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス" },
+      moveName: "いかりのまえば",
+    });
+
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(0);
+  });
+
+  it("いかりのまえばで残り HP 1 の相手を倒せるなら、確定 1 発を返す", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ガブリアス", currentHp: MIN_CURRENT_HP },
+      moveName: "いかりのまえば",
+    });
+
+    expect(output.ohkoChance).toBe(1);
+    expect(output.nHitKo).toBe(1);
+  });
+
+  it("がむしゃらは、同じダメージを繰り返す前提の確定数を出さない", async () => {
+    const output = await analyze({
+      attacker: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
+      defender: { name: "ガブリアス" },
+      moveName: "がむしゃら",
+    });
+
+    expect(output.nHitKo).toBe(0);
+  });
+});
