@@ -1,4 +1,4 @@
-import type { Pokemon } from "@smogon/calc";
+import type { Result } from "@smogon/calc";
 
 const SUPER_FANG = "Super Fang";
 const ENDEAVOR = "Endeavor";
@@ -10,6 +10,7 @@ const ONE_HIT_KO_MOVES: ReadonlySet<string> = new Set([
   "Guillotine",
 ]);
 
+const STURDY = "Sturdy";
 const NO_DAMAGE = 0;
 const SUPER_FANG_HP_DIVISOR = 2;
 const SUPER_FANG_MIN_DAMAGE = 1;
@@ -33,28 +34,30 @@ export function isDamageNotRepeatable(moveName: string): boolean {
 }
 
 /**
- * 残り HP で決まる技のダメージを返す。技が失敗するときは 0 を返す。
+ * 残り HP で決まる技のダメージを結果に入れる。技が失敗するときは 0 にする。
  * タイプ相性やとくせいによる無効は、計算エンジンが判定したあとに呼ぶ前提で見ない。
  */
-export function calculateHpBasedDamage(
-  moveName: string,
-  attacker: Pokemon,
-  defender: Pokemon,
-): number {
+export function applyHpBasedDamage(result: Result, moveName: string): void {
+  const { attacker, defender } = result;
   if (moveName === SUPER_FANG) {
-    return Math.max(
+    result.damage = Math.max(
       SUPER_FANG_MIN_DAMAGE,
       Math.floor(defender.curHP() / SUPER_FANG_HP_DIVISOR),
     );
+    return;
   }
   if (moveName === ENDEAVOR) {
-    return Math.max(NO_DAMAGE, defender.curHP() - attacker.curHP());
+    result.damage = Math.max(NO_DAMAGE, defender.curHP() - attacker.curHP());
+    return;
   }
-  const isBlockedBySturdy =
-    defender.hasAbility("Sturdy") && !attacker.hasAbility("Mold Breaker");
-  const isSheerColdOnIceType = moveName === SHEER_COLD && defender.hasType("Ice");
-  if (isBlockedBySturdy || isSheerColdOnIceType) {
-    return NO_DAMAGE;
+  if (defender.hasAbility(STURDY) && !attacker.hasAbility("Mold Breaker")) {
+    result.damage = NO_DAMAGE;
+    result.rawDesc.defenderAbility = defender.ability;
+    return;
   }
-  return defender.curHP();
+  if (moveName === SHEER_COLD && defender.hasType("Ice")) {
+    result.damage = NO_DAMAGE;
+    return;
+  }
+  result.damage = defender.curHP();
 }

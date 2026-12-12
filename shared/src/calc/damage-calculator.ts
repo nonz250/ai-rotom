@@ -29,7 +29,7 @@ import type {
 import { UserFacingError } from "../errors/user-facing-error.js";
 import { MIN_CURRENT_HP } from "../schemas/pokemon-input.js";
 import {
-  calculateHpBasedDamage,
+  applyHpBasedDamage,
   isDamageNotRepeatable,
   isHpBasedDamageMove,
 } from "./hp-based-damage.js";
@@ -514,7 +514,7 @@ export class DamageCalculatorAdapter {
       // なげつけるは投げられる持ち物がないと威力 0 で失敗するだけで、計算エンジンが未対応なのではない。
       const isFlingWithoutPower = moveName === FLING;
       if (isHpBasedDamageMove(moveName)) {
-        result.damage = calculateHpBasedDamage(moveName, result.attacker, result.defender);
+        applyHpBasedDamage(result, moveName);
       } else if (!isFlingWithoutPower) {
         throw unsupportedMoveError(moveNameForMessage);
       }

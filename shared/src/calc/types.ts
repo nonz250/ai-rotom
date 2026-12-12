@@ -61,7 +61,7 @@ export interface DamageCalcResult {
   description: string;
   /**
    * 技が効かないか失敗して、ダメージが 0 のときに true。
-   * タイプ相性・とくせい・持ち物などの無効の理由は description に入る。
+   * 無効の理由がとくせいや持ち物なら、その名前が description に入る。
    */
   hasNoEffect: boolean;
   /** 技タイプ（英名）。スカイスキン等の特性・天候による技タイプ変換を反映済みの、メカニクス適用後のタイプ */

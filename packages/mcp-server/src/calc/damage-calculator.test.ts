@@ -1462,7 +1462,7 @@ describe("DamageCalculatorAdapter 残り HP でダメージが決まる技", () 
       expect(result.hasNoEffect).toBe(true);
     });
 
-    it.each(["つのドリル", "じわれ"])("%s は、がんじょうの相手には効果がない", (moveName) => {
+    it.each(["つのドリル", "じわれ"])("%s は、がんじょうの相手には効果がなく、説明文に特性が入る", (moveName) => {
       const result = damageCalculator.calculate({
         attacker: { name: "ドサイドン" },
         defender: { name: "ボスゴドラ" },
@@ -1471,6 +1471,7 @@ describe("DamageCalculatorAdapter 残り HP でダメージが決まる技", () 
 
       expect(result.max).toBe(0);
       expect(result.hasNoEffect).toBe(true);
+      expect(result.description).toContain("Sturdy");
     });
 
     it("かたやぶりの攻撃側は、がんじょうの相手も倒せる", () => {
