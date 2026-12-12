@@ -18,3 +18,8 @@
 ## 日本語名は NameResolver で照合する
 
 データの日本語名は全角英数字の `１０まんボルト` と半角英数字の `メガリザードンX` が混在している。`NameResolver` は NFKC で正規化して照合するので、`nameJa === input` のような直接比較で名前を引かない。
+
+## 計算エンジンの結果を扱う
+
+- 計算エンジンの誤りや未対応は、`vendor/` を直さず `DamageCalculatorAdapter` の `runCalculation` で補う。単発と全技の計算がここを通るので、補正を呼び出し側に書かない
+- `Result` の `kochance(false)` と `fullDesc(_, false)` を使わない。乱数がすべて 0 のとき、例外の代わりに標準出力へ書き、stdio 版の MCP の通信路を壊す。確定数を出せないときは `runCalculation` と同じく変化技として扱って説明文を作る
