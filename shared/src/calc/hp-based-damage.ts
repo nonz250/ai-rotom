@@ -15,9 +15,6 @@ const NO_DAMAGE = 0;
 const SUPER_FANG_HP_DIVISOR = 2;
 const SUPER_FANG_MIN_DAMAGE = 1;
 
-/**
- * 相手や自分の残り HP でダメージが決まる技か。
- */
 export function isHpBasedDamageMove(moveName: string): boolean {
   return (
     moveName === SUPER_FANG || moveName === ENDEAVOR || ONE_HIT_KO_MOVES.has(moveName)
