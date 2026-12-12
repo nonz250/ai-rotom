@@ -1262,7 +1262,7 @@ describe("DamageCalculatorAdapter 残り HP (currentHp) の入力", () => {
     expect(() =>
       damageCalculator.calculate({
         attacker: { name: "レジギガス" },
-        defender: { name: "ガブリアス", currentHp: 0 },
+        defender: { name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 },
         moveName: "にぎりつぶす",
       }),
     ).toThrow(UserFacingError);
