@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { calculate, Generations, Pokemon, Move, Field, toID } from "@smogon/calc";
-import { STAB_MULTIPLIER, UserFacingError } from "@ai-rotom/shared";
+import { MIN_CURRENT_HP, STAB_MULTIPLIER, UserFacingError } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "./damage-calculator.js";
 import { championsItems, championsMoves, championsPokemon } from "../data-store.js";
@@ -1223,7 +1223,7 @@ describe("DamageCalculatorAdapter 残り HP (currentHp) の入力", () => {
     });
     const lowHp = damageCalculator.calculate({
       attacker: { name: "ガブリアス" },
-      defender: { name: "カビゴン", currentHp: 1 },
+      defender: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
       moveName: "げきりん",
     });
 
