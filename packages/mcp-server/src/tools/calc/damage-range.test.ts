@@ -254,19 +254,43 @@ describe("analyze_damage_range の耐久調整", () => {
     );
   });
 
-  it("ほかの能力に振った SP と合わせて合計 66 を超える配分は返さない", async () => {
-    const OTHER_STAT_POINTS = 64;
+  it("ほかの能力に振った SP と合わせて合計 66 を超える配分しかなければ null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
       defender: { name: "リザードン", evs: { spa: 32, spe: 32 } },
       moveName: "げきりん",
     });
-    const config = output.survivalSpConfig;
 
-    if (config !== null) {
-      expect(config.hpSp + config.defenseSp + OTHER_STAT_POINTS).toBeLessThanOrEqual(MAX_STAT_POINT_TOTAL);
-    }
     expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
+  it("ほかの能力に振った SP と合わせて合計 66 ちょうどに収まる配分は返す", async () => {
+    // 無振りガブリアスのげきりんを無振りのドラパルトが耐える HP と防御の SP の合計の最小は 61 で、
+    // すばやさに 5 振ると 66 ちょうど、6 振ると上限を超える。
+    const garchomp = pokemon(
+      createBuild({ pokemonId: "Garchomp", sp: NO_STAT_POINTS, natureId: "Serious" }),
+    )!;
+    const fits = async (speed: number) =>
+      (
+        await analyze({
+          attacker: { name: "ガブリアス" },
+          defender: { name: "ドラパルト", evs: { spe: speed } },
+          moveName: "げきりん",
+        })
+      ).output.survivalSpConfig;
+    const MINIMAL_SURVIVAL_TOTAL = 61;
+    expect(bruteForceMinimalSurvivalTotal(garchomp, { pokemonId: "Dragapult" }, "Outrage", "b")).toBe(
+      MINIMAL_SURVIVAL_TOTAL,
+    );
+    const speedWithinLimit = MAX_STAT_POINT_TOTAL - MINIMAL_SURVIVAL_TOTAL;
+
+    const withinLimit = await fits(speedWithinLimit);
+    const overLimit = await fits(speedWithinLimit + 1);
+
+    expect(withinLimit.hpSp + withinLimit.defenseSp).toBe(MINIMAL_SURVIVAL_TOTAL);
+    expect(withinLimit.hpSp + withinLimit.defenseSp + speedWithinLimit).toBeLessThanOrEqual(MAX_STAT_POINT_TOTAL);
+    expect(overLimit).toBeNull();
   });
 
   it("当たる回数が変わる連続技は、最大の回数が当たっても耐える配分を探す", async () => {
