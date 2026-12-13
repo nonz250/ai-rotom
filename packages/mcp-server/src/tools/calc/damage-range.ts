@@ -165,13 +165,14 @@ function summarizeKnockOut(
 /**
  * 防御側が HP 満タンから 1 回の使用を確定で耐える HP と防御の SP のうち、合計が最小のものを返す。
  * 連続技は最大の回数が当たる前提で探す。合計が同じなら HP の少ないほうを選ぶ。
+ * 手持ちで発数が決まる技は、何発当たるか決められないので null を返す。
  */
 function findMinimalSurvivalSp(
   input: CalculateDamageInput,
   defender: ResolvedPokemon,
 ): SurvivalSpConfig | null {
   const move = getMoves(input.moveId);
-  // 手持ちを受け取らないので計算エンジンは使用者 1 匹ぶんの 1 発で探す。その配分は手持ちの数だけ当たると倒れる。
+  // 手持ちを受け取らないので計算エンジンは使用者 1 匹ぶんの 1 発で探す。その配分でも、手持ちの数だけ当たると倒れることがある。
   if (move?.hitPowerFormula === PARTY_HIT_POWER) return null;
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
