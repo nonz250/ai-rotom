@@ -38,9 +38,11 @@ import type { ResolvedPokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const CERTAIN = 1;
+const NEVER = 0;
 const ONE_HIT = 1;
 const ONE_USE = 1;
 const NO_KNOCK_OUT = 0;
+const NO_DAMAGE = 0;
 const PERCENT = 100;
 const PERCENT_DECIMAL_PLACES = 1;
 const PERCENT_ROUNDING = 10;
@@ -121,8 +123,8 @@ function summarizeKnockOut(
   maxDamage: number,
   moveEnglishName: string,
 ): KnockOutSummary {
-  if (maxDamage === 0) {
-    return { ohkoChance: 0, nHitKo: NO_KNOCK_OUT, koChance: "" };
+  if (maxDamage === NO_DAMAGE) {
+    return { ohkoChance: NEVER, nHitKo: NO_KNOCK_OUT, koChance: "" };
   }
   const ohkoChance = calculateKnockOutProbability(damage, hp, ONE_USE);
   // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
@@ -142,7 +144,7 @@ function summarizeKnockOut(
   const nHitKo = isGuaranteed ? knockOut.guaranteedHits : NO_KNOCK_OUT;
   const guaranteedText = isGuaranteed ? `確定 ${knockOut.guaranteedHits} 発` : "";
   const hasPossibleHits =
-    knockOut.possibleHitsProbability > 0 &&
+    knockOut.possibleHitsProbability > NEVER &&
     knockOut.possibleHitsProbability < CERTAIN &&
     knockOut.possibleHits < knockOut.guaranteedHits;
   const possibleText = hasPossibleHits
@@ -205,7 +207,8 @@ function buildBaseResult(
   const maxHp = defender.pokemon.realStats.h;
   const minPercent = toPercent(min, maxHp);
   const maxPercent = toPercent(max, maxHp);
-  const typeMultiplier = calculateTypeEffectiveness(input) ?? 0;
+  // 変化技は相性を掛けないので undefined が返るが、変化技はここに来ない。
+  const typeMultiplier = calculateTypeEffectiveness(input) ?? NO_DAMAGE;
   const factors = calculateDamageFactors(input);
   const isStab = factors?.isStab ?? false;
   const toJapanese = (name: string) => pokemonNameResolver.toJapanese(name) ?? name;
@@ -225,7 +228,7 @@ function buildBaseResult(
     maxPercent,
     koChance,
     description,
-    hasNoEffect: max === 0,
+    hasNoEffect: max === NO_DAMAGE,
     moveType: factors?.moveType ?? getMoves(input.moveId)?.type ?? "",
     typeMultiplier,
     isStab,
@@ -249,8 +252,8 @@ export function registerDamageRangeTool(server: McpServer): void {
         assertKnownPokemonName(args.attacker.name);
         assertKnownPokemonName(args.defender.name);
         const output: DamageRangeOutput = {
-          damage: { min: 0, max: 0, percentage: { min: 0, max: 0 } },
-          ohkoChance: 0,
+          damage: { min: NO_DAMAGE, max: NO_DAMAGE, percentage: { min: NO_DAMAGE, max: NO_DAMAGE } },
+          ohkoChance: NEVER,
           nHitKo: NO_KNOCK_OUT,
           survivalSpConfig: null,
           moveCategory: moveEntry.category,
@@ -297,7 +300,7 @@ export function registerDamageRangeTool(server: McpServer): void {
         },
         ohkoChance,
         nHitKo,
-        survivalSpConfig: maxDamage > 0 ? findMinimalSurvivalSp(input, defender) : null,
+        survivalSpConfig: maxDamage > NO_DAMAGE ? findMinimalSurvivalSp(input, defender) : null,
         moveCategory: moveEntry.category,
         baseResult,
       };
