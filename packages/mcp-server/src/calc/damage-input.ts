@@ -309,8 +309,8 @@ const WEATHER_ALIASES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * ai-rotom のデータの天候の日本語名から英語名を引く。get_condition_info が返す名前で、
- * 計算エンジンの日本語名と違うもの（はれ と にほんばれ）がある。
+ * ai-rotom のデータの天候の日本語名から英語名を引く。get_condition_info が返す名前には、
+ * 計算エンジンの日本語名と違うものがある。はれ は計算エンジンでは にほんばれ になる。
  */
 const WEATHER_ENGLISH_BY_JAPANESE: ReadonlyMap<string, string> = new Map(
   championsConditions.weather.map((entry) => [normalizeJapanese(entry.nameJa), entry.name]),
