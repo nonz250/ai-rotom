@@ -140,15 +140,19 @@ describe("analyze_damage_range のダメージと確定数", () => {
   });
 
   it("おやこあいの確定数は 1 発ごとではなく、2 発を合わせた技 1 回ごとに数える", async () => {
-    // 1 発ぶんの最小ダメージで HP を割ると 9 発になる。
-    const USES_TO_KNOCK_OUT = 3;
+    // 2 発を合わせた 1 回は 145 - 172 で、HP 235 を 2 回で倒す。1 発ずつ数えると、
+    // 威力が 4 分の 1 の 2 発目のダメージで HP を割ることになり、確定数が実際より大きくなる。
+    const MIN_DAMAGE = 145;
+    const MAX_DAMAGE = 172;
+    const USES_TO_KNOCK_OUT = 2;
     const { output } = await analyze({
       attacker: { name: "メガガルーラ" },
-      defender: { name: "カビゴン", item: "ホズのみ" },
+      defender: { name: "カビゴン" },
       moveName: "すてみタックル",
     });
 
     expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
+    expect([output.damage.min, output.damage.max]).toEqual([MIN_DAMAGE, MAX_DAMAGE]);
     expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
   });
 
