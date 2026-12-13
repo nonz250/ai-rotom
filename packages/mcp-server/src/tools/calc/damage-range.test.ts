@@ -3,6 +3,7 @@ import { calculateDamage, createBuild, pokemon } from "@nonz250/pokemon-damage-c
 import type { BuildInput, MoveId, StatPoints } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MAX_STAT_POINT_PER_STAT, MAX_STAT_POINT_TOTAL, MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { registerDamageCalculationTools } from "./damage-calculation";
 import { registerDamageRangeTool } from "./damage-range";
 
 type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -17,6 +18,18 @@ function captureHandler(): ToolHandler {
   } as unknown as McpServer;
   registerDamageRangeTool(mockServer);
   return handler!;
+}
+
+function captureSingleHandler(): ToolHandler {
+  const handlers = new Map<string, ToolHandler>();
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handlers.set(name, h);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  return handlers.get("calculate_damage_single")!;
 }
 
 async function analyze(args: unknown) {
@@ -460,33 +473,39 @@ describe("analyze_damage_range の効果がない技", () => {
     expect(output.baseResult.effectivePowerMultiplier).toBe(0);
   });
 
-  it("変化技は、計算エンジンが持たない技やフォルムでもエラーにしない", async () => {
-    const { isError, output } = await analyze({
+  it("変化技は、calculate_damage_single と同じ変化技のエラーを返す", async () => {
+    const args = {
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+    };
+    const range = await captureHandler()(args);
+    const single = await captureSingleHandler()(args);
+
+    expect(range.isError).toBe(true);
+    expect(range.content[0].text).toContain(
+      "技「つるぎのまい」は変化技のためダメージを計算できません。この技を除いて呼び出してください。",
+    );
+    expect(range.content[0].text).toBe(single.content[0].text);
+  });
+
+  it("計算エンジンが持たない変化技やフォルムも、未対応ではなく変化技のエラーにする", async () => {
+    const res = await captureHandler()({
       attacker: { name: "イッカネズミ(4ひきかぞく)" },
       defender: { name: "カビゴン" },
       moveName: "ミルクのみ",
     });
 
-    expect(isError).toBeUndefined();
-    expect(output.baseResult).toBeNull();
-  });
-
-  it("変化技でも、データにないポケモン名はエラーにする", async () => {
-    const { isError } = await analyze({
-      attacker: { name: "ガブリアスx" },
-      defender: { name: "カビゴン" },
-      moveName: "つるぎのまい",
-    });
-
-    expect(isError).toBe(true);
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("技「ミルクのみ」は変化技のためダメージを計算できません。");
   });
 
   it.each([
+    [{ attacker: { name: "ガブリアスx" } }, "ポケモン「ガブリアスx」が見つかりません。"],
     [{ defender: { name: "カビゴン", currentHp: SNORLAX_MAX_HP + 1 } }, "残り HP (currentHp)"],
     [{ defender: { name: "カビゴン", item: "でたらめ" } }, "持ち物「でたらめ」が見つかりません。"],
-    [{ attacker: { name: "ガブリアス", status: "confusion" } }, "状態異常「confusion」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-  ])("変化技でも、範囲外の残り HP・データにない名前・知らない状態異常や天候はエラーにする (%o)", async (override, message) => {
+  ])("変化技でも、ポケモンとバトル条件の入力の誤りを変化技のエラーより先に返す (%o)", async (override, message) => {
     const res = await captureHandler()({
       attacker: { name: "ガブリアス" },
       defender: { name: "カビゴン" },
@@ -496,19 +515,6 @@ describe("analyze_damage_range の効果がない技", () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain(message);
-  });
-
-  it("変化技は、基準結果を null にしてエラーにしない", async () => {
-    const { isError, output } = await analyze({
-      attacker: { name: "ガブリアス" },
-      defender: { name: "カビゴン" },
-      moveName: "つるぎのまい",
-    });
-
-    expect(isError).toBeUndefined();
-    expect(output.moveCategory).toBe("Status");
-    expect(output.baseResult).toBeNull();
-    expect(output.survivalSpConfig).toBeNull();
   });
 });
 

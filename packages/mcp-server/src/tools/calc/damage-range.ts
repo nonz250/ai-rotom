@@ -102,9 +102,9 @@ export interface DamageRangeOutput {
   ohkoChance: number;
   nHitKo: number;
   survivalSpConfig: SurvivalSpConfig | null;
-  moveCategory: MoveCategory;
-  /** 基準となるダメージ計算結果。変化技の場合は null */
-  baseResult: DamageCalcResult | null;
+  moveCategory: Exclude<MoveCategory, "Status">;
+  /** 基準となるダメージ計算結果 */
+  baseResult: DamageCalcResult;
 }
 
 function toPercent(value: number, maxHp: number): number {
@@ -272,20 +272,16 @@ export function registerDamageRangeTool(server: McpServer): void {
         );
       }
 
-      // 変化技はダメージを計算しないので、計算エンジンが持たない技やフォルムでもエラーにしない。
+      // ほかのダメージ計算のツールと同じく、ポケモンとバトル条件の入力を確かめてから変化技のエラーにする。
+      // 計算エンジンが持たないフォルムでも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
       if (moveEntry.category === "Status") {
         assertValidPokemonInput(args.attacker);
         assertValidPokemonInput(args.defender);
         resolveConditions(args.conditions);
-        const output: DamageRangeOutput = {
-          damage: { min: NO_DAMAGE, max: NO_DAMAGE, percentage: { min: NO_DAMAGE, max: NO_DAMAGE } },
-          ohkoChance: NEVER,
-          nHitKo: NO_KNOCK_OUT,
-          survivalSpConfig: null,
-          moveCategory: moveEntry.category,
-          baseResult: null,
-        };
-        return withHint({ type: "text" as const, text: JSON.stringify(output) });
+        const moveJapaneseName = moveNameResolver.toJapanese(moveEnglishName) ?? moveEnglishName;
+        throw new UserFacingError(
+          `技「${moveJapaneseName}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
+        );
       }
 
       const move = resolveMove(args.moveName);
