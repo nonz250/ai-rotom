@@ -58,6 +58,10 @@ const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
 ]);
 const STOCKPILE_HIT_POWER = "stockpile-count";
 const PARTY_HIT_POWER = "party-base-attack";
+const UNKNOWN_COUNT_POWER_FORMULAS: ReadonlySet<string> = new Set([
+  "times-hit-total",
+  "fainted-allies-total",
+]);
 
 const TOOL_NAME = "analyze_damage_range";
 const TOOL_DESCRIPTION =
@@ -68,6 +72,8 @@ const TOOL_DESCRIPTION =
   + "当たる回数が変わる連続技は、damage・nHitKo・ohkoChance・koChance を最小の回数で、survivalSpConfig を最大の回数が当たる前提で出す。"
   + "攻撃側がスキルリンクなら、どれも最大の回数で出す。"
   + "ふくろだたきは手持ちを使用者 1 匹とみなしてダメージと確定数を出し、何発当たるか決められないので survivalSpConfig は null にする。"
+  + "ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなしてダメージと確定数を出し、"
+  + "威力を決められないので survivalSpConfig は null にする。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
 
@@ -166,6 +172,7 @@ function summarizeKnockOut(
  * 防御側が HP 満タンから 1 回の使用を確定で耐える HP と防御の SP のうち、合計が最小のものを返す。
  * 連続技は最大の回数が当たる前提で探す。合計が同じなら HP の少ないほうを選ぶ。
  * 手持ちで発数が決まる技は、何発当たるか決められないので null を返す。
+ * 攻撃を受けた回数や倒れた味方の数で威力が決まる技も、威力を決められないので null を返す。
  */
 function findMinimalSurvivalSp(
   input: CalculateDamageInput,
@@ -174,6 +181,10 @@ function findMinimalSurvivalSp(
   const move = getMoves(input.moveId);
   // 手持ちを受け取らないので計算エンジンは使用者 1 匹ぶんの 1 発で探す。その配分でも、手持ちの数だけ当たると倒れることがある。
   if (move?.hitPowerFormula === PARTY_HIT_POWER) return null;
+  // このツールは回数を受け取らないので計算エンジンは回数 0 の最小の威力で探す。回数が増えると威力が上がり、倒れることがある。
+  if (move?.powerFormula !== undefined && UNKNOWN_COUNT_POWER_FORMULAS.has(move.powerFormula)) {
+    return null;
+  }
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
   // 計算エンジンは回数を省くと最小の回数で計算する。確定で耐えるかは最も多く当たったときで決まる。
