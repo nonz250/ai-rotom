@@ -99,11 +99,13 @@ function toPercent(value: number, maxHp: number): number {
 }
 
 const SMALLEST_SHOWN_PERCENT = 0.1;
+const LARGEST_SHOWN_PERCENT = PERCENT - SMALLEST_SHOWN_PERCENT;
 
 function formatProbability(probability: number): string {
   const percent = probability * PERCENT;
-  // 0 ではない確率を「0.0%」と出すと、倒せないと読み違えるため。
+  // 0 でも 1 でもない確率を丸めて「0.0%」「100.0%」と出すと、倒せない・確実に倒せると読み違えるため。
   if (percent < SMALLEST_SHOWN_PERCENT) return `${SMALLEST_SHOWN_PERCENT}% 未満`;
+  if (percent > LARGEST_SHOWN_PERCENT) return `${LARGEST_SHOWN_PERCENT.toFixed(PERCENT_DECIMAL_PLACES)}% 超`;
   return `${percent.toFixed(PERCENT_DECIMAL_PLACES)}%`;
 }
 
