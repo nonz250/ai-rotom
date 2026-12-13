@@ -124,18 +124,21 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect(output.nHitKo).toBe(1);
   });
 
-  it("天候は get_condition_info が返す日本語名でも指定できる", async () => {
-    // 天候に Sun を指定した「メガシンカ後のポケモンと天候を反映する」と同じダメージになる。
-    const SUN_MIN_DAMAGE = 320;
-    const SUN_MAX_DAMAGE = 380;
-    const { output } = await analyze({
-      attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32, spe: 32 } },
-      defender: { name: "メタグロス", ability: "クリアボディ" },
-      moveName: "かえんほうしゃ",
-      conditions: { weather: "はれ" },
-    });
+  it("天候は get_condition_info が返す日本語名でも、英語名と同じ天候として計算する", async () => {
+    const damageWithWeather = async (weather?: string) =>
+      (
+        await analyze({
+          attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32, spe: 32 } },
+          defender: { name: "メタグロス", ability: "クリアボディ" },
+          moveName: "かえんほうしゃ",
+          conditions: { weather },
+        })
+      ).output.damage;
 
-    expect([output.damage.min, output.damage.max]).toEqual([SUN_MIN_DAMAGE, SUN_MAX_DAMAGE]);
+    const withJapaneseName = await damageWithWeather("はれ");
+
+    expect(withJapaneseName).toEqual(await damageWithWeather("Sun"));
+    expect(withJapaneseName).not.toEqual(await damageWithWeather());
   });
 
   it("フィールドを反映する", async () => {
