@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import { MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { resolveConditions, resolveMove, resolvePokemon } from "./damage-input";
+
+// レベル 50・個体値 31 の実数値は、HP が種族値 + 75、ほかは種族値 + 20 になる。
+const GARCHOMP_MAX_HP = 183;
+const MEGA_GARCHOMP_ATTACK = 190;
+
+describe("resolveMove", () => {
+  it("日本語名と英語名のどちらでも同じ技を指す", () => {
+    expect(resolveMove("じしん").id).toBe(resolveMove("Earthquake").id);
+  });
+
+  it("全角英数字を含む日本語名を半角で書いても引ける", () => {
+    expect(resolveMove("10まんボルト")).toEqual({ englishName: "Thunderbolt", id: "Thunderbolt" });
+  });
+
+  it("データにない技は類似候補を添えてエラーにする", () => {
+    expect(() => resolveMove("じしんx")).toThrow("技「じしんx」が見つかりません。 もしかして: じしん");
+  });
+
+  it("データにはあるがチャンピオンズで使えない技は未対応のエラーにする", () => {
+    expect(() => resolveMove("たいあたり")).toThrow(
+      "技「たいあたり」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。",
+    );
+  });
+});
+
+describe("resolvePokemon", () => {
+  it("省略した性格・SP・ランクを、まじめ・無振り・ランク 0 として組み立てる", () => {
+    const { englishName, build, pokemon } = resolvePokemon({ name: "ガブリアス" });
+
+    expect(englishName).toBe("Garchomp");
+    expect(build.natureId).toBe("Serious");
+    expect(build.sp).toEqual({ h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 });
+    expect(pokemon.realStats.h).toBe(GARCHOMP_MAX_HP);
+    expect(pokemon.ranks).toEqual({ a: 0, b: 0, c: 0, d: 0, s: 0 });
+    expect(pokemon.currentHp).toBeUndefined();
+  });
+
+  it("evs と boosts を計算エンジンの能力の並びに移す", () => {
+    const { build, pokemon } = resolvePokemon({
+      name: "ガブリアス",
+      evs: { hp: 1, atk: 2, def: 3, spa: 4, spd: 5, spe: 6 },
+      boosts: { atk: 1, def: 2, spa: 3, spd: 4, spe: 5 },
+    });
+
+    expect(build.sp).toEqual({ h: 1, a: 2, b: 3, c: 4, d: 5, s: 6 });
+    expect(pokemon.ranks).toEqual({ a: 1, b: 2, c: 3, d: 4, s: 5 });
+  });
+
+  it("メガシンカ後の名前はメガシンカ後の種族値で組み立てる", () => {
+    expect(resolvePokemon({ name: "メガガブリアス" }).pokemon.realStats.a).toBe(MEGA_GARCHOMP_ATTACK);
+  });
+
+  it("特性を省略すると通常特性になる", () => {
+    expect(resolvePokemon({ name: "ガブリアス" }).pokemon.abilityId).toBe("Sand-Veil");
+  });
+
+  it("特性と持ち物を日本語名で指定できる", () => {
+    const { pokemon } = resolvePokemon({ name: "ガブリアス", ability: "さめはだ", item: "いのちのたま" });
+
+    expect(pokemon.abilityId).toBe("Rough-Skin");
+    expect(pokemon.itemId).toBe("Life-Orb");
+  });
+
+  it("計算エンジンにないフォルムは未対応のエラーにする", () => {
+    expect(() => resolvePokemon({ name: "ビビヨン(ファンシーなもよう)" })).toThrow(
+      "ポケモン「ビビヨン(ファンシーなもよう)」は計算エンジンが未対応のため計算できません。",
+    );
+  });
+
+  it.each([
+    ["brn", "burn"],
+    ["tox", "badly-poisoned"],
+    ["まひ", "paralysis"],
+    ["sleep", "sleep"],
+  ])("状態異常 %s を %s として扱う", (status, expected) => {
+    expect(resolvePokemon({ name: "ガブリアス", status }).pokemon.status).toBe(expected);
+  });
+
+  it("空文字の状態異常は状態異常なしとして扱う", () => {
+    expect(resolvePokemon({ name: "ガブリアス", status: "" }).pokemon.status).toBeUndefined();
+  });
+
+  it("知らない状態異常は黙って無視せずエラーにする", () => {
+    expect(() => resolvePokemon({ name: "ガブリアス", status: "confusion" })).toThrow(
+      "状態異常「confusion」が見つかりません。",
+    );
+  });
+
+  it("残り HP は 1 から最大 HP までを受け付ける", () => {
+    expect(resolvePokemon({ name: "ガブリアス", currentHp: MIN_CURRENT_HP }).pokemon.currentHp).toBe(
+      MIN_CURRENT_HP,
+    );
+    expect(resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP }).pokemon.currentHp).toBe(
+      GARCHOMP_MAX_HP,
+    );
+  });
+
+  it("最大 HP を超える残り HP は満タンに丸めずエラーにする", () => {
+    expect(() => resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 })).toThrow(
+      `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`,
+    );
+  });
+});
+
+describe("resolveConditions", () => {
+  it("省略するとシングルで、天候・フィールド・壁・急所なしになる", () => {
+    expect(resolveConditions(undefined)).toEqual({
+      weatherId: undefined,
+      terrainId: undefined,
+      battleFormat: "singles",
+      screens: { isReflect: false, isLightScreen: false, isAuroraVeil: false },
+      isCritical: false,
+    });
+  });
+
+  it.each([
+    ["Sun", "Sunny"],
+    ["Rain", "Rain"],
+    ["Sand", "Sandstorm"],
+    ["Snow", "Snow"],
+    ["にほんばれ", "Sunny"],
+  ])("天候 %s を %s として扱う", (weather, expected) => {
+    expect(resolveConditions({ weather }).weatherId).toBe(expected);
+  });
+
+  it("空文字の天候は天候なしとして扱う", () => {
+    expect(resolveConditions({ weather: "" }).weatherId).toBeUndefined();
+  });
+
+  it("チャンピオンズにないあられはエラーにする", () => {
+    expect(() => resolveConditions({ weather: "Hail" })).toThrow("天候「Hail」は計算できません。");
+  });
+
+  it.each([
+    ["Electric", "Electric-Terrain"],
+    ["Grassy", "Grassy-Terrain"],
+    ["Misty", "Misty-Terrain"],
+    ["Psychic", "Psychic-Terrain"],
+    ["エレキフィールド", "Electric-Terrain"],
+  ])("フィールド %s を %s として扱う", (terrain, expected) => {
+    expect(resolveConditions({ terrain }).terrainId).toBe(expected);
+  });
+
+  it("知らないフィールドはエラーにする", () => {
+    expect(() => resolveConditions({ terrain: "Rainbow" })).toThrow("フィールド「Rainbow」は計算できません。");
+  });
+
+  it("ダブル・壁・急所の指定をそのまま渡す", () => {
+    expect(
+      resolveConditions({
+        battleFormat: "doubles",
+        isReflect: true,
+        isLightScreen: true,
+        isAuroraVeil: true,
+        isCriticalHit: true,
+      }),
+    ).toMatchObject({
+      battleFormat: "doubles",
+      screens: { isReflect: true, isLightScreen: true, isAuroraVeil: true },
+      isCritical: true,
+    });
+  });
+});

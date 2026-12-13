@@ -1,0 +1,275 @@
+import {
+  createBuild,
+  getCatalog,
+  isAbilityId,
+  isItemId,
+  isMoveId,
+  isNatureId,
+  isPokemonId,
+  isTerrainId,
+  isWeatherId,
+  pokemon,
+} from "@nonz250/pokemon-damage-calculator";
+import type {
+  BattlePokemon,
+  Build,
+  CalculateDamageInput,
+  CatalogKind,
+  MoveId,
+  Ranks,
+  StatPoints,
+  StatusCondition,
+  TerrainId,
+  WeatherId,
+} from "@nonz250/pokemon-damage-calculator";
+import { MIN_CURRENT_HP, UserFacingError } from "@ai-rotom/shared";
+import type { ConditionsInput, NameResolver, PokemonInput } from "@ai-rotom/shared";
+import {
+  abilityNameResolver,
+  itemNameResolver,
+  moveNameResolver,
+  natureNameResolver,
+  pokemonNameResolver,
+} from "../name-resolvers.js";
+
+const DEFAULT_NATURE = "Serious";
+
+interface CatalogIndex {
+  byJapanese: ReadonlyMap<string, string>;
+  byEnglish: ReadonlyMap<string, string>;
+}
+
+function normalizeJapanese(name: string): string {
+  return name.normalize("NFKC");
+}
+
+function normalizeEnglish(name: string): string {
+  return name.toLowerCase();
+}
+
+const catalogIndexes = new Map<CatalogKind, CatalogIndex>();
+
+function catalogIndex(kind: CatalogKind): CatalogIndex {
+  const cached = catalogIndexes.get(kind);
+  if (cached !== undefined) return cached;
+  const entries = getCatalog(kind);
+  const index: CatalogIndex = {
+    byJapanese: new Map(entries.map((e) => [normalizeJapanese(e.name.ja), e.id])),
+    byEnglish: new Map(
+      entries.flatMap((e) => [
+        [normalizeEnglish(e.name.en), e.id],
+        [normalizeEnglish(e.id), e.id],
+      ]),
+    ),
+  };
+  catalogIndexes.set(kind, index);
+  return index;
+}
+
+function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]): string | undefined {
+  const index = catalogIndex(kind);
+  for (const name of names) {
+    if (name === undefined) continue;
+    const id =
+      index.byJapanese.get(normalizeJapanese(name)) ??
+      index.byEnglish.get(normalizeEnglish(name));
+    if (id !== undefined) return id;
+  }
+  return undefined;
+}
+
+const MOVE_LABEL = "技";
+
+function unsupportedError(label: string, name: string): UserFacingError {
+  const retryMessage = label === MOVE_LABEL ? "この技を除いて呼び出してください。" : "";
+  return new UserFacingError(
+    `${label}「${name}」は計算エンジンが未対応のため計算できません。${retryMessage}`,
+  );
+}
+
+/**
+ * ai-rotom のデータで名前を英語名に解決してから、計算エンジンの ID を引く。
+ * データにない名前は類似候補を添えて、計算エンジンが持たない名前は未対応として例外にする。
+ */
+function resolveName<T extends string>(
+  resolver: NameResolver,
+  kind: CatalogKind,
+  isId: (value: string) => value is T,
+  name: string,
+  label: string,
+): { englishName: string; id: T } {
+  const englishName =
+    resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
+  if (englishName === undefined) {
+    const suggestions = resolver.suggestSimilar(name);
+    const suggestionMessage =
+      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
+    throw new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
+  }
+  // 日本語名だけで引かないのは、データの日本語名に全角英数字が混ざり、計算エンジンの表記と合わないものがあるため。
+  const id = findCatalogId(kind, [resolver.toJapanese(englishName), englishName]);
+  if (id === undefined || !isId(id)) {
+    throw unsupportedError(label, name);
+  }
+  return { englishName, id };
+}
+
+export function resolveMove(name: string): { englishName: string; id: MoveId } {
+  return resolveName(moveNameResolver, "move", isMoveId, name, MOVE_LABEL);
+}
+
+const STATUS_ALIASES: ReadonlyMap<string, StatusCondition> = new Map([
+  ["brn", "burn"],
+  ["psn", "poison"],
+  ["tox", "badly-poisoned"],
+  ["par", "paralysis"],
+  ["slp", "sleep"],
+  ["frz", "freeze"],
+  ["burn", "burn"],
+  ["poison", "poison"],
+  ["badly-poisoned", "badly-poisoned"],
+  ["paralysis", "paralysis"],
+  ["sleep", "sleep"],
+  ["freeze", "freeze"],
+  ["やけど", "burn"],
+  ["どく", "poison"],
+  ["もうどく", "badly-poisoned"],
+  ["まひ", "paralysis"],
+  ["ねむり", "sleep"],
+  ["こおり", "freeze"],
+]);
+
+function resolveStatus(status: string | undefined): StatusCondition | undefined {
+  if (status === undefined || status === "") return undefined;
+  const resolved = STATUS_ALIASES.get(status.toLowerCase());
+  if (resolved === undefined) {
+    throw new UserFacingError(
+      `状態異常「${status}」が見つかりません。brn, psn, tox, par, slp, frz のどれかで指定してください。`,
+    );
+  }
+  return resolved;
+}
+
+function toStatPoints(evs: PokemonInput["evs"]): StatPoints {
+  return {
+    h: evs?.hp ?? 0,
+    a: evs?.atk ?? 0,
+    b: evs?.def ?? 0,
+    c: evs?.spa ?? 0,
+    d: evs?.spd ?? 0,
+    s: evs?.spe ?? 0,
+  };
+}
+
+function toRanks(boosts: PokemonInput["boosts"]): Ranks {
+  return {
+    a: boosts?.atk ?? 0,
+    b: boosts?.def ?? 0,
+    c: boosts?.spa ?? 0,
+    d: boosts?.spd ?? 0,
+    s: boosts?.spe ?? 0,
+  };
+}
+
+export interface ResolvedPokemon {
+  /** ai-rotom のデータでの英語名。 */
+  englishName: string;
+  build: Build;
+  pokemon: BattlePokemon;
+}
+
+export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
+  const species = resolveName(pokemonNameResolver, "pokemon", isPokemonId, input.name, "ポケモン");
+  const nature = resolveName(
+    natureNameResolver,
+    "nature",
+    isNatureId,
+    input.nature ?? DEFAULT_NATURE,
+    "性格",
+  );
+  const ability =
+    input.ability === undefined
+      ? undefined
+      : resolveName(abilityNameResolver, "ability", isAbilityId, input.ability, "特性");
+  const item =
+    input.item === undefined
+      ? undefined
+      : resolveName(itemNameResolver, "item", isItemId, input.item, "持ち物");
+
+  const build = createBuild({
+    pokemonId: species.id,
+    sp: toStatPoints(input.evs),
+    natureId: nature.id,
+    abilityId: ability?.id,
+    itemId: item?.id,
+  });
+  const real = pokemon(build);
+  if (real === undefined) {
+    throw unsupportedError("ポケモン", input.name);
+  }
+  if (
+    input.currentHp !== undefined &&
+    (input.currentHp < MIN_CURRENT_HP || input.currentHp > real.realStats.h)
+  ) {
+    throw new UserFacingError(
+      `${input.name} の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${real.realStats.h} 以下の整数で指定してください。`,
+    );
+  }
+
+  return {
+    englishName: species.englishName,
+    build,
+    pokemon: {
+      ...real,
+      currentHp: input.currentHp,
+      status: resolveStatus(input.status),
+      ranks: toRanks(input.boosts),
+    },
+  };
+}
+
+/** conditions の説明に並べている天候の名前のうち、計算エンジンの英語名と違うもの。 */
+const WEATHER_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["sun", "Sunny"],
+  ["sand", "Sandstorm"],
+]);
+
+function resolveWeather(weather: string | undefined): WeatherId | undefined {
+  if (weather === undefined || weather === "") return undefined;
+  const id = findCatalogId("weather", [WEATHER_ALIASES.get(normalizeEnglish(weather)), weather]);
+  if (id === undefined || !isWeatherId(id)) {
+    throw new UserFacingError(
+      `天候「${weather}」は計算できません。Sun, Rain, Sand, Snow のどれかで指定してください。`,
+    );
+  }
+  return id;
+}
+
+const TERRAIN_SUFFIX = " Terrain";
+
+function resolveTerrain(terrain: string | undefined): TerrainId | undefined {
+  if (terrain === undefined || terrain === "") return undefined;
+  const id = findCatalogId("terrain", [terrain, `${terrain}${TERRAIN_SUFFIX}`]);
+  if (id === undefined || !isTerrainId(id)) {
+    throw new UserFacingError(
+      `フィールド「${terrain}」は計算できません。Electric, Grassy, Misty, Psychic のどれかで指定してください。`,
+    );
+  }
+  return id;
+}
+
+export function resolveConditions(
+  conditions: ConditionsInput | undefined,
+): Omit<CalculateDamageInput, "moveId" | "attacker" | "defender"> {
+  return {
+    weatherId: resolveWeather(conditions?.weather),
+    terrainId: resolveTerrain(conditions?.terrain),
+    battleFormat: conditions?.battleFormat ?? "singles",
+    screens: {
+      isReflect: conditions?.isReflect ?? false,
+      isLightScreen: conditions?.isLightScreen ?? false,
+      isAuroraVeil: conditions?.isAuroraVeil ?? false,
+    },
+    isCritical: conditions?.isCriticalHit ?? false,
+  };
+}
