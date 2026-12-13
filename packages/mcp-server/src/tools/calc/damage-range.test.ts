@@ -122,8 +122,7 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect([output.damage.min, output.damage.max]).toEqual([324, 384]);
   });
 
-  it("確定数は 1 発ごとではなく技 1 回ごとに数える", async () => {
-    // おやこあいの 2 発や連続技を発ごとに数えると、確定数が実際より大きくなる。
+  it("連続技の確定数は 1 発ごとではなく技 1 回ごとに数える", async () => {
     // スケイルショットは最小の 2 回が当たる前提で 1 回 50 - 62 になり、HP 235 を倒すのに 5 回かかる。
     // 1 発ごとの 25 - 31 で数えると 10 発になる。
     const MIN_DAMAGE = 50;
@@ -137,6 +136,19 @@ describe("analyze_damage_range のダメージと確定数", () => {
 
     expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
     expect([output.damage.min, output.damage.max]).toEqual([MIN_DAMAGE, MAX_DAMAGE]);
+    expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
+  });
+
+  it("おやこあいの確定数は 1 発ごとではなく、2 発を合わせた技 1 回ごとに数える", async () => {
+    // 1 発ぶんの最小ダメージで HP を割ると 9 発になる。
+    const USES_TO_KNOCK_OUT = 3;
+    const { output } = await analyze({
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "カビゴン", item: "ホズのみ" },
+      moveName: "すてみタックル",
+    });
+
+    expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
     expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
   });
 
