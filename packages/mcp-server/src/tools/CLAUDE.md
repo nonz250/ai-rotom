@@ -18,6 +18,7 @@
 ## 処理
 
 - ダメ計は `calc/damage-calculator.ts` の共有インスタンス `damageCalculator` を使い、ツールごとに `new DamageCalculatorAdapter` しない
+- 新しい計算機に置き換えるツールは、入力を `calc/damage-input.ts` で変える。名前の解決と、計算機が持たない名前のエラーをツールごとに書くと、ツールによって受け付ける名前がずれる
 - 名前が見つからないときは `suggestSimilar` の候補をエラーに含める
 - ツールから他のツールの `register*Tool` を呼ばない。共通の処理が要るなら shared に出す
 

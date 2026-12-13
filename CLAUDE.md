@@ -39,6 +39,7 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 - `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` と `vendor/` は、どのパッケージからも使うルート直下の資産
 - `shared/` は package.json を持たないソースディレクトリで、alias で参照する。mcp-server の `dist` に bundle して配るので、npm パッケージにしない
 - shared は mcp-server を import しない。具象データが必要なら `PokemonEntryProvider` や `LearnsetProvider` のように DI で受ける。ランタイム依存は `@smogon/calc` と `zod` だけにする
+- 新しい計算機 `@nonz250/pokemon-damage-calculator` は mcp-server の `dependencies` なので、shared から使わない。ツールの入力を計算機の入力に変える処理は mcp-server の `src/calc/damage-input.ts` に置く
 - remote-server が mcp-server から使ってよいのは `@ai-rotom/mcp-core`（`packages/mcp-server/src/core.ts`）に出したものだけ。wrangler などの Workers 用の依存を mcp-server に入れない
 - remote-server は第三者パッケージの版を自分で宣言しない。mcp-server の `dependencies` と、ルートが `vendor/` から入れた計算エンジンを、hoist されたまま使ってバンドルする。別々に固定すると版がずれ、MCP SDK が 2 つ入って Worker 内で混ざる
 
@@ -71,6 +72,8 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 `data/champions/*.json` は `@smogon/calc` Gen 0 (Champions) から抽出し、名前・PP・効果・メガシンカの特性と種族値を攻略サイトの公開情報で訂正している。
 
 実行時のダメ計は `@smogon/calc` Gen 0 を使うが、内蔵の値は古い。`DamageCalculatorAdapter` が `PokemonEntryProvider` 経由で pokemon.json の値を `overrides` として注入し、内蔵の値を上書きする。
+
+ダメ計は、チャンピオンズ向けに作った計算機 `@nonz250/pokemon-damage-calculator` へツールごとに置き換えている。置き換えたツールは計算機が持つデータで計算し、pokemon.json の訂正は効かない。名前の解決にだけ ai-rotom のデータを使う。
 
 ## テスト
 
