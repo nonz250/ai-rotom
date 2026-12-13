@@ -370,6 +370,19 @@ describe("analyze_damage_range の効果がない技", () => {
     expect(output.baseResult.koChance).toBe("");
   });
 
+  it("持ち物のない相手へのポルターガイストのように失敗する技は、相性と威力の倍率を 0 にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ドラパルト" },
+      defender: { name: "ガブリアス" },
+      moveName: "ポルターガイスト",
+    });
+
+    expect(output.damage.max).toBe(0);
+    expect(output.baseResult.hasNoEffect).toBe(true);
+    expect(output.baseResult.typeMultiplier).toBe(0);
+    expect(output.baseResult.effectivePowerMultiplier).toBe(0);
+  });
+
   it("変化技は、計算エンジンが持たない技やフォルムでもエラーにしない", async () => {
     const { isError, output } = await analyze({
       attacker: { name: "イッカネズミ(4ひきかぞく)" },

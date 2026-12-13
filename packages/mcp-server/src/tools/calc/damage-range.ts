@@ -43,6 +43,7 @@ const ONE_HIT = 1;
 const ONE_USE = 1;
 const NO_KNOCK_OUT = 0;
 const NO_DAMAGE = 0;
+const NO_EFFECT_MULTIPLIER = 0;
 const PERCENT = 100;
 const PERCENT_DECIMAL_PLACES = 1;
 const PERCENT_ROUNDING = 10;
@@ -211,8 +212,11 @@ function buildBaseResult(
   const maxHp = defender.pokemon.realStats.h;
   const minPercent = toPercent(min, maxHp);
   const maxPercent = toPercent(max, maxHp);
-  // 変化技は相性を掛けないので undefined が返るが、変化技はここに来ない。
-  const typeMultiplier = calculateTypeEffectiveness(input) ?? NO_DAMAGE;
+  const hasNoEffect = max === NO_DAMAGE;
+  // 計算エンジンの相性は、持ち物のない相手へのポルターガイストのような技の失敗を含めないので、効かないときは 0 にそろえる。
+  const typeMultiplier = hasNoEffect
+    ? NO_EFFECT_MULTIPLIER
+    : (calculateTypeEffectiveness(input) ?? NO_EFFECT_MULTIPLIER);
   const factors = calculateDamageFactors(input);
   const isStab = factors?.isStab ?? false;
   const toJapanese = (name: string) => pokemonNameResolver.toJapanese(name) ?? name;
@@ -232,7 +236,7 @@ function buildBaseResult(
     maxPercent,
     koChance,
     description,
-    hasNoEffect: max === NO_DAMAGE,
+    hasNoEffect,
     moveType: factors?.moveType ?? getMoves(input.moveId)?.type ?? "",
     typeMultiplier,
     isStab,
