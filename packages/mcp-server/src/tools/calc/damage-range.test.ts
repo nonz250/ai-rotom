@@ -158,6 +158,25 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect(output.baseResult.hasNoEffect).toBe(false);
   });
 
+  it("ばれたすがたのミミッキュは、ばけのかわで 1 発目を防がない", async () => {
+    const earthquake = async (name: string) =>
+      (
+        await analyze({
+          attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま" },
+          defender: { name },
+          moveName: "じしん",
+        })
+      ).output;
+
+    const busted = await earthquake("ミミッキュ(ばれたすがた)");
+    const disguised = await earthquake("ミミッキュ");
+
+    expect(busted.damage).toEqual(disguised.damage);
+    expect(busted.damage.percentage.min).toBeGreaterThan(100);
+    expect(busted.ohkoChance).toBe(1);
+    expect(disguised.ohkoChance).toBe(0);
+  });
+
   it("ぜったいれいどはこおりタイプに効かない", async () => {
     const { output } = await analyze({
       attacker: { name: "マニューラ" },

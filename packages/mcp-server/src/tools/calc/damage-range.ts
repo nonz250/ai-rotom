@@ -261,6 +261,7 @@ export function registerDamageRangeTool(server: McpServer): void {
         moveId: move.id,
         attacker: attacker.pokemon,
         defender: defender.pokemon,
+        isDefenderDisguiseBroken: defender.isDisguiseBroken,
       };
       const rolls = calculateDamage(input);
       const maxDamage = Math.max(...rolls);

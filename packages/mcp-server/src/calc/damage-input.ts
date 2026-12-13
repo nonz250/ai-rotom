@@ -79,12 +79,25 @@ function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]
 }
 
 const MOVE_LABEL = "技";
+const POKEMON_LABEL = "ポケモン";
 
 function unsupportedError(label: string, name: string): UserFacingError {
   const retryMessage = label === MOVE_LABEL ? "この技を除いて呼び出してください。" : "";
   return new UserFacingError(
     `${label}「${name}」は計算エンジンが未対応のため計算できません。${retryMessage}`,
   );
+}
+
+function resolveEnglishName(resolver: NameResolver, name: string, label: string): string {
+  const englishName =
+    resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
+  if (englishName === undefined) {
+    const suggestions = resolver.suggestSimilar(name);
+    const suggestionMessage =
+      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
+    throw new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
+  }
+  return englishName;
 }
 
 /**
@@ -97,17 +110,15 @@ function resolveName<T extends string>(
   isId: (value: string) => value is T,
   name: string,
   label: string,
+  aliases: ReadonlyMap<string, string> = new Map(),
 ): { englishName: string; id: T } {
-  const englishName =
-    resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
-  if (englishName === undefined) {
-    const suggestions = resolver.suggestSimilar(name);
-    const suggestionMessage =
-      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-    throw new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
-  }
+  const englishName = resolveEnglishName(resolver, name, label);
   // 日本語名だけで引かないのは、データの日本語名に全角英数字が混ざり、計算エンジンの表記と合わないものがあるため。
-  const id = findCatalogId(kind, [resolver.toJapanese(englishName), englishName]);
+  const id = findCatalogId(kind, [
+    aliases.get(englishName),
+    resolver.toJapanese(englishName),
+    englishName,
+  ]);
   if (id === undefined || !isId(id)) {
     throw unsupportedError(label, name);
   }
@@ -117,6 +128,25 @@ function resolveName<T extends string>(
 export function resolveMove(name: string): { englishName: string; id: MoveId } {
   return resolveName(moveNameResolver, "move", isMoveId, name, MOVE_LABEL);
 }
+
+/**
+ * 計算エンジンが見た目だけのフォルムを分けずに持つポケモン。種族値・タイプ・特性・重さが同じものだけを対応させる。
+ * イッカネズミ(4ひきかぞく)は重さが違うので対応させない。
+ */
+const POKEMON_FORM_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["Mimikyu-Busted", "Mimikyu"],
+  ["Polteageist-Antique", "Polteageist"],
+  ["Sinistcha-Masterpiece", "Sinistcha"],
+  ["Vivillon-Fancy", "Vivillon"],
+  ["Vivillon-Pokeball", "Vivillon"],
+  ["Pyroar", "Pyroar-Male"],
+  ["Tatsugiri-Curly-Mega", "Mega-Tatsugiri"],
+  ["Tatsugiri-Droopy-Mega", "Mega-Tatsugiri"],
+  ["Tatsugiri-Stretchy-Mega", "Mega-Tatsugiri"],
+]);
+
+/** 計算エンジンはばけたすがたを分けず、ばけのかわが剥がれた状態として持つ。 */
+const DISGUISE_BROKEN_FORM = "Mimikyu-Busted";
 
 const STATUS_ALIASES: ReadonlyMap<string, StatusCondition> = new Map([
   ["brn", "burn"],
@@ -176,10 +206,18 @@ export interface ResolvedPokemon {
   englishName: string;
   build: Build;
   pokemon: BattlePokemon;
+  isDisguiseBroken: boolean;
 }
 
 export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
-  const species = resolveName(pokemonNameResolver, "pokemon", isPokemonId, input.name, "ポケモン");
+  const species = resolveName(
+    pokemonNameResolver,
+    "pokemon",
+    isPokemonId,
+    input.name,
+    POKEMON_LABEL,
+    POKEMON_FORM_ALIASES,
+  );
   const nature = resolveName(
     natureNameResolver,
     "nature",
@@ -205,7 +243,7 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
   });
   const real = pokemon(build);
   if (real === undefined) {
-    throw unsupportedError("ポケモン", input.name);
+    throw unsupportedError(POKEMON_LABEL, input.name);
   }
   if (
     input.currentHp !== undefined &&
@@ -225,6 +263,7 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
       status: resolveStatus(input.status),
       ranks: toRanks(input.boosts),
     },
+    isDisguiseBroken: species.englishName === DISGUISE_BROKEN_FORM,
   };
 }
 

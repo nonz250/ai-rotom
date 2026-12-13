@@ -64,9 +64,25 @@ describe("resolvePokemon", () => {
     expect(pokemon.itemId).toBe("Life-Orb");
   });
 
-  it("計算エンジンにないフォルムは未対応のエラーにする", () => {
-    expect(() => resolvePokemon({ name: "ビビヨン(ファンシーなもよう)" })).toThrow(
-      "ポケモン「ビビヨン(ファンシーなもよう)」は計算エンジンが未対応のため計算できません。",
+  it.each([
+    ["ビビヨン(ファンシーなもよう)", "Vivillon"],
+    ["カエンジシ", "Pyroar-Male"],
+    ["メガシャリタツ(そったすがた)", "Mega-Tatsugiri"],
+  ])("計算エンジンが分けて持たない見た目だけのフォルム %s を %s として計算する", (name, expected) => {
+    expect(resolvePokemon({ name }).pokemon.pokemonId).toBe(expected);
+  });
+
+  it("ばれたすがたのミミッキュは、ばけのかわが剥がれたミミッキュとして計算する", () => {
+    const busted = resolvePokemon({ name: "ミミッキュ(ばれたすがた)" });
+
+    expect(busted.pokemon.pokemonId).toBe("Mimikyu");
+    expect(busted.isDisguiseBroken).toBe(true);
+    expect(resolvePokemon({ name: "ミミッキュ" }).isDisguiseBroken).toBe(false);
+  });
+
+  it("重さが違うフォルムは別のポケモンに置き換えず未対応のエラーにする", () => {
+    expect(() => resolvePokemon({ name: "イッカネズミ(4ひきかぞく)" })).toThrow(
+      "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。",
     );
   });
 
