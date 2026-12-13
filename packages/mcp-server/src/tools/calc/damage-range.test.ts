@@ -356,13 +356,16 @@ describe("analyze_damage_range の耐久調整", () => {
   it.each(["ふんどのこぶし", "おはかまいり"])(
     "攻撃を受けた回数や倒れた味方の数で威力が決まる %s は、威力を決められないので耐久の SP 配分を null にする",
     async (moveName) => {
+      // どちらも回数 0 の威力 50 で、無振りドラパルトへのダメージは 60 - 72 になる。
+      const ZERO_COUNT_MIN_DAMAGE = 60;
+      const ZERO_COUNT_MAX_DAMAGE = 72;
       const { output } = await analyze({
         attacker: { name: "ガブリアス" },
         defender: { name: "ドラパルト" },
         moveName,
       });
 
-      expect(output.damage.max).toBeGreaterThan(0);
+      expect([output.damage.min, output.damage.max]).toEqual([ZERO_COUNT_MIN_DAMAGE, ZERO_COUNT_MAX_DAMAGE]);
       expect(output.survivalSpConfig).toBeNull();
     },
   );
