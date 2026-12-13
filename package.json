@@ -14,7 +14,7 @@
     "worker:dev": "npm run dev --workspace=@ai-rotom/remote-server"
   },
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "devDependencies": {
     "@smogon/calc": "file:vendor/smogon-calc",

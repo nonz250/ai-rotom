@@ -84,7 +84,7 @@ AI が URL を開けないと答えたときは、[手順書](./packages/remote-
 
 ## CLI 版での接続方法
 
-Claude Code や Codex などのコマンドラインで動く AI エージェントでは、ai-rotom を手元のパソコンで動かして使えます。パーティの保存を含め、すべての機能を制限なしで使えます。Node.js 24 以上が必要です。
+Claude Code や Codex などのコマンドラインで動く AI エージェントでは、ai-rotom を手元のパソコンで動かして使えます。パーティの保存を含め、すべての機能を制限なしで使えます。Node.js 26 以上が必要です。
 
 ```bash
 # Claude Code
