@@ -326,6 +326,17 @@ describe("analyze_damage_range の耐久調整", () => {
     expect(output.survivalSpConfig).toBeNull();
   });
 
+  it("手持ちの数で発数が決まるふくろだたきは、何発当たるか決められないので耐久の SP 配分を null にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "ふくろだたき",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
   it("SP を振り切っても耐えられないときは null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
