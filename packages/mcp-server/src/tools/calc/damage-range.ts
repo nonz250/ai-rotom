@@ -66,7 +66,7 @@ const TOOL_DESCRIPTION =
   + "`damage` には min/max ダメージと % を、`nHitKo` には確定 X 発の数を、"
   + "`survivalSpConfig` には確定耐えに必要な最小 SP 配分を返す。"
   + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
-  + "当たる回数が変わる連続技は、damage と nHitKo を最小の回数で、survivalSpConfig を最大の回数が当たる前提で出す。"
+  + "当たる回数が変わる連続技は、damage・nHitKo・ohkoChance・koChance を最小の回数で、survivalSpConfig を最大の回数が当たる前提で出す。"
   + "攻撃側がスキルリンクなら、どれも最大の回数で出す。"
   + "ふくろだたきは手持ちを使用者 1 匹とみなしてダメージと確定数を出し、何発当たるか決められないので survivalSpConfig は null にする。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
