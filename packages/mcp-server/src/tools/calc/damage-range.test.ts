@@ -124,6 +124,11 @@ describe("analyze_damage_range のダメージと確定数", () => {
 
   it("確定数は 1 発ごとではなく技 1 回ごとに数える", async () => {
     // おやこあいの 2 発や連続技を発ごとに数えると、確定数が実際より大きくなる。
+    // スケイルショットは最小の 2 回が当たる前提で 1 回 50 - 62 になり、HP 235 を倒すのに 5 回かかる。
+    // 1 発ごとの 25 - 31 で数えると 10 発になる。
+    const MIN_DAMAGE = 50;
+    const MAX_DAMAGE = 62;
+    const USES_TO_KNOCK_OUT = 5;
     const { output } = await analyze({
       attacker: { name: "ガブリアス" },
       defender: { name: "カビゴン" },
@@ -131,7 +136,8 @@ describe("analyze_damage_range のダメージと確定数", () => {
     });
 
     expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
-    expect(output.nHitKo).toBe(Math.ceil(SNORLAX_MAX_HP / output.damage.min));
+    expect([output.damage.min, output.damage.max]).toEqual([MIN_DAMAGE, MAX_DAMAGE]);
+    expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
   });
 
   it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
