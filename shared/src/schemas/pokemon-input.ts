@@ -113,7 +113,7 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
 });
 
 export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
-  weather: nameInputSchema.optional().describe("天候（Sun, Rain, Sand, Hail, Snow）"),
+  weather: nameInputSchema.optional().describe("天候（Sun, Rain, Sand, Snow）"),
   terrain: nameInputSchema.optional().describe("フィールド（Electric, Grassy, Misty, Psychic）"),
   battleFormat: z
     .enum(["singles", "doubles"])
