@@ -205,6 +205,19 @@ describe("analyze_damage_range のダメージと確定数", () => {
 
     expect(output.baseResult.koChance).toBe("確定 5 発 / 乱数 4 発 (0.1% 未満)");
   });
+
+  it("確実ではないが 99.9% を超える確率を 100.0% と出さない", async () => {
+    // こうげき -2 のガブリアスのじしんは、ぼうぎょに 26 振ったカビゴンを 6 発で倒せない組み合わせがごくわずかに残る。
+    const ATTACK_RANK = -2;
+    const DEFENSE_STAT_POINT = 26;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", boosts: { atk: ATTACK_RANK } },
+      defender: { name: "カビゴン", evs: { def: DEFENSE_STAT_POINT } },
+      moveName: "じしん",
+    });
+
+    expect(output.baseResult.koChance).toBe("確定 7 発 / 乱数 6 発 (99.9% 超)");
+  });
 });
 
 describe("analyze_damage_range の耐久調整", () => {
