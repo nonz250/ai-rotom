@@ -155,7 +155,7 @@ const POKEMON_FORM_ALIASES: ReadonlyMap<string, string> = new Map([
   ["Tatsugiri-Stretchy-Mega", "Mega-Tatsugiri"],
 ]);
 
-/** 計算エンジンはばけたすがたを分けず、ばけのかわが剥がれた状態として持つ。 */
+/** 計算エンジンはばれたすがたを分けず、ばけのかわが剥がれた状態として持つ。 */
 const DISGUISE_BROKEN_FORM = "Mimikyu-Busted";
 
 const STATUS_ALIASES: ReadonlyMap<string, StatusCondition> = new Map([
