@@ -31,7 +31,7 @@ import {
   natureNameResolver,
   pokemonNameResolver,
 } from "../name-resolvers.js";
-import { pokemonById, toDataId } from "../data-store.js";
+import { championsConditions, pokemonById, toDataId } from "../data-store.js";
 
 const DEFAULT_NATURE = "Serious";
 const NO_STAT_POINT = 0;
@@ -308,12 +308,24 @@ const WEATHER_ALIASES: ReadonlyMap<string, string> = new Map([
   ["sand", "Sandstorm"],
 ]);
 
+/**
+ * ai-rotom のデータの天候の日本語名から英語名を引く。get_condition_info が返す名前で、
+ * 計算エンジンの日本語名と違うもの（はれ と にほんばれ）がある。
+ */
+const WEATHER_ENGLISH_BY_JAPANESE: ReadonlyMap<string, string> = new Map(
+  championsConditions.weather.map((entry) => [normalizeJapanese(entry.nameJa), entry.name]),
+);
+
 function resolveWeather(weather: string | undefined): WeatherId | undefined {
   if (weather === undefined || weather === "") return undefined;
-  const id = findCatalogId("weather", [WEATHER_ALIASES.get(normalizeEnglish(weather)), weather]);
+  const englishName = WEATHER_ENGLISH_BY_JAPANESE.get(normalizeJapanese(weather)) ?? weather;
+  const id = findCatalogId("weather", [
+    WEATHER_ALIASES.get(normalizeEnglish(englishName)),
+    englishName,
+  ]);
   if (id === undefined || !isWeatherId(id)) {
     throw new UserFacingError(
-      `天候「${weather}」は計算できません。Sun, Rain, Sand, Snow のどれかで指定してください。`,
+      `天候「${weather}」は計算できません。Sun, Rain, Sand, Snow か、はれ, あめ, すなあらし, ゆき のどれかで指定してください。`,
     );
   }
   return id;

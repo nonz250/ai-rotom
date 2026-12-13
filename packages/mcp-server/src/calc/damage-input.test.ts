@@ -176,7 +176,14 @@ describe("resolveConditions", () => {
     ["Rain", "Rain"],
     ["Sand", "Sandstorm"],
     ["Snow", "Snow"],
+    ["sun", "Sunny"],
     ["にほんばれ", "Sunny"],
+    ["Sunny", "Sunny"],
+    ["Sandstorm", "Sandstorm"],
+    ["はれ", "Sunny"],
+    ["あめ", "Rain"],
+    ["すなあらし", "Sandstorm"],
+    ["ゆき", "Snow"],
   ])("天候 %s を %s として扱う", (weather, expected) => {
     expect(resolveConditions({ weather }).weatherId).toBe(expected);
   });
@@ -185,9 +192,16 @@ describe("resolveConditions", () => {
     expect(resolveConditions({ weather: "" }).weatherId).toBeUndefined();
   });
 
-  it("チャンピオンズにないあられはエラーにする", () => {
-    expect(() => resolveConditions({ weather: "Hail" })).toThrow("天候「Hail」は計算できません。");
+  it.each(["Hail", "あられ"])("チャンピオンズにないあられ (%s) はエラーにする", (weather) => {
+    expect(() => resolveConditions({ weather })).toThrow(`天候「${weather}」は計算できません。`);
   });
+
+  it.each(["おおひでり", "Harsh Sunshine", "ハレ", "晴れ", "unknown"])(
+    "計算エンジンにない天候や知らない名前 (%s) は天候なしにせずエラーにする",
+    (weather) => {
+      expect(() => resolveConditions({ weather })).toThrow(`天候「${weather}」は計算できません。`);
+    },
+  );
 
   it.each([
     ["Electric", "Electric-Terrain"],

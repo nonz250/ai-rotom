@@ -111,6 +111,20 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect(output.nHitKo).toBe(1);
   });
 
+  it("天候は get_condition_info が返す日本語名でも指定できる", async () => {
+    // 天候に Sun を指定した「メガシンカ後のポケモンと天候を反映する」と同じダメージになる。
+    const SUN_MIN_DAMAGE = 320;
+    const SUN_MAX_DAMAGE = 380;
+    const { output } = await analyze({
+      attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32, spe: 32 } },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "かえんほうしゃ",
+      conditions: { weather: "はれ" },
+    });
+
+    expect([output.damage.min, output.damage.max]).toEqual([SUN_MIN_DAMAGE, SUN_MAX_DAMAGE]);
+  });
+
   it("フィールドを反映する", async () => {
     const { output } = await analyze({
       attacker: { name: "ライチュウ", ability: "ひらいしん" },
