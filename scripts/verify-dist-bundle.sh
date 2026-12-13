@@ -26,6 +26,7 @@ readonly DIST_FILE="${REPO_ROOT}/packages/mcp-server/dist/index.mjs"
 # inline されてしまうと利用者環境で重複したコードを抱え、版の固定も効かなくなる。
 readonly EXTERNAL_PACKAGES=(
   "@modelcontextprotocol/sdk"
+  "@nonz250/pokemon-damage-calculator"
   "@pokesol/pokesol-text-parser-ts"
   "zod"
 )
