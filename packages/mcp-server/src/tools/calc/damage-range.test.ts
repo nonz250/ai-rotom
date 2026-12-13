@@ -25,6 +25,8 @@ async function analyze(args: unknown) {
 }
 
 const ROLL_COUNT = 16;
+// レベル 50・個体値 31・無振りの最大 HP は種族値 + 75。
+const SNORLAX_MAX_HP = 235;
 const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
 
 /**
@@ -122,8 +124,6 @@ describe("analyze_damage_range のダメージと確定数", () => {
 
   it("確定数は 1 発ごとではなく技 1 回ごとに数える", async () => {
     // おやこあいの 2 発や連続技を発ごとに数えると、確定数が実際より大きくなる。
-    // カビゴンの最大 HP は 160 + 75 = 235。
-    const SNORLAX_MAX_HP = 235;
     const { output } = await analyze({
       attacker: { name: "ガブリアス" },
       defender: { name: "カビゴン" },
@@ -365,6 +365,23 @@ describe("analyze_damage_range の効果がない技", () => {
     });
 
     expect(isError).toBe(true);
+  });
+
+  it.each([
+    [{ defender: { name: "カビゴン", currentHp: SNORLAX_MAX_HP + 1 } }, "残り HP (currentHp)"],
+    [{ defender: { name: "カビゴン", item: "でたらめ" } }, "持ち物「でたらめ」が見つかりません。"],
+    [{ attacker: { name: "ガブリアス", status: "confusion" } }, "状態異常「confusion」が見つかりません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+  ])("変化技でも、範囲外の残り HP・データにない名前・知らない状態異常や天候はエラーにする (%o)", async (override, message) => {
+    const res = await captureHandler()({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+      ...override,
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(message);
   });
 
   it("変化技は、基準結果を null にしてエラーにしない", async () => {

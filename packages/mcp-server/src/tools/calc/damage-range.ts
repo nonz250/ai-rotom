@@ -28,7 +28,7 @@ import type { MoveCategory } from "../../data-store.js";
 import { movesById, toDataId } from "../../data-store.js";
 import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
 import {
-  assertKnownPokemonName,
+  assertValidPokemonInput,
   resolveConditions,
   resolveMove,
   resolveMoveName,
@@ -253,8 +253,9 @@ export function registerDamageRangeTool(server: McpServer): void {
 
       // 変化技はダメージを計算しないので、計算エンジンが持たない技やフォルムでもエラーにしない。
       if (moveEntry.category === "Status") {
-        assertKnownPokemonName(args.attacker.name);
-        assertKnownPokemonName(args.defender.name);
+        assertValidPokemonInput(args.attacker);
+        assertValidPokemonInput(args.defender);
+        resolveConditions(args.conditions);
         const output: DamageRangeOutput = {
           damage: { min: NO_DAMAGE, max: NO_DAMAGE, percentage: { min: NO_DAMAGE, max: NO_DAMAGE } },
           ohkoChance: NEVER,

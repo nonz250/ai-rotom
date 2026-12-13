@@ -22,7 +22,7 @@ import type {
   TerrainId,
   WeatherId,
 } from "@nonz250/pokemon-damage-calculator";
-import { MIN_CURRENT_HP, UserFacingError } from "@ai-rotom/shared";
+import { calculateStatValue, MIN_CURRENT_HP, UserFacingError } from "@ai-rotom/shared";
 import type { ConditionsInput, NameResolver, PokemonInput } from "@ai-rotom/shared";
 import {
   abilityNameResolver,
@@ -31,8 +31,10 @@ import {
   natureNameResolver,
   pokemonNameResolver,
 } from "../name-resolvers.js";
+import { pokemonById, toDataId } from "../data-store.js";
 
 const DEFAULT_NATURE = "Serious";
+const NO_STAT_POINT = 0;
 
 interface CatalogIndex {
   byJapanese: ReadonlyMap<string, string>;
@@ -80,6 +82,9 @@ function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]
 
 const MOVE_LABEL = "技";
 const POKEMON_LABEL = "ポケモン";
+const NATURE_LABEL = "性格";
+const ABILITY_LABEL = "特性";
+const ITEM_LABEL = "持ち物";
 
 function unsupportedError(label: string, name: string): UserFacingError {
   const retryMessage = label === MOVE_LABEL ? "この技を除いて呼び出してください。" : "";
@@ -128,11 +133,6 @@ function resolveName<T extends string>(
 /** 技名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
 export function resolveMoveName(name: string): string {
   return resolveEnglishName(moveNameResolver, name, MOVE_LABEL);
-}
-
-/** ポケモン名が ai-rotom のデータにあるかだけを確かめる。計算エンジンが持つかは見ない。 */
-export function assertKnownPokemonName(name: string): void {
-  resolveEnglishName(pokemonNameResolver, name, POKEMON_LABEL);
 }
 
 export function resolveMove(name: string): { englishName: string; id: MoveId } {
@@ -190,6 +190,37 @@ function resolveStatus(status: string | undefined): StatusCondition | undefined 
   return resolved;
 }
 
+function assertCurrentHpInRange(input: PokemonInput, maxHp: number): void {
+  if (
+    input.currentHp !== undefined &&
+    (input.currentHp < MIN_CURRENT_HP || input.currentHp > maxHp)
+  ) {
+    throw new UserFacingError(
+      `${input.name} の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${maxHp} 以下の整数で指定してください。`,
+    );
+  }
+}
+
+/**
+ * ポケモンの入力の名前・状態異常・残り HP を、ai-rotom のデータだけで確かめる。計算エンジンが持つかは見ない。
+ */
+export function assertValidPokemonInput(input: PokemonInput): void {
+  const englishName = resolveEnglishName(pokemonNameResolver, input.name, POKEMON_LABEL);
+  resolveEnglishName(natureNameResolver, input.nature ?? DEFAULT_NATURE, NATURE_LABEL);
+  if (input.ability !== undefined) {
+    resolveEnglishName(abilityNameResolver, input.ability, ABILITY_LABEL);
+  }
+  if (input.item !== undefined) {
+    resolveEnglishName(itemNameResolver, input.item, ITEM_LABEL);
+  }
+  resolveStatus(input.status);
+  const entry = pokemonById.get(toDataId(englishName));
+  if (entry !== undefined) {
+    const maxHp = calculateStatValue("hp", entry.baseStats.hp, input.evs?.hp ?? NO_STAT_POINT, null, null);
+    assertCurrentHpInRange(input, maxHp);
+  }
+}
+
 function toStatPoints(evs: PokemonInput["evs"]): StatPoints {
   return {
     h: evs?.hp ?? 0,
@@ -233,16 +264,16 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
     "nature",
     isNatureId,
     input.nature ?? DEFAULT_NATURE,
-    "性格",
+    NATURE_LABEL,
   );
   const ability =
     input.ability === undefined
       ? undefined
-      : resolveName(abilityNameResolver, "ability", isAbilityId, input.ability, "特性");
+      : resolveName(abilityNameResolver, "ability", isAbilityId, input.ability, ABILITY_LABEL);
   const item =
     input.item === undefined
       ? undefined
-      : resolveName(itemNameResolver, "item", isItemId, input.item, "持ち物");
+      : resolveName(itemNameResolver, "item", isItemId, input.item, ITEM_LABEL);
 
   const build = createBuild({
     pokemonId: species.id,
@@ -255,14 +286,7 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
   if (real === undefined) {
     throw unsupportedError(POKEMON_LABEL, input.name);
   }
-  if (
-    input.currentHp !== undefined &&
-    (input.currentHp < MIN_CURRENT_HP || input.currentHp > real.realStats.h)
-  ) {
-    throw new UserFacingError(
-      `${input.name} の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${real.realStats.h} 以下の整数で指定してください。`,
-    );
-  }
+  assertCurrentHpInRange(input, real.realStats.h);
 
   return {
     englishName: species.englishName,

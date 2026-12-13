@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MIN_CURRENT_HP } from "@ai-rotom/shared";
-import { resolveConditions, resolveMove, resolvePokemon } from "./damage-input";
+import {
+  assertValidPokemonInput,
+  resolveConditions,
+  resolveMove,
+  resolvePokemon,
+} from "./damage-input";
 
 // レベル 50・個体値 31 の実数値は、HP が種族値 + 75、ほかは種族値 + 20 になる。
 const GARCHOMP_MAX_HP = 183;
@@ -117,6 +122,40 @@ describe("resolvePokemon", () => {
   it("最大 HP を超える残り HP は満タンに丸めずエラーにする", () => {
     expect(() => resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 })).toThrow(
       `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`,
+    );
+  });
+});
+
+describe("assertValidPokemonInput", () => {
+  it("計算エンジンが持たないフォルムでも、データにあるポケモンならエラーにしない", () => {
+    expect(() => assertValidPokemonInput({ name: "イッカネズミ(4ひきかぞく)" })).not.toThrow();
+  });
+
+  it.each([
+    [{ name: "ガブリアスx" }, "ポケモン「ガブリアスx」が見つかりません。"],
+    [{ name: "ガブリアス", nature: "でたらめ" }, "性格「でたらめ」が見つかりません。"],
+    [{ name: "ガブリアス", ability: "でたらめ" }, "特性「でたらめ」が見つかりません。"],
+    [{ name: "ガブリアス", item: "でたらめ" }, "持ち物「でたらめ」が見つかりません。"],
+    [{ name: "ガブリアス", status: "confusion" }, "状態異常「confusion」が見つかりません。"],
+  ])("データにない名前や知らない状態異常はエラーにする (%o)", (input, message) => {
+    expect(() => assertValidPokemonInput(input)).toThrow(message);
+  });
+
+  it("残り HP は 1 から、HP の SP を含めた最大 HP までを受け付ける", () => {
+    const HP_STAT_POINT = 32;
+    const maxHpWithStatPoint = GARCHOMP_MAX_HP + HP_STAT_POINT;
+    expect(() => assertValidPokemonInput({ name: "ガブリアス", currentHp: MIN_CURRENT_HP })).not.toThrow();
+    expect(() =>
+      assertValidPokemonInput({ name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp: maxHpWithStatPoint }),
+    ).not.toThrow();
+    expect(() =>
+      assertValidPokemonInput({ name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp: maxHpWithStatPoint + 1 }),
+    ).toThrow(`ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${maxHpWithStatPoint} 以下の整数で指定してください。`);
+  });
+
+  it("0 以下の残り HP はエラーにする", () => {
+    expect(() => assertValidPokemonInput({ name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 })).toThrow(
+      "ガブリアス の残り HP (currentHp)",
     );
   });
 });
