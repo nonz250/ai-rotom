@@ -28,8 +28,10 @@ import type { MoveCategory } from "../../data-store.js";
 import { movesById, toDataId } from "../../data-store.js";
 import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
 import {
+  assertKnownPokemonName,
   resolveConditions,
   resolveMove,
+  resolveMoveName,
   resolvePokemon,
 } from "../../calc/damage-input.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
@@ -232,18 +234,18 @@ function buildBaseResult(
 export function registerDamageRangeTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const move = resolveMove(args.moveName);
-      const moveEntry = movesById.get(toDataId(move.englishName));
+      const moveEnglishName = resolveMoveName(args.moveName);
+      const moveEntry = movesById.get(toDataId(moveEnglishName));
       if (moveEntry === undefined) {
         throw new UserFacingError(
           `技「${args.moveName}」はチャンピオンズでは使用できません。`,
         );
       }
-      const attacker = resolvePokemon(args.attacker);
-      const defender = resolvePokemon(args.defender);
-      const conditions = resolveConditions(args.conditions);
 
+      // 変化技はダメージを計算しないので、計算エンジンが持たない技やフォルムでもエラーにしない。
       if (moveEntry.category === "Status") {
+        assertKnownPokemonName(args.attacker.name);
+        assertKnownPokemonName(args.defender.name);
         const output: DamageRangeOutput = {
           damage: { min: 0, max: 0, percentage: { min: 0, max: 0 } },
           ohkoChance: 0,
@@ -254,10 +256,14 @@ export function registerDamageRangeTool(server: McpServer): void {
         };
         return withHint({ type: "text" as const, text: JSON.stringify(output) });
       }
+
+      const move = resolveMove(args.moveName);
       assertCalculableMove(move.id, args.moveName);
+      const attacker = resolvePokemon(args.attacker);
+      const defender = resolvePokemon(args.defender);
 
       const input: CalculateDamageInput = {
-        ...conditions,
+        ...resolveConditions(args.conditions),
         moveId: move.id,
         attacker: attacker.pokemon,
         defender: defender.pokemon,

@@ -332,6 +332,27 @@ describe("analyze_damage_range の効果がない技", () => {
     expect(output.baseResult.koChance).toBe("");
   });
 
+  it("変化技は、計算エンジンが持たない技やフォルムでもエラーにしない", async () => {
+    const { isError, output } = await analyze({
+      attacker: { name: "イッカネズミ(4ひきかぞく)" },
+      defender: { name: "カビゴン" },
+      moveName: "ミルクのみ",
+    });
+
+    expect(isError).toBeUndefined();
+    expect(output.baseResult).toBeNull();
+  });
+
+  it("変化技でも、データにないポケモン名はエラーにする", async () => {
+    const { isError } = await analyze({
+      attacker: { name: "ガブリアスx" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+    });
+
+    expect(isError).toBe(true);
+  });
+
   it("変化技は、基準結果を null にしてエラーにしない", async () => {
     const { isError, output } = await analyze({
       attacker: { name: "ガブリアス" },
