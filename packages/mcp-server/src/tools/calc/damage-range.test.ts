@@ -269,6 +269,20 @@ describe("analyze_damage_range の耐久調整", () => {
     expect(output.damage.max).toBeGreaterThan(0);
   });
 
+  it("当たる回数が変わる連続技は、最大の回数が当たっても耐える配分を探す", async () => {
+    // スケイルショットは 2 - 5 回当たる。無振りドラパルト (HP 163) は 2 回 (最大 112) なら無振りで耐えるが、
+    // 5 回 (最大 280) は SP を振り切っても耐えられない。
+    const MIN_HITS_MAX_DAMAGE = 112;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "スケイルショット",
+    });
+
+    expect(output.damage.max).toBe(MIN_HITS_MAX_DAMAGE);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
   it("SP を振り切っても耐えられないときは null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
