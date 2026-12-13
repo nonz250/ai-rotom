@@ -35,6 +35,7 @@ import { pokemonById, toDataId } from "../data-store.js";
 
 const DEFAULT_NATURE = "Serious";
 const NO_STAT_POINT = 0;
+const NO_RANK_CHANGE = 0;
 
 interface CatalogIndex {
   byJapanese: ReadonlyMap<string, string>;
@@ -223,22 +224,22 @@ export function assertValidPokemonInput(input: PokemonInput): void {
 
 function toStatPoints(evs: PokemonInput["evs"]): StatPoints {
   return {
-    h: evs?.hp ?? 0,
-    a: evs?.atk ?? 0,
-    b: evs?.def ?? 0,
-    c: evs?.spa ?? 0,
-    d: evs?.spd ?? 0,
-    s: evs?.spe ?? 0,
+    h: evs?.hp ?? NO_STAT_POINT,
+    a: evs?.atk ?? NO_STAT_POINT,
+    b: evs?.def ?? NO_STAT_POINT,
+    c: evs?.spa ?? NO_STAT_POINT,
+    d: evs?.spd ?? NO_STAT_POINT,
+    s: evs?.spe ?? NO_STAT_POINT,
   };
 }
 
 function toRanks(boosts: PokemonInput["boosts"]): Ranks {
   return {
-    a: boosts?.atk ?? 0,
-    b: boosts?.def ?? 0,
-    c: boosts?.spa ?? 0,
-    d: boosts?.spd ?? 0,
-    s: boosts?.spe ?? 0,
+    a: boosts?.atk ?? NO_RANK_CHANGE,
+    b: boosts?.def ?? NO_RANK_CHANGE,
+    c: boosts?.spa ?? NO_RANK_CHANGE,
+    d: boosts?.spd ?? NO_RANK_CHANGE,
+    s: boosts?.spe ?? NO_RANK_CHANGE,
   };
 }
 
