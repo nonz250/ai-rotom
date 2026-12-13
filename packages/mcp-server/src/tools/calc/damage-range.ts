@@ -57,7 +57,6 @@ const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
   "one-and-a-half-damage-taken",
 ]);
 const STOCKPILE_HIT_POWER = "stockpile-count";
-/** 手持ちの数で発数が決まる技。このツールは手持ちを受け取らないので、計算エンジンは使用者 1 匹ぶんの 1 発で計算する。 */
 const PARTY_HIT_POWER = "party-base-attack";
 
 const TOOL_NAME = "analyze_damage_range";
@@ -171,12 +170,13 @@ function findMinimalSurvivalSp(
   input: CalculateDamageInput,
   defender: ResolvedPokemon,
 ): SurvivalSpConfig | null {
-  // 1 発で耐える配分を返すと、手持ちの数だけ当たったときに倒れる配分を「確定で耐える」と読ませてしまう。
-  if (getMoves(input.moveId)?.hitPowerFormula === PARTY_HIT_POWER) return null;
+  const move = getMoves(input.moveId);
+  // 手持ちを受け取らないので計算エンジンは使用者 1 匹ぶんの 1 発で探す。その配分は手持ちの数だけ当たると倒れる。
+  if (move?.hitPowerFormula === PARTY_HIT_POWER) return null;
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
   // 計算エンジンは回数を省くと最小の回数で計算する。確定で耐えるかは最も多く当たったときで決まる。
-  const hits = getMoves(input.moveId)?.hits?.max;
+  const hits = move?.hits?.max;
   const result = calculateSurvivalStatPoints(
     { ...input, defender: fullHpDefender, hits },
     { sp: defender.build.sp, natureId: defender.build.natureId },
