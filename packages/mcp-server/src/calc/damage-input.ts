@@ -31,7 +31,7 @@ import {
   natureNameResolver,
   pokemonNameResolver,
 } from "../name-resolvers.js";
-import { championsConditions, pokemonById, toDataId } from "../data-store.js";
+import { championsConditions, pokemonById, toDataId, type BaseStats } from "../data-store.js";
 
 const DEFAULT_NATURE = "Serious";
 const NO_STAT_POINT = 0;
@@ -328,6 +328,12 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
     },
     isDisguiseBroken: species.englishName === DISGUISE_BROKEN_FORM,
   };
+}
+
+/** 計算エンジンの実数値を、ai-rotom のデータと同じステータス名で返す。 */
+export function realStatsOf(resolved: ResolvedPokemon): BaseStats {
+  const { h, a, b, c, d, s } = resolved.pokemon.realStats;
+  return { hp: h, atk: a, def: b, spa: c, spd: d, spe: s };
 }
 
 /** conditions の説明に並べている天候の名前のうち、計算エンジンの英語名と違うもの。 */

@@ -11,7 +11,7 @@ import {
   type PokemonEntry,
 } from "../../data-store.js";
 import { abilityNameResolver } from "../../name-resolvers.js";
-import { resolvePokemon } from "../../calc/damage-input.js";
+import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -253,19 +253,11 @@ export function registerPokemonSummaryTool(server: McpServer): void {
         throw new UserFacingError(`ポケモン「${args.name}」のデータが見つかりません。`);
       }
       const typeJaMap = buildTypeJaMap();
-      const { realStats } = resolved.pokemon;
 
       const basic = buildBasicProfile(entry, typeJaMap);
       const defenses = buildDefensesProfile(entry.types, typeJaMap);
       const learnableMoves = buildLearnableMovesProfile(entry.id, typeJaMap);
-      const derivedStats: BaseStats = {
-        hp: realStats.h,
-        atk: realStats.a,
-        def: realStats.b,
-        spa: realStats.c,
-        spd: realStats.d,
-        spe: realStats.s,
-      };
+      const derivedStats = realStatsOf(resolved);
 
       const output: PokemonSummaryOutput = {
         basic,
