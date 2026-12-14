@@ -22,4 +22,5 @@
 ## 計算エンジンの結果を扱う
 
 - 計算エンジンの誤りや未対応は、`vendor/` を直さず `DamageCalculatorAdapter` の `runCalculation` で補う。単発と全技の計算がここを通るので、補正を呼び出し側に書かない
+- 新しい計算機に置き換えたツールは `runCalculation` を通らないので、ここに足した補正は効かない。置き換えたツールの不足は計算機の側で直す
 - `Result` の `kochance(false)` と `fullDesc(_, false)` を使わない。乱数がすべて 0 のとき、例外の代わりに標準出力へ書き、stdio 版の MCP の通信路を壊す。確定数を出せないときは `runCalculation` と同じく変化技として扱って説明文を作る

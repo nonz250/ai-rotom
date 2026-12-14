@@ -1,340 +1,419 @@
 import { describe, it, expect } from "vitest";
-import { moveNameResolver } from "../../name-resolvers";
-import { movesById, toDataId } from "../../data-store";
-import { damageCalculator } from "../../calc/damage-calculator";
-import { findMinimalSurvivalSp, registerDamageRangeTool } from "./damage-range";
+import { calculateDamage, createBuild, pokemon } from "@nonz250/pokemon-damage-calculator";
+import type { BuildInput, MoveId, StatPoints } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { MIN_CURRENT_HP } from "@ai-rotom/shared";
-import type { PokemonInput } from "@ai-rotom/shared";
+import { MAX_STAT_POINT_PER_STAT, MAX_STAT_POINT_TOTAL, MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { registerDamageCalculationTools } from "./damage-calculation";
+import { registerDamageRangeTool } from "./damage-range";
 
-describe("analyze_damage_range logic", () => {
-  describe("ベースライン計算", () => {
-    it("じしん (物理) のダメージ計算ができる", () => {
-      // じしんは Flying に無効なので、地上タイプのドサイドンを防御側にする
-      const result = damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: { name: "ドサイドン" },
-        moveName: "じしん",
-      });
-      expect(result.max).toBeGreaterThan(0);
-      expect(result.min).toBeGreaterThan(0);
-    });
+type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
-    it("なみのり (特殊) のダメージ計算ができる", () => {
-      const result = damageCalculator.calculate({
-        attacker: { name: "ギャラドス" },
-        defender: { name: "リザードン" },
-        moveName: "なみのり",
-      });
-      expect(result.max).toBeGreaterThan(0);
-    });
-  });
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageRangeTool(mockServer);
+  return handler!;
+}
 
-  describe("OHKO 確率計算", () => {
-    it("ダメージ配列が max HP を全て超えれば ohkoChance = 1", () => {
-      const damages = [100, 101, 102, 103];
-      const maxHp = 99;
-      const hits = damages.filter((d) => d >= maxHp).length;
-      expect(hits / damages.length).toBe(1);
-    });
+function captureSingleHandler(): ToolHandler {
+  const handlers = new Map<string, ToolHandler>();
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handlers.set(name, h);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  return handlers.get("calculate_damage_single")!;
+}
 
-    it("誰も max HP に届かなければ ohkoChance = 0", () => {
-      const damages = [50, 51, 52, 53];
-      const maxHp = 100;
-      const hits = damages.filter((d) => d >= maxHp).length;
-      expect(hits / damages.length).toBe(0);
-    });
-  });
+async function analyze(args: unknown) {
+  const res = await captureHandler()(args);
+  return { isError: res.isError, output: JSON.parse(res.content[0].text) };
+}
 
-  describe("N 発 KO 計算", () => {
-    it("minDamage=34, maxHp=100 なら 3 発で確定 KO", () => {
-      const EXPECTED_HITS = 3;
-      const maxHp = 100;
-      const damages = [34, 35, 36, 40];
-      const minDamage = Math.min(...damages);
-      expect(Math.ceil(maxHp / minDamage)).toBe(EXPECTED_HITS);
-    });
+const ROLL_COUNT = 16;
+// レベル 50・個体値 31・無振りの最大 HP は種族値 + 75。
+const SNORLAX_MAX_HP = 235;
+const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
 
-    it("minDamage=50, maxHp=100 なら 2 発で確定 KO", () => {
-      const EXPECTED_HITS = 2;
-      const maxHp = 100;
-      const damages = [50, 60, 70, 80];
-      const minDamage = Math.min(...damages);
-      expect(Math.ceil(maxHp / minDamage)).toBe(EXPECTED_HITS);
-    });
-  });
-
-  describe("技カテゴリ判定", () => {
-    it("じしんは Physical", () => {
-      const moveEn = moveNameResolver.toEnglish("じしん");
-      expect(moveEn).toBe("Earthquake");
-      const entry = movesById.get(toDataId(moveEn!));
-      expect(entry!.category).toBe("Physical");
-    });
-
-    it("なみのりは Special", () => {
-      const moveEn = moveNameResolver.toEnglish("なみのり");
-      expect(moveEn).toBe("Surf");
-      const entry = movesById.get(toDataId(moveEn!));
-      expect(entry!.category).toBe("Special");
-    });
-
-    it("つるぎのまいは Status", () => {
-      const moveEn = moveNameResolver.toEnglish("つるぎのまい");
-      expect(moveEn).toBe("Swords Dance");
-      const entry = movesById.get(toDataId(moveEn!));
-      expect(entry!.category).toBe("Status");
-    });
-  });
-
-  describe("SP 振りによる耐久向上", () => {
-    it("HP / 防御に SP を振れば単発耐え可能性が上がる", () => {
-      // じしんは ドサイドン (Ground/Rock) に抜群(2倍)
-      const noEv = damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: { name: "ドサイドン" },
-        moveName: "じしん",
-      });
-      const withEv = damageCalculator.calculate({
-        attacker: { name: "ガブリアス" },
-        defender: {
-          name: "ドサイドン",
-          evs: { hp: 32, def: 32 },
-        },
-        moveName: "じしん",
-      });
-
-      expect(withEv.maxPercent).toBeLessThan(noEv.maxPercent);
-    });
-  });
-
-  describe("エラー系", () => {
-    it("存在しない技名はエラーになる", () => {
-      expect(() =>
-        damageCalculator.calculate({
-          attacker: { name: "ガブリアス" },
-          defender: { name: "リザードン" },
-          moveName: "スーパーじしん",
+/**
+ * 耐久調整の答えが最小かを確かめるため、HP と防御の SP の組を総当たりして、
+ * 1 発を確定で耐える組の合計の最小を求める。
+ */
+function bruteForceMinimalSurvivalTotal(
+  attacker: Parameters<typeof calculateDamage>[0]["attacker"],
+  defenderBuild: Omit<BuildInput, "sp" | "natureId">,
+  moveId: MoveId,
+  defenseKey: "b" | "d",
+): number | null {
+  for (let total = 0; total <= MAX_STAT_POINT_PER_STAT * 2; total++) {
+    for (let h = 0; h <= Math.min(total, MAX_STAT_POINT_PER_STAT); h++) {
+      const defense = total - h;
+      if (defense > MAX_STAT_POINT_PER_STAT) continue;
+      const defender = pokemon(
+        createBuild({
+          ...defenderBuild,
+          sp: { ...NO_STAT_POINTS, h, [defenseKey]: defense },
+          natureId: "Serious",
         }),
-      ).toThrow();
+      )!;
+      const rolls = calculateDamage({ moveId, attacker, defender });
+      if (Math.max(...rolls) < defender.realStats.h) return total;
+    }
+  }
+  return null;
+}
+
+describe("analyze_damage_range のダメージと確定数", () => {
+  it("技 1 回のダメージを乱数 16 個と最大 HP に対する割合で返す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
     });
+
+    expect(output.damage).toEqual({ min: 116, max: 138, percentage: { min: 74.8, max: 89 } });
+    expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(2);
+    expect(output.baseResult.koChance).toBe("確定 2 発");
+    expect(output.baseResult.moveType).toBe("Ground");
+    expect(output.baseResult.typeMultiplier).toBe(2);
+    expect(output.baseResult.isStab).toBe(true);
   });
 
-  describe("findMinimalSurvivalSp の合計 SP 最小性", () => {
-    /** SP 探索の上限（ポケモンチャンピオンズ仕様）。 */
-    const MAX_SP_PER_STAT = 32;
-
-    /**
-     * ある SP 配分で単発耐えが成立するかを判定するヘルパー。
-     * findMinimalSurvivalSp 内の trySurvive と同じロジックを再現する。
-     */
-    function survivesWith(
-      attacker: PokemonInput,
-      defender: PokemonInput,
-      moveName: string,
-      hpSp: number,
-      defenseSp: number,
-      defenseKey: "def" | "spd",
-    ): boolean {
-      const testDefender: PokemonInput = {
-        ...defender,
-        evs: {
-          ...defender.evs,
-          hp: hpSp,
-          [defenseKey]: defenseSp,
-        },
-      };
-      try {
-        const result = damageCalculator.calculate({
-          attacker,
-          defender: testDefender,
-          moveName,
-        });
-        const { pokemon: defObj } =
-          damageCalculator.createPokemonObject(testDefender);
-        return result.max < defObj.maxHP();
-      } catch {
-        return true;
-      }
-    }
-
-    /**
-     * brute-force で真の最小合計 SP を求める。
-     * 合計 hp + def が最小の耐える組のうち最初のものを返す。
-     */
-    function bruteForceMinimalTotal(
-      attacker: PokemonInput,
-      defender: PokemonInput,
-      moveName: string,
-      defenseKey: "def" | "spd",
-    ): number | null {
-      let minTotal: number | null = null;
-      for (let total = 0; total <= MAX_SP_PER_STAT * 2; total++) {
-        for (let hp = 0; hp <= Math.min(total, MAX_SP_PER_STAT); hp++) {
-          const def = total - hp;
-          if (def > MAX_SP_PER_STAT) continue;
-          if (survivesWith(attacker, defender, moveName, hp, def, defenseKey)) {
-            minTotal = total;
-            return minTotal;
-          }
-        }
-      }
-      return null;
-    }
-
-    it("返り値の (hpSp, defenseSp) で実際に単発耐えが成立する", () => {
-      const attacker: PokemonInput = { name: "ガブリアス" };
-      const defender: PokemonInput = { name: "ハッサム" };
-      const config = findMinimalSurvivalSp(
-        damageCalculator,
-        attacker,
-        defender,
-        "だいもんじ",
-        undefined,
-        "spd",
-      );
-      expect(config).not.toBeNull();
-      if (config === null) return;
-      const survived = survivesWith(
-        attacker,
-        defender,
-        "だいもんじ",
-        config.hpSp,
-        config.defenseSp,
-        "spd",
-      );
-      expect(survived).toBe(true);
+  it("乱数 1 発の確率を ohkoChance と koChance に出す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", nature: "ようき", evs: { atk: 32, spe: 32 }, ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
     });
 
-    it.each([
-      {
-        label: "ガブリアス だいもんじ → ハッサム",
-        attacker: {
-          name: "ガブリアス",
-        } satisfies PokemonInput,
-        defender: { name: "ハッサム" } satisfies PokemonInput,
-        moveName: "だいもんじ",
-        defenseKey: "spd" as const,
-      },
-      {
-        label: "カイリキー クロスチョップ → カビゴン",
-        attacker: {
-          name: "カイリキー",
-          evs: { atk: 32 },
-          nature: "いじっぱり",
-        } satisfies PokemonInput,
-        defender: { name: "カビゴン" } satisfies PokemonInput,
-        moveName: "クロスチョップ",
-        defenseKey: "def" as const,
-      },
-      {
-        label: "ガブリアス じしん → マニューラ",
-        attacker: {
-          name: "ガブリアス",
-          evs: { atk: 32 },
-          nature: "いじっぱり",
-        } satisfies PokemonInput,
-        defender: { name: "マニューラ" } satisfies PokemonInput,
-        moveName: "じしん",
-        defenseKey: "def" as const,
-      },
-    ])(
-      "返り値の合計 SP が brute-force での真の最小と一致する: $label",
-      ({ attacker, defender, moveName, defenseKey }) => {
-        // 回帰テスト: 旧実装は coarse 探索で最初に survived した組で break outer
-        // していたため、(hpSp 小, defSp 大) に偏った候補で固定され、
-        // (hpSp 大, defSp 小) の合計最小候補を見落とすことがあった。
-        // 修正後は coarse でも全探索し、合計最小の耐える組を記録する。
-        const config = findMinimalSurvivalSp(
-          damageCalculator,
-          attacker,
-          defender,
-          moveName,
-          undefined,
-          defenseKey,
-        );
-        expect(config).not.toBeNull();
-        if (config === null) return;
+    expect(output.damage.min).toBe(138);
+    expect(output.damage.max).toBe(164);
+    expect(output.ohkoChance).toBe(0.375);
+    expect(output.nHitKo).toBe(2);
+    expect(output.baseResult.koChance).toBe("確定 2 発 / 乱数 1 発 (37.5%)");
+  });
 
-        const resultTotal = config.hpSp + config.defenseSp;
-        const trueMinTotal = bruteForceMinimalTotal(
-          attacker,
-          defender,
-          moveName,
-          defenseKey,
-        );
-        expect(trueMinTotal).not.toBeNull();
-        expect(resultTotal).toBe(trueMinTotal);
-
-        // 返された配分で実際に耐えることを確認
-        const survived = survivesWith(
-          attacker,
-          defender,
-          moveName,
-          config.hpSp,
-          config.defenseSp,
-          defenseKey,
-        );
-        expect(survived).toBe(true);
-      },
-    );
-
-    it("耐えられない場合は null を返す", () => {
-      // ガブ+atk+いじのげきりんをサザンドラに撃つと SP 最大振りでも耐えない想定。
-      const attacker: PokemonInput = {
-        name: "ガブリアス",
-        evs: { atk: 32 },
-        nature: "いじっぱり",
-      };
-      const defender: PokemonInput = { name: "サザンドラ" };
-      const config = findMinimalSurvivalSp(
-        damageCalculator,
-        attacker,
-        defender,
-        "げきりん",
-        undefined,
-        "def",
-      );
-      if (config === null) {
-        // 真に耐えられない: 最大振りでも耐えないことを確認
-        const survivedAtMax = survivesWith(
-          attacker,
-          defender,
-          "げきりん",
-          MAX_SP_PER_STAT,
-          MAX_SP_PER_STAT,
-          "def",
-        );
-        expect(survivedAtMax).toBe(false);
-      } else {
-        // 最大振り以下で耐える → 返った配分で耐えることを確認
-        const survived = survivesWith(
-          attacker,
-          defender,
-          "げきりん",
-          config.hpSp,
-          config.defenseSp,
-          "def",
-        );
-        expect(survived).toBe(true);
-      }
+  it("ランク補正を反映する", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", ability: "さめはだ", boosts: { atk: -1 } },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
     });
+
+    expect([output.damage.min, output.damage.max]).toEqual([78, 92]);
+  });
+
+  it("メガシンカ後のポケモンと天候を反映する", async () => {
+    const { output } = await analyze({
+      attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32, spe: 32 } },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "かえんほうしゃ",
+      conditions: { weather: "Sun" },
+    });
+
+    expect([output.damage.min, output.damage.max]).toEqual([320, 380]);
+    expect(output.nHitKo).toBe(1);
+  });
+
+  it("天候は get_condition_info が返す日本語名でも、英語名と同じ天候として計算する", async () => {
+    const damageWithWeather = async (weather?: string) =>
+      (
+        await analyze({
+          attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32, spe: 32 } },
+          defender: { name: "メタグロス", ability: "クリアボディ" },
+          moveName: "かえんほうしゃ",
+          conditions: { weather },
+        })
+      ).output.damage;
+
+    const withJapaneseName = await damageWithWeather("はれ");
+
+    expect(withJapaneseName).toEqual(await damageWithWeather("Sun"));
+    expect(withJapaneseName).not.toEqual(await damageWithWeather());
+  });
+
+  it("フィールドを反映する", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ライチュウ", ability: "ひらいしん" },
+      defender: { name: "ペリッパー", ability: "あめふらし" },
+      moveName: "10まんボルト",
+      conditions: { terrain: "Electric" },
+    });
+
+    expect([output.damage.min, output.damage.max]).toEqual([324, 384]);
+  });
+
+  it("連続技の確定数は 1 発ごとではなく技 1 回ごとに数える", async () => {
+    // スケイルショットは最小の 2 回が当たる前提で 1 回 50 - 62 になり、HP 235 を倒すのに 5 回かかる。
+    // 1 発ごとの 25 - 31 で数えると 10 発になる。
+    const MIN_DAMAGE = 50;
+    const MAX_DAMAGE = 62;
+    const USES_TO_KNOCK_OUT = 5;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "スケイルショット",
+    });
+
+    expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
+    expect([output.damage.min, output.damage.max]).toEqual([MIN_DAMAGE, MAX_DAMAGE]);
+    expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
+  });
+
+  it("おやこあいの確定数は 1 発ごとではなく、2 発を合わせた技 1 回ごとに数える", async () => {
+    // 2 発を合わせた 1 回は 145 - 172 で、HP 235 を 2 回で倒す。1 発ずつ数えると、
+    // 威力が 4 分の 1 の 2 発目のダメージで HP を割ることになり、確定数が実際より大きくなる。
+    const MIN_DAMAGE = 145;
+    const MAX_DAMAGE = 172;
+    const USES_TO_KNOCK_OUT = 2;
+    const { output } = await analyze({
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "カビゴン" },
+      moveName: "すてみタックル",
+    });
+
+    expect(output.baseResult.damage).toHaveLength(ROLL_COUNT);
+    expect([output.damage.min, output.damage.max]).toEqual([MIN_DAMAGE, MAX_DAMAGE]);
+    expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT);
+  });
+
+  it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま" },
+      defender: { name: "メタグロス", item: "きあいのタスキ" },
+      moveName: "じしん",
+    });
+
+    expect(output.damage.percentage.min).toBeGreaterThan(100);
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(2);
+    expect(output.survivalSpConfig).toEqual({ hpSp: 0, defenseSp: 0, naturePlus: null });
+  });
+
+  it("くろいてっきゅうを持つふゆうのポケモンにはじめん技が当たる", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ウォッシュロトム", ability: "ふゆう", item: "くろいてっきゅう" },
+      moveName: "じしん",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.baseResult.hasNoEffect).toBe(false);
+  });
+
+  it("ばれたすがたのミミッキュは、ばけのかわで 1 発目を防がない", async () => {
+    const earthquake = async (name: string) =>
+      (
+        await analyze({
+          attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま" },
+          defender: { name },
+          moveName: "じしん",
+        })
+      ).output;
+
+    const busted = await earthquake("ミミッキュ(ばれたすがた)");
+    const disguised = await earthquake("ミミッキュ");
+
+    expect(busted.damage).toEqual(disguised.damage);
+    expect(busted.damage.percentage.min).toBeGreaterThan(100);
+    expect(busted.ohkoChance).toBe(1);
+    expect(disguised.ohkoChance).toBe(0);
+  });
+
+  it("ぜったいれいどはこおりタイプに効かない", async () => {
+    const { output } = await analyze({
+      attacker: { name: "マニューラ" },
+      defender: { name: "ユキメノコ" },
+      moveName: "ぜったいれいど",
+    });
+
+    expect(output.damage.max).toBe(0);
+    expect(output.baseResult.typeMultiplier).toBe(0);
+    expect(output.baseResult.hasNoEffect).toBe(true);
+  });
+
+  it("ごく小さい確率を 0.0% と出さない", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "じしん",
+      conditions: { battleFormat: "doubles", isReflect: true },
+    });
+
+    expect(output.baseResult.koChance).toBe("確定 5 発 / 乱数 4 発 (0.1% 未満)");
+  });
+
+  it("確実ではないが 99.9% を超える確率を 100.0% と出さない", async () => {
+    // こうげき -2 のガブリアスのじしんは、ぼうぎょに 26 振ったカビゴンを 6 発で倒せない組み合わせがごくわずかに残る。
+    const ATTACK_RANK = -2;
+    const DEFENSE_STAT_POINT = 26;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", boosts: { atk: ATTACK_RANK } },
+      defender: { name: "カビゴン", evs: { def: DEFENSE_STAT_POINT } },
+      moveName: "じしん",
+    });
+
+    expect(output.baseResult.koChance).toBe("確定 7 発 / 乱数 6 発 (99.9% 超)");
   });
 });
 
-describe("analyze_damage_range の計算エンジン未対応の技", () => {
-  it("計算エンジンに無い技は、0 ダメージ・耐えられる扱いにせず未対応のエラーを返す", async () => {
-    type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-    let handler: ToolHandler | undefined;
-    const mockServer = {
-      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-        handler = h;
-        return {} as never;
-      },
-    } as unknown as McpServer;
-    registerDamageRangeTool(mockServer);
+describe("analyze_damage_range の耐久調整", () => {
+  it("1 発を確定で耐える HP と防御の SP の合計の最小を返す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32, spe: 32 }, ability: "さめはだ" },
+      defender: { name: "メタグロス", nature: "わんぱく", ability: "クリアボディ" },
+      moveName: "じしん",
+    });
 
-    const res = await handler!({
+    expect(output.survivalSpConfig).toEqual({ hpSp: 4, defenseSp: 5, naturePlus: null });
+  });
+
+  it("HP と防御の片方に寄せた組だけでなく、合計が最小の組を返す", async () => {
+    const attacker = pokemon(
+      createBuild({ pokemonId: "Garchomp", sp: NO_STAT_POINTS, natureId: "Serious" }),
+    )!;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ウォッシュロトム", ability: "ふゆう", item: "くろいてっきゅう" },
+      moveName: "じしん",
+    });
+    const config = output.survivalSpConfig;
+
+    expect(config.hpSp + config.defenseSp).toBe(
+      bruteForceMinimalSurvivalTotal(
+        attacker,
+        { pokemonId: "Wash-Rotom", abilityId: "Levitate", itemId: "Iron-Ball" },
+        "Earthquake",
+        "b",
+      ) ?? Number.NaN,
+    );
+  });
+
+  it("サイコショックのように相手のぼうぎょで受ける特殊技は、ぼうぎょの SP を探す", async () => {
+    const latios = pokemon(
+      createBuild({
+        pokemonId: "Latios",
+        sp: { ...NO_STAT_POINTS, c: 32 },
+        natureId: "Modest",
+        itemId: "Choice-Specs",
+      }),
+    )!;
+    const { output } = await analyze({
+      attacker: { name: "ラティオス", nature: "ひかえめ", evs: { spa: 32 }, item: "こだわりメガネ" },
+      defender: { name: "ヌメルゴン" },
+      moveName: "サイコショック",
+    });
+    const config = output.survivalSpConfig;
+
+    expect(config.hpSp + config.defenseSp).toBe(
+      bruteForceMinimalSurvivalTotal(latios, { pokemonId: "Goodra" }, "Psyshock", "b") ?? Number.NaN,
+    );
+  });
+
+  it("ほかの能力に振った SP と合わせて合計 66 を超える配分しかなければ null を返す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
+      defender: { name: "リザードン", evs: { spa: 32, spe: 32 } },
+      moveName: "げきりん",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
+  it("ほかの能力に振った SP と合わせて合計 66 ちょうどに収まる配分は返す", async () => {
+    // 無振りガブリアスのげきりんを無振りのドラパルトが耐える HP と防御の SP の合計の最小は 61 で、
+    // すばやさに 5 振ると 66 ちょうど、6 振ると上限を超える。
+    const garchomp = pokemon(
+      createBuild({ pokemonId: "Garchomp", sp: NO_STAT_POINTS, natureId: "Serious" }),
+    )!;
+    const fits = async (speed: number) =>
+      (
+        await analyze({
+          attacker: { name: "ガブリアス" },
+          defender: { name: "ドラパルト", evs: { spe: speed } },
+          moveName: "げきりん",
+        })
+      ).output.survivalSpConfig;
+    const MINIMAL_SURVIVAL_TOTAL = 61;
+    expect(bruteForceMinimalSurvivalTotal(garchomp, { pokemonId: "Dragapult" }, "Outrage", "b")).toBe(
+      MINIMAL_SURVIVAL_TOTAL,
+    );
+    const speedWithinLimit = MAX_STAT_POINT_TOTAL - MINIMAL_SURVIVAL_TOTAL;
+
+    const withinLimit = await fits(speedWithinLimit);
+    const overLimit = await fits(speedWithinLimit + 1);
+
+    expect(withinLimit.hpSp + withinLimit.defenseSp).toBe(MINIMAL_SURVIVAL_TOTAL);
+    expect(withinLimit.hpSp + withinLimit.defenseSp + speedWithinLimit).toBeLessThanOrEqual(MAX_STAT_POINT_TOTAL);
+    expect(overLimit).toBeNull();
+  });
+
+  it("当たる回数が変わる連続技は、最大の回数が当たっても耐える配分を探す", async () => {
+    // スケイルショットは 2 - 5 回当たる。無振りドラパルトの HP は 163 で、2 回の最大 112 なら無振りで耐えるが、
+    // 5 回の最大 280 は SP を振り切っても耐えられない。
+    const MIN_HITS_MAX_DAMAGE = 112;
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "スケイルショット",
+    });
+
+    expect(output.damage.max).toBe(MIN_HITS_MAX_DAMAGE);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
+  it("手持ちの数で発数が決まるふくろだたきは、何発当たるか決められないので耐久の SP 配分を null にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "ふくろだたき",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
+  it.each(["ふんどのこぶし", "おはかまいり"])(
+    "攻撃を受けた回数や倒れた味方の数で威力が決まる %s は、威力を決められないので耐久の SP 配分を null にする",
+    async (moveName) => {
+      // どちらも回数 0 の威力 50 で、無振りドラパルトへのダメージは 60 - 72 になる。
+      const ZERO_COUNT_MIN_DAMAGE = 60;
+      const ZERO_COUNT_MAX_DAMAGE = 72;
+      const { output } = await analyze({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "ドラパルト" },
+        moveName,
+      });
+
+      expect([output.damage.min, output.damage.max]).toEqual([ZERO_COUNT_MIN_DAMAGE, ZERO_COUNT_MAX_DAMAGE]);
+      expect(output.survivalSpConfig).toBeNull();
+    },
+  );
+
+  it("SP を振り切っても耐えられないときは null を返す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
+      defender: { name: "サザンドラ" },
+      moveName: "げきりん",
+    });
+
+    expect(output.survivalSpConfig).toBeNull();
+  });
+});
+
+describe("analyze_damage_range の計算できない技", () => {
+  it("計算エンジンに無い技は、0 ダメージ・耐えられる扱いにせず未対応のエラーを返す", async () => {
+    const res = await captureHandler()({
       attacker: { name: "ガブリアス" },
       defender: { name: "サーフゴー" },
       moveName: "たいあたり",
@@ -343,80 +422,115 @@ describe("analyze_damage_range の計算エンジン未対応の技", () => {
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("技「たいあたり」は計算エンジンが未対応のため計算できません。");
   });
+
+  it("受けたダメージで決まる技は、0 ダメージ・効果がない扱いにせずエラーを返す", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "カイリキー" },
+      defender: { name: "カビゴン" },
+      moveName: "カウンター",
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("技「カウンター」は受けたダメージやたくわえた回数で決まるため");
+  });
+
+  it("チャンピオンズにないあられはエラーを返す", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "じしん",
+      conditions: { weather: "Hail" },
+    });
+
+    expect(res.isError).toBe(true);
+  });
 });
 
 describe("analyze_damage_range の効果がない技", () => {
-  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-
-  function captureHandler(): ToolHandler {
-    let handler: ToolHandler | undefined;
-    const mockServer = {
-      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-        handler = h;
-        return {} as never;
-      },
-    } as unknown as McpServer;
-    registerDamageRangeTool(mockServer);
-    return handler!;
-  }
-
   it("無効の技は、ダメージ 0 と効果がない基準結果を返し、耐久の SP 探索をしない", async () => {
-    const res = await captureHandler()({
+    const { isError, output } = await analyze({
       attacker: { name: "カビゴン" },
       defender: { name: "ゲンガー" },
       moveName: "すてみタックル",
     });
-    const output = JSON.parse(res.content[0].text);
 
-    expect(res.isError).toBeUndefined();
+    expect(isError).toBeUndefined();
     expect(output.damage).toEqual({ min: 0, max: 0, percentage: { min: 0, max: 0 } });
     expect(output.ohkoChance).toBe(0);
     expect(output.nHitKo).toBe(0);
     expect(output.survivalSpConfig).toBeNull();
     expect(output.baseResult.hasNoEffect).toBe(true);
+    expect(output.baseResult.koChance).toBe("");
   });
 
-  it("変化技は、基準結果を null にしてエラーにしない", async () => {
+  it("持ち物のない相手へのポルターガイストのように失敗する技は、相性と威力の倍率を 0 にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ドラパルト" },
+      defender: { name: "ガブリアス" },
+      moveName: "ポルターガイスト",
+    });
+
+    expect(output.damage.max).toBe(0);
+    expect(output.baseResult.hasNoEffect).toBe(true);
+    expect(output.baseResult.typeMultiplier).toBe(0);
+    expect(output.baseResult.effectivePowerMultiplier).toBe(0);
+  });
+
+  it("変化技は、calculate_damage_single と同じ変化技のエラーを返す", async () => {
+    const args = {
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "つるぎのまい",
+    };
+    const range = await captureHandler()(args);
+    const single = await captureSingleHandler()(args);
+
+    expect(range.isError).toBe(true);
+    expect(range.content[0].text).toContain(
+      "技「つるぎのまい」は変化技のためダメージを計算できません。この技を除いて呼び出してください。",
+    );
+    expect(range.content[0].text).toBe(single.content[0].text);
+  });
+
+  it("計算エンジンが持たない変化技やフォルムも、未対応ではなく変化技のエラーにする", async () => {
+    const res = await captureHandler()({
+      attacker: { name: "イッカネズミ(4ひきかぞく)" },
+      defender: { name: "カビゴン" },
+      moveName: "ミルクのみ",
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain("技「ミルクのみ」は変化技のためダメージを計算できません。");
+  });
+
+  it.each([
+    [{ attacker: { name: "ガブリアスx" } }, "ポケモン「ガブリアスx」が見つかりません。"],
+    [{ defender: { name: "カビゴン", currentHp: SNORLAX_MAX_HP + 1 } }, "残り HP (currentHp)"],
+    [{ defender: { name: "カビゴン", item: "でたらめ" } }, "持ち物「でたらめ」が見つかりません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+  ])("変化技でも、ポケモンとバトル条件の入力の誤りを変化技のエラーより先に返す (%o)", async (override, message) => {
     const res = await captureHandler()({
       attacker: { name: "ガブリアス" },
       defender: { name: "カビゴン" },
       moveName: "つるぎのまい",
+      ...override,
     });
-    const output = JSON.parse(res.content[0].text);
 
-    expect(res.isError).toBeUndefined();
-    expect(output.moveCategory).toBe("Status");
-    expect(output.baseResult).toBeNull();
-    expect(output.survivalSpConfig).toBeNull();
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(message);
   });
 });
 
 describe("analyze_damage_range の防御側の残り HP", () => {
-  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-
-  function captureHandler(): ToolHandler {
-    let handler: ToolHandler | undefined;
-    const mockServer = {
-      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-        handler = h;
-        return {} as never;
-      },
-    } as unknown as McpServer;
-    registerDamageRangeTool(mockServer);
-    return handler!;
-  }
-
   it("確定数は防御側の残り HP に対して出す", async () => {
     const outrage = async (currentHp?: number) =>
-      JSON.parse(
-        (
-          await captureHandler()({
-            attacker: { name: "ガブリアス" },
-            defender: { name: "カビゴン", currentHp },
-            moveName: "げきりん",
-          })
-        ).content[0].text,
-      );
+      (
+        await analyze({
+          attacker: { name: "ガブリアス" },
+          defender: { name: "カビゴン", currentHp },
+          moveName: "げきりん",
+        })
+      ).output;
 
     const fullHp = await outrage();
     const lastHp = await outrage(MIN_CURRENT_HP);
@@ -433,7 +547,7 @@ describe("analyze_damage_range の防御側の残り HP", () => {
     const HP_STAT_POINT = 32;
     const MAX_HP_WITH_STAT_POINT = 215;
     const outrage = async (currentHp?: number) =>
-      captureHandler()({
+      analyze({
         attacker: { name: "ガブリアス" },
         defender: { name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp },
         moveName: "げきりん",
@@ -441,34 +555,16 @@ describe("analyze_damage_range の防御側の残り HP", () => {
 
     const withCurrentHp = await outrage(MAX_HP_WITH_STAT_POINT);
     const withoutCurrentHp = await outrage();
-    const withoutCurrentHpConfig = JSON.parse(withoutCurrentHp.content[0].text).survivalSpConfig;
 
     expect(withCurrentHp.isError).toBeUndefined();
-    expect(withoutCurrentHpConfig).not.toMatchObject({ hpSp: 0, defenseSp: 0 });
-    expect(JSON.parse(withCurrentHp.content[0].text).survivalSpConfig).toEqual(
-      withoutCurrentHpConfig,
-    );
+    expect(withoutCurrentHp.output.survivalSpConfig).not.toMatchObject({ hpSp: 0, defenseSp: 0 });
+    expect(withCurrentHp.output.survivalSpConfig).toEqual(withoutCurrentHp.output.survivalSpConfig);
   });
 });
 
 describe("analyze_damage_range の 2 発目のダメージが変わる技", () => {
-  type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-
-  async function analyze(args: unknown): Promise<{ ohkoChance: number; nHitKo: number }> {
-    let handler: ToolHandler | undefined;
-    const mockServer = {
-      tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-        handler = h;
-        return {} as never;
-      },
-    } as unknown as McpServer;
-    registerDamageRangeTool(mockServer);
-    const res = await handler!(args);
-    return JSON.parse(res.content[0].text);
-  }
-
   it("いかりのまえばは、同じダメージを繰り返す前提の確定数を出さない", async () => {
-    const output = await analyze({
+    const { output } = await analyze({
       attacker: { name: "カビゴン" },
       defender: { name: "ガブリアス" },
       moveName: "いかりのまえば",
@@ -476,10 +572,11 @@ describe("analyze_damage_range の 2 発目のダメージが変わる技", () =
 
     expect(output.ohkoChance).toBe(0);
     expect(output.nHitKo).toBe(0);
+    expect(output.baseResult.koChance).toBe("");
   });
 
   it("いかりのまえばで残り HP 1 の相手を倒せるなら、確定 1 発を返す", async () => {
-    const output = await analyze({
+    const { output } = await analyze({
       attacker: { name: "カビゴン" },
       defender: { name: "ガブリアス", currentHp: MIN_CURRENT_HP },
       moveName: "いかりのまえば",
@@ -490,7 +587,7 @@ describe("analyze_damage_range の 2 発目のダメージが変わる技", () =
   });
 
   it("がむしゃらは、同じダメージを繰り返す前提の確定数を出さない", async () => {
-    const output = await analyze({
+    const { output } = await analyze({
       attacker: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
       defender: { name: "ガブリアス" },
       moveName: "がむしゃら",
