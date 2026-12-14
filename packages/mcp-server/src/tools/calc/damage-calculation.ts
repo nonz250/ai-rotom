@@ -11,6 +11,7 @@ import {
 } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { damageCalculator } from "../../calc/damage-calculator.js";
+import { calculateMoveDamage } from "../../calc/move-damage.js";
 import {
   pokemonNameResolver,
   moveNameResolver,
@@ -31,7 +32,13 @@ const damageCalcInputSchema = {
 
 const SINGLE_TOOL_NAME = "calculate_damage_single";
 const SINGLE_TOOL_DESCRIPTION =
-  "ポケモンのダメージ計算を行うツール。攻撃側ポケモンの指定した1技が防御側ポケモンに与えるダメージを計算する。ポケモンチャンピオンズ (Pokemon Champions) の対戦仕様に対応。重要: 能力ポイント(evs) は各ステ 0-32・合計 0-66 で指定すること (従来の努力値 252/510 上限ではない)。レベル 50・個体値 31 固定。育成データは省略可能で、省略時はデフォルト値で計算される。正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  "ポケモンのダメージ計算を行うツール。攻撃側ポケモンの指定した1技が防御側ポケモンに与えるダメージを計算する。ポケモンチャンピオンズ (Pokemon Champions) の対戦仕様に対応。重要: 能力ポイント(evs) は各ステ 0-32・合計 0-66 で指定すること (従来の努力値 252/510 上限ではない)。レベル 50・個体値 31 固定。育成データは省略可能で、省略時はデフォルト値で計算される。正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + "damage は技 1 回で与えるダメージの乱数 16 個。当たる回数が変わる連続技は、damage と koChance を最小の回数が当たる前提で出し、攻撃側がスキルリンクなら最大の回数で出す。"
+  + "ふくろだたきは手持ちを使用者 1 匹とみなし、ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなして出す。"
+  + "シェルアームズはいつも特殊技として、スロースタートは攻撃と素早さが半分の前提で出す。"
+  + "メテオビーム・エレクトロビームのためで上がる特攻と、とくじょう・ダウンロードで場に出たときに上がるランクは足さないので、見込むなら boosts で指定する。"
+  + "しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になるが、damage と koChance には含まない。"
+  + "koChance は技を使う回数で数えた確定数で、天候やたべのこしなどターンの経過による増減は含めない。";
 
 const ALL_MOVES_TOOL_NAME = "calculate_damage_all_moves";
 const ALL_MOVES_TOOL_DESCRIPTION =
@@ -128,12 +135,7 @@ export function registerDamageCalculationTools(
     damageCalcInputSchema,
     async (args) => {
       try {
-        const result = damageCalculator.calculate({
-          attacker: args.attacker,
-          defender: args.defender,
-          moveName: args.moveName,
-          conditions: args.conditions,
-        });
+        const { result } = calculateMoveDamage(args);
 
         return withHint({ type: "text" as const, text: JSON.stringify(result) });
       } catch (error: unknown) {

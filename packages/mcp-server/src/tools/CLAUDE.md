@@ -19,6 +19,7 @@
 
 - ダメ計は `calc/damage-calculator.ts` の共有インスタンス `damageCalculator` を使い、ツールごとに `new DamageCalculatorAdapter` しない
 - 新しい計算機に置き換えるツールは、入力を `calc/damage-input.ts` で変える。名前の解決と、計算機が持たない名前のエラーをツールごとに書くと、ツールによって受け付ける名前がずれる
+- 新しい計算機で 1 技のダメージと確定数を出すときは `calc/move-damage.ts` の `calculateMoveDamage` を使う。変化技や計算できない技のエラーと確定数の文面をツールごとに書くと、ツールによって結果がずれる
 - 名前が見つからないときは `suggestSimilar` の候補をエラーに含める
 - ツールから他のツールの `register*Tool` を呼ばない。共通の処理が要るなら shared に出す
 

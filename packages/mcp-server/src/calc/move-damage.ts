@@ -1,0 +1,238 @@
+import {
+  calculateDamage,
+  calculateDamageFactors,
+  calculateKnockOut,
+  calculateKnockOutDamage,
+  calculateKnockOutProbability,
+  calculateTypeEffectiveness,
+  getMoves,
+} from "@nonz250/pokemon-damage-calculator";
+import type {
+  CalculateDamageInput,
+  KnockOutDamage,
+  MoveId,
+} from "@nonz250/pokemon-damage-calculator";
+import {
+  NON_STAB_MULTIPLIER,
+  STAB_MULTIPLIER,
+  isDamageNotRepeatable,
+  UserFacingError,
+} from "@ai-rotom/shared";
+import type { DamageCalcInput, DamageCalcResult } from "@ai-rotom/shared";
+import type { MoveCategory } from "../data-store.js";
+import { movesById, toDataId } from "../data-store.js";
+import { moveNameResolver, pokemonNameResolver } from "../name-resolvers.js";
+import {
+  assertValidPokemonInput,
+  resolveConditions,
+  resolveMove,
+  resolveMoveName,
+  resolvePokemon,
+} from "./damage-input.js";
+import type { ResolvedPokemon } from "./damage-input.js";
+
+const CERTAIN = 1;
+const NEVER = 0;
+const ONE_HIT = 1;
+const ONE_USE = 1;
+const NO_KNOCK_OUT = 0;
+const NO_DAMAGE = 0;
+const NO_EFFECT_MULTIPLIER = 0;
+const PERCENT = 100;
+const PERCENT_DECIMAL_PLACES = 1;
+const PERCENT_ROUNDING = 10;
+
+/**
+ * 受けたダメージやたくわえた回数で決まる技。ツールはその値を受け取らないので、
+ * 計算すると 0 ダメージの「効果がない」と区別がつかなくなる。
+ */
+const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
+  "double-damage-taken",
+  "one-and-a-half-damage-taken",
+]);
+const STOCKPILE_HIT_POWER = "stockpile-count";
+
+function toPercent(value: number, maxHp: number): number {
+  return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
+}
+
+const SMALLEST_SHOWN_PERCENT = 0.1;
+const LARGEST_SHOWN_PERCENT = PERCENT - SMALLEST_SHOWN_PERCENT;
+
+function formatProbability(probability: number): string {
+  const percent = probability * PERCENT;
+  // 0 でも 1 でもない確率を丸めて「0.0%」「100.0%」と出すと、倒せない・確実に倒せると読み違えるため。
+  if (percent < SMALLEST_SHOWN_PERCENT) return `${SMALLEST_SHOWN_PERCENT}% 未満`;
+  if (percent > LARGEST_SHOWN_PERCENT) return `${LARGEST_SHOWN_PERCENT.toFixed(PERCENT_DECIMAL_PLACES)}% 超`;
+  return `${percent.toFixed(PERCENT_DECIMAL_PLACES)}%`;
+}
+
+interface KnockOutSummary {
+  ohkoChance: number;
+  nHitKo: number;
+  koChance: string;
+}
+
+function summarizeKnockOut(
+  damage: KnockOutDamage,
+  hp: number,
+  maxDamage: number,
+  moveEnglishName: string,
+): KnockOutSummary {
+  if (maxDamage === NO_DAMAGE) {
+    return { ohkoChance: NEVER, nHitKo: NO_KNOCK_OUT, koChance: "" };
+  }
+  const ohkoChance = calculateKnockOutProbability(damage, hp, ONE_USE);
+  // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
+  if (isDamageNotRepeatable(moveEnglishName)) {
+    const certain = ohkoChance === CERTAIN;
+    return {
+      ohkoChance,
+      nHitKo: certain ? ONE_HIT : NO_KNOCK_OUT,
+      koChance: certain ? `確定 ${ONE_HIT} 発` : "",
+    };
+  }
+
+  const knockOut = calculateKnockOut(damage, hp);
+  // 確定数は探す回数の上限で打ち切られ、そのときも上限の値が入るので、本当に倒しきれるかを確かめる。
+  const isGuaranteed =
+    calculateKnockOutProbability(damage, hp, knockOut.guaranteedHits) === CERTAIN;
+  const nHitKo = isGuaranteed ? knockOut.guaranteedHits : NO_KNOCK_OUT;
+  const guaranteedText = isGuaranteed ? `確定 ${knockOut.guaranteedHits} 発` : "";
+  const hasPossibleHits =
+    knockOut.possibleHitsProbability > NEVER &&
+    knockOut.possibleHitsProbability < CERTAIN &&
+    knockOut.possibleHits < knockOut.guaranteedHits;
+  const possibleText = hasPossibleHits
+    ? `乱数 ${knockOut.possibleHits} 発 (${formatProbability(knockOut.possibleHitsProbability)})`
+    : "";
+  return {
+    ohkoChance,
+    nHitKo,
+    koChance: [guaranteedText, possibleText].filter((text) => text !== "").join(" / "),
+  };
+}
+
+function assertCalculableMove(moveId: MoveId, moveName: string): void {
+  const move = getMoves(moveId);
+  if (
+    (move?.fixedDamage !== undefined && DAMAGE_TAKEN_FIXED_DAMAGE.has(move.fixedDamage)) ||
+    move?.hitPowerFormula === STOCKPILE_HIT_POWER
+  ) {
+    throw new UserFacingError(
+      `技「${moveName}」は受けたダメージやたくわえた回数で決まるため、このツールでは計算できません。この技を除いて呼び出してください。`,
+    );
+  }
+}
+
+function buildResult(
+  input: CalculateDamageInput,
+  attacker: ResolvedPokemon,
+  defender: ResolvedPokemon,
+  moveEnglishName: string,
+  rolls: number[],
+  koChance: string,
+): DamageCalcResult {
+  const min = Math.min(...rolls);
+  const max = Math.max(...rolls);
+  const maxHp = defender.pokemon.realStats.h;
+  const minPercent = toPercent(min, maxHp);
+  const maxPercent = toPercent(max, maxHp);
+  const hasNoEffect = max === NO_DAMAGE;
+  // 計算エンジンの相性は、持ち物のない相手へのポルターガイストのような技の失敗を含めないので、効かないときは 0 にそろえる。
+  const typeMultiplier = hasNoEffect
+    ? NO_EFFECT_MULTIPLIER
+    : (calculateTypeEffectiveness(input) ?? NO_EFFECT_MULTIPLIER);
+  const factors = calculateDamageFactors(input);
+  const isStab = factors?.isStab ?? false;
+  const toJapanese = (name: string) => pokemonNameResolver.toJapanese(name) ?? name;
+  const description =
+    `${toJapanese(attacker.englishName)} の ${moveNameResolver.toJapanese(moveEnglishName) ?? moveEnglishName}`
+    + ` → ${toJapanese(defender.englishName)}: ${min} - ${max} (${minPercent}% - ${maxPercent}%)`
+    + (koChance === "" ? "" : ` ${koChance}`);
+
+  return {
+    attacker: attacker.englishName,
+    defender: defender.englishName,
+    move: moveEnglishName,
+    damage: rolls,
+    min,
+    max,
+    minPercent,
+    maxPercent,
+    koChance,
+    description,
+    hasNoEffect,
+    moveType: factors?.moveType ?? getMoves(input.moveId)?.type ?? "",
+    typeMultiplier,
+    isStab,
+    effectivePowerMultiplier: (isStab ? STAB_MULTIPLIER : NON_STAB_MULTIPLIER) * typeMultiplier,
+  };
+}
+
+export interface MoveDamage {
+  input: CalculateDamageInput;
+  defender: ResolvedPokemon;
+  moveCategory: Exclude<MoveCategory, "Status">;
+  /** 技 1 回で防御側を倒す確率。 */
+  ohkoChance: number;
+  /** 確定で倒せる技の回数。倒しきれなければ 0。 */
+  nHitKo: number;
+  result: DamageCalcResult;
+}
+
+/**
+ * 1 つの技のダメージと確定数を新しい計算機で計算する。
+ * 当たる回数が変わる連続技は、最小の回数が当たる前提で出す。
+ */
+export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
+  const moveEnglishName = resolveMoveName(args.moveName);
+  const moveEntry = movesById.get(toDataId(moveEnglishName));
+  if (moveEntry === undefined) {
+    throw new UserFacingError(`技「${args.moveName}」はチャンピオンズでは使用できません。`);
+  }
+
+  // ほかのダメージ計算のツールと同じく、ポケモンの入力を確かめてから変化技のエラーにする。
+  // バトル条件と状態異常はほかのツールより厳しく確かめるので、変化技でも誤りを先に返す。
+  // 計算エンジンが持たないフォルムでも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
+  if (moveEntry.category === "Status") {
+    assertValidPokemonInput(args.attacker);
+    assertValidPokemonInput(args.defender);
+    resolveConditions(args.conditions);
+    const moveJapaneseName = moveNameResolver.toJapanese(moveEnglishName) ?? moveEnglishName;
+    throw new UserFacingError(
+      `技「${moveJapaneseName}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
+    );
+  }
+
+  const move = resolveMove(args.moveName);
+  assertCalculableMove(move.id, args.moveName);
+  const attacker = resolvePokemon(args.attacker);
+  const defender = resolvePokemon(args.defender);
+
+  const input: CalculateDamageInput = {
+    ...resolveConditions(args.conditions),
+    moveId: move.id,
+    attacker: attacker.pokemon,
+    defender: defender.pokemon,
+    isDefenderDisguiseBroken: defender.isDisguiseBroken,
+  };
+  const rolls = calculateDamage(input);
+  const maxDamage = Math.max(...rolls);
+  const hp = defender.pokemon.currentHp ?? defender.pokemon.realStats.h;
+  const { ohkoChance, nHitKo, koChance } = summarizeKnockOut(
+    calculateKnockOutDamage(input),
+    hp,
+    maxDamage,
+    move.englishName,
+  );
+
+  return {
+    input,
+    defender,
+    moveCategory: moveEntry.category,
+    ohkoChance,
+    nHitKo,
+    result: buildResult(input, attacker, defender, move.englishName, rolls, koChance),
+  };
+}

@@ -92,3 +92,165 @@ describe("calculate_damage_single の出力", () => {
     });
   });
 });
+
+describe("calculate_damage_single のダメージと確定数", () => {
+  const ROLL_COUNT = 16;
+
+  async function single(args: unknown) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    return { isError: res.isError, output: JSON.parse(res.content[0].text) };
+  }
+
+  it("技 1 回のダメージを乱数 16 個と、日本語の確定数と説明で返す", async () => {
+    const { output } = await single({
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
+    });
+
+    expect(output).toMatchObject({
+      attacker: "Garchomp",
+      defender: "Metagross",
+      move: "Earthquake",
+      min: 116,
+      max: 138,
+      minPercent: 74.8,
+      maxPercent: 89,
+      koChance: "確定 2 発",
+      description: "ガブリアス の じしん → メタグロス: 116 - 138 (74.8% - 89%) 確定 2 発",
+      hasNoEffect: false,
+      moveType: "Ground",
+      typeMultiplier: 2,
+      isStab: true,
+      effectivePowerMultiplier: 3,
+    });
+    expect(output.damage).toHaveLength(ROLL_COUNT);
+  });
+
+  it("乱数で倒せる確率を koChance に出す", async () => {
+    const { output } = await single({
+      attacker: { name: "ガブリアス", nature: "ようき", evs: { atk: 32, spe: 32 }, ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
+    });
+
+    expect(output.koChance).toBe("確定 2 発 / 乱数 1 発 (37.5%)");
+  });
+
+  it("連続技は最小の回数が当たる前提で、技 1 回の合計を乱数 16 個で返す", async () => {
+    // スケイルショットは最小の 2 回が当たる前提で 1 回 50 - 62 になり、HP 235 のカビゴンを 5 回で確実に倒す。
+    // 4 回の最大は 248 なので、4 回で倒れる乱数もある。1 発ごとの 25 - 31 で数えると 10 発になる。
+    const { output } = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "スケイルショット",
+    });
+
+    expect(output.damage).toHaveLength(ROLL_COUNT);
+    expect([output.min, output.max]).toEqual([50, 62]);
+    expect(output.koChance).toMatch(/^確定 5 発 \/ 乱数 4 発 \(/);
+  });
+
+  it("おやこあいは 2 発を合わせた技 1 回のダメージで確定数を数える", async () => {
+    const { output } = await single({
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "カビゴン" },
+      moveName: "すてみタックル",
+    });
+
+    expect(output.damage).toHaveLength(ROLL_COUNT);
+    expect([output.min, output.max]).toEqual([145, 172]);
+    expect(output.koChance).toBe("確定 2 発");
+  });
+
+  it("メテオビームはためるときに上がる特攻を足さず、boosts で特攻 +1 を指定したときにその分を出す", async () => {
+    const meteorBeam = async (boosts?: { spa: number }) =>
+      (
+        await single({
+          attacker: { name: "ガブリアス", boosts },
+          defender: { name: "カビゴン" },
+          moveName: "メテオビーム",
+        })
+      ).output;
+
+    const withoutBoost = await meteorBeam();
+    const withBoost = await meteorBeam({ spa: 1 });
+
+    expect([withoutBoost.min, withoutBoost.max]).toEqual([35, 42]);
+    expect([withBoost.min, withBoost.max]).toEqual([52, 62]);
+  });
+
+  it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
+    const { output } = await single({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま" },
+      defender: { name: "メタグロス", item: "きあいのタスキ" },
+      moveName: "じしん",
+    });
+
+    expect(output.minPercent).toBeGreaterThan(100);
+    expect(output.koChance).toBe("確定 2 発");
+  });
+
+  it("くろいてっきゅうを持つふゆうのポケモンにはじめん技が当たる", async () => {
+    const { output } = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ウォッシュロトム", ability: "ふゆう", item: "くろいてっきゅう" },
+      moveName: "じしん",
+    });
+
+    expect(output.max).toBeGreaterThan(0);
+    expect(output.hasNoEffect).toBe(false);
+  });
+
+  it("持ち物のない相手へのポルターガイストのように失敗する技は、相性と威力の倍率を 0 にする", async () => {
+    const { output } = await single({
+      attacker: { name: "ドラパルト" },
+      defender: { name: "ガブリアス" },
+      moveName: "ポルターガイスト",
+    });
+
+    expect(output).toMatchObject({
+      max: 0,
+      hasNoEffect: true,
+      typeMultiplier: 0,
+      effectivePowerMultiplier: 0,
+    });
+  });
+
+  it("天候は get_condition_info が返す日本語名でも、英語名と同じ天候として計算する", async () => {
+    const damageWithWeather = async (weather?: string) =>
+      (
+        await single({
+          attacker: { name: "メガリザードンY", nature: "ひかえめ", evs: { spa: 32 } },
+          defender: { name: "メタグロス" },
+          moveName: "かえんほうしゃ",
+          conditions: { weather },
+        })
+      ).output.damage;
+
+    const withJapaneseName = await damageWithWeather("はれ");
+
+    expect(withJapaneseName).toEqual(await damageWithWeather("Sun"));
+    expect(withJapaneseName).not.toEqual(await damageWithWeather());
+  });
+});
+
+describe("calculate_damage_single の計算できない入力", () => {
+  it.each([
+    [{ moveName: "カウンター" }, "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
+    [{ moveName: "たいあたり" }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ moveName: "つるぎのまい" }, "技「つるぎのまい」は変化技のためダメージを計算できません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+    [{ attacker: { name: "ガブリアス", status: "foo" } }, "状態異常「foo」が見つかりません。"],
+  ])("ダメージ 0 の結果にせずエラーを返す (%o)", async (override, message) => {
+    const res = await captureHandler("calculate_damage_single")({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName: "じしん",
+      ...override,
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(message);
+  });
+});
