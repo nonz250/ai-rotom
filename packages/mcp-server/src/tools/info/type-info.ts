@@ -1,19 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Generations } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
-import {
-  nameInputSchema,
-  calculateTypeEffectiveness,
-  UserFacingError,
-} from "@ai-rotom/shared";
+import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
+import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
 import { championsTypes, typesById } from "../../data-store.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
-const CHAMPIONS_GEN_NUM = 0;
-
 const TOOL_NAME = "get_type_info";
 const TOOL_DESCRIPTION =
-  "ポケモンのタイプの相性情報（攻撃時・防御時の倍率）を取得する。対戦でタイプ相性を確認したいときに使用する。ポケモンチャンピオンズ対応。";
+  "ポケモンのタイプの相性情報（攻撃時・防御時の倍率）を取得する。対戦でタイプ相性を確認したいときに使用する。ポケモンチャンピオンズ対応。倍率はタイプだけで決まる値で、特性・持ち物・技の仕様は見ない。";
 
 const inputSchema = {
   type: nameInputSchema.describe("タイプ名（日本語 or 英語、例: 'ほのお'、'Fire'）"),
@@ -73,17 +66,12 @@ export function registerTypeInfoTool(server: McpServer): void {
         );
       }
 
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const attackingTypeName = englishName as TypeName;
+      const typeId = toTypeId(englishName);
 
       // 自分が攻撃する時の相性: 18 タイプそれぞれを単一防御タイプとして計算
       const attackingEffectiveness: Record<string, TypeEffectivenessEntry> = {};
       for (const defenderType of championsTypes) {
-        const multiplier = calculateTypeEffectiveness(
-          gen,
-          attackingTypeName,
-          [defenderType.name as TypeName],
-        );
+        const multiplier = typeEffectiveness(typeId, [toTypeId(defenderType.name)]);
         attackingEffectiveness[defenderType.name] = {
           multiplier,
           nameJa: defenderType.nameJa,
@@ -93,11 +81,7 @@ export function registerTypeInfoTool(server: McpServer): void {
       // 自分が受ける時の相性: 自分を単一防御タイプとして、各攻撃タイプから計算
       const defendingEffectiveness: Record<string, TypeEffectivenessEntry> = {};
       for (const attackerType of championsTypes) {
-        const multiplier = calculateTypeEffectiveness(
-          gen,
-          attackerType.name as TypeName,
-          [attackingTypeName],
-        );
+        const multiplier = typeEffectiveness(toTypeId(attackerType.name), [typeId]);
         defendingEffectiveness[attackerType.name] = {
           multiplier,
           nameJa: attackerType.nameJa,
