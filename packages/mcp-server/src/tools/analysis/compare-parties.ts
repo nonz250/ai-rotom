@@ -136,8 +136,8 @@ function resolvePokemonEntry(name: string): PokemonEntry {
 }
 
 /**
- * 素早さの実数値。ランク補正・状態異常は加味しない (build としての素早さ比較が目的のため)。
- * 素早さに関わらない特性・持ち物などは渡さない。渡すと、比較に効かない入力の誤りでエラーになる。
+ * 特性・持ち物・状態異常・ランク補正は、素早さに効くものも含めて渡さない。
+ * build としての素早さを比べるためで、渡すと比較に使わない入力の誤りでも比較全体がエラーになる。
  */
 function calculateMemberSpeed(input: PokemonInput): number {
   return resolvePokemon({

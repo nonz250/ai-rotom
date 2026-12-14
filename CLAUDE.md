@@ -75,7 +75,7 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 `calculate_stats`・`list_speed_tiers`・`get_pokemon_summary`・`compare_parties` も計算機の実数値を返すが、種族値は pokemon.json の値を返す。両者が食い違わないことを `stats-calculation.test.ts`・`speed-tiers.test.ts`・`pokemon-summary.test.ts` が計算機の持つ全ポケモンで確かめるので、pokemon.json の種族値を訂正してこのテストが落ちたら、計算機のデータと突き合わせる。
 
-実数値とタイプ相性も、すべてのツールが新しい計算機で出す。`@smogon/calc` は shared の型と使われなくなった関数に残っているだけで、`vendor/smogon-calc/` と一緒に消すので、新しく使わない。
+ツールが返す実数値とタイプ相性も、すべて新しい計算機で出す。`@smogon/calc` は計算に使っておらず、shared と `party-coverage.ts` の型の import と、shared の使われなくなった `calculateTypeEffectiveness` に残っているだけで、`vendor/smogon-calc/` と一緒に消すので、新しく使わない。
 
 ## テスト
 
