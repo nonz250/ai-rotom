@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { comparePartiesAnalysis } from "./compare-parties";
 
 /**
@@ -194,9 +195,8 @@ describe("comparePartiesAnalysis", () => {
     it("性格の補正と素早さの能力ポイントを実数値に反映する (ようき・32 のガブリアスは 169、ゆうかん・0 は 109)", () => {
       const JOLLY_MAX_SPEED = 169;
       const BRAVE_NO_SP_SPEED = 109;
-      const MAX_SP = 32;
       const out = comparePartiesAnalysis({
-        partyA: [{ name: "ガブリアス", nature: "ようき", evs: { spe: MAX_SP } }],
+        partyA: [{ name: "ガブリアス", nature: "ようき", evs: { spe: MAX_STAT_POINT_PER_STAT } }],
         partyB: [{ name: "ガブリアス", nature: "ゆうかん" }],
       });
       expect(out.partyA.speedStats.max).toBe(JOLLY_MAX_SPEED);
@@ -205,9 +205,8 @@ describe("comparePartiesAnalysis", () => {
 
     it("素早さ以外の能力ポイントは素早さの実数値に影響しない", () => {
       const NEUTRAL_NO_SP_SPEED = 122;
-      const MAX_SP = 32;
       const out = comparePartiesAnalysis({
-        partyA: [{ name: "ガブリアス", evs: { hp: MAX_SP, atk: MAX_SP } }],
+        partyA: [{ name: "ガブリアス", evs: { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT } }],
         partyB: [GARCHOMP],
       });
       expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
