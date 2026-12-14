@@ -36,18 +36,16 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## パッケージの境界
 
-- `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` と `vendor/` は、どのパッケージからも使うルート直下の資産
+- `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` は、どのパッケージからも使うルート直下の資産
 - `shared/` は package.json を持たないソースディレクトリで、alias で参照する。mcp-server の `dist` に bundle して配るので、npm パッケージにしない
-- shared は mcp-server を import しない。具象データが必要なら DI で受ける。ランタイム依存は `@smogon/calc` と `zod` だけにする
+- shared は mcp-server を import しない。具象データが必要なら DI で受ける。ランタイム依存は `zod` だけにする
 - 新しい計算機 `@nonz250/pokemon-damage-calculator` は mcp-server の `dependencies` なので、shared から使わない。ツールの入力を計算機の入力に変える処理は mcp-server の `src/calc/damage-input.ts` に置く
 - remote-server が mcp-server から使ってよいのは `@ai-rotom/mcp-core`（`packages/mcp-server/src/core.ts`）に出したものだけ。wrangler などの Workers 用の依存を mcp-server に入れない
-- remote-server は第三者パッケージの版を自分で宣言しない。mcp-server の `dependencies` と、ルートが `vendor/` から入れた計算エンジンを、hoist されたまま使ってバンドルする。別々に固定すると版がずれ、MCP SDK が 2 つ入って Worker 内で混ざる
+- remote-server は第三者パッケージの版を自分で宣言しない。mcp-server の `dependencies` を、hoist されたまま使ってバンドルする。別々に固定すると版がずれ、MCP SDK が 2 つ入って Worker 内で混ざる
 
 ## 配布物の依存
 
-- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）と、`vendor/` に取り込んだ計算エンジンだけ。それ以外の第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
-- 計算エンジン `@smogon/calc` は、npm に未リリースの上流 master を `scripts/vendor-smogon-calc.sh` でビルドして `vendor/smogon-calc/` に置き、ルートの `devDependencies` から `file:` で参照している。`dependencies` に書くと利用者環境で解決できないのでバンドルする。上流が npm にリリースしたら、`vendor/` を消して mcp-server の `dependencies` に戻す
-- `vendor/smogon-calc/` は手で編集しない。スクリプトを引数なしで再実行すると `package.json` の `gitHead` から組み立て直すので、`git diff` が出ないことで上流のソースから組み立てたものだと確かめられる。`vendor/` かスクリプトを変えた PR では、CI の `verify-vendor.yml` がこれを確かめる。ただしこのジョブは PR の版のスクリプトを動かすので、スクリプトを変えた PR では、スクリプトの差分をレビューで確かめる
+- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）だけ。第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
 - alias の paths は `tsconfig.base.json` に集約し、各パッケージは extends するだけにする。新しいパッケージを足すときに alias を書き直さずに済む
 - mcp-server の `tsconfig.json` は `rootDir: "../.."` にしている。alias で shared や data のファイルがプログラムに入っても TS6059 にならないようにするため
 
@@ -69,18 +67,17 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## データ修正方針
 
-`data/champions/*.json` は `@smogon/calc` Gen 0 (Champions) から抽出し、名前・PP・効果・メガシンカの特性と種族値を攻略サイトの公開情報で訂正している。
+`data/champions/*.json` は、以前使っていた計算エンジンのチャンピオンズ向けのデータから抽出し、名前・PP・効果・メガシンカの特性と種族値を攻略サイトの公開情報で訂正している。
 
 ダメ計のツールは、すべてチャンピオンズ向けに作った計算機 `@nonz250/pokemon-damage-calculator` で計算する。計算機が持つデータで計算するので、pokemon.json の訂正はダメ計に効かない。名前の解決にだけ ai-rotom のデータを使う。
 
 `calculate_stats`・`list_speed_tiers`・`get_pokemon_summary`・`compare_parties` も計算機の実数値を返すが、種族値は pokemon.json の値を返す。両者が食い違わないことを `stats-calculation.test.ts`・`speed-tiers.test.ts`・`pokemon-summary.test.ts` が計算機の持つ全ポケモンで確かめるので、pokemon.json の種族値を訂正してこのテストが落ちたら、計算機のデータと突き合わせる。
 
-ツールが返す実数値とタイプ相性も、すべて新しい計算機で出す。`@smogon/calc` は計算に使っておらず、shared と `party-coverage.ts` の型の import と、shared の使われなくなった `calculateTypeEffectiveness` に残っているだけで、`vendor/smogon-calc/` と一緒に消すので、新しく使わない。
+ツールが返す実数値とタイプ相性も、すべて新しい計算機で出す。
 
 ## テスト
 
 - テストは `*.test.ts` としてコロケーションで置く
-- `@smogon/calc` 自体はテストしない。ライブラリ側でテスト済みのため
 
 ## ポケモンチャンピオンズ固有ルール
 
@@ -91,4 +88,4 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 - メガシンカは 1 試合に 1 回だけ
 - テラスタルはゲーム側で未対応なので実装しない
 - 対戦レベルは 50 固定で、定数は `DEFAULT_LEVEL`
-- 特性は各ポケモン基本 1 つ。これは `@smogon/calc` Gen 0 の仕様で、隠れ特性は pokemon.json で管理する
+- 特性は各ポケモン基本 1 つで、隠れ特性は pokemon.json で管理する
