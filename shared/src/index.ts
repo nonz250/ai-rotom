@@ -16,6 +16,7 @@ export type {
   PokemonEntry,
   TypeName,
 } from "./types/pokemon.js";
+export { TYPE_NAMES } from "./types/pokemon.js";
 export type { Party, PartyMember, PartiesFile } from "./types/party.js";
 
 // ダメージ計算モジュール。
