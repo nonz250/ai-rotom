@@ -97,7 +97,6 @@ const NEUTRAL_MULTIPLIER = 1;
 
 type TypeId = Parameters<typeof getType>[0];
 
-/** 攻撃側の自分のタイプの技で取れる、防御側のタイプへの最大の相性倍率。 */
 function maxTypeMultiplier(
   attackerTypes: readonly TypeId[],
   defenderTypes: readonly TypeId[],
