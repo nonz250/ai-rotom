@@ -106,6 +106,23 @@ function resolveEnglishName(resolver: NameResolver, name: string, label: string)
   return englishName;
 }
 
+/** ai-rotom のデータの英語名から、計算エンジンの ID を引く。計算エンジンが持たなければ undefined。 */
+function findEngineId<T extends string>(
+  resolver: NameResolver,
+  kind: CatalogKind,
+  isId: (value: string) => value is T,
+  englishName: string,
+  aliases: ReadonlyMap<string, string>,
+): T | undefined {
+  // 日本語名だけで引かないのは、データの日本語名に全角英数字が混ざり、計算エンジンの表記と合わないものがあるため。
+  const id = findCatalogId(kind, [
+    aliases.get(englishName),
+    resolver.toJapanese(englishName),
+    englishName,
+  ]);
+  return id !== undefined && isId(id) ? id : undefined;
+}
+
 /**
  * ai-rotom のデータで名前を英語名に解決してから、計算エンジンの ID を引く。
  * データにない名前は類似候補を添えて、計算エンジンが持たない名前は未対応として例外にする。
@@ -119,13 +136,8 @@ function resolveName<T extends string>(
   aliases: ReadonlyMap<string, string> = new Map(),
 ): { englishName: string; id: T } {
   const englishName = resolveEnglishName(resolver, name, label);
-  // 日本語名だけで引かないのは、データの日本語名に全角英数字が混ざり、計算エンジンの表記と合わないものがあるため。
-  const id = findCatalogId(kind, [
-    aliases.get(englishName),
-    resolver.toJapanese(englishName),
-    englishName,
-  ]);
-  if (id === undefined || !isId(id)) {
+  const id = findEngineId(resolver, kind, isId, englishName, aliases);
+  if (id === undefined) {
     throw unsupportedError(label, name);
   }
   return { englishName, id };
@@ -160,6 +172,14 @@ const POKEMON_FORM_ALIASES: ReadonlyMap<string, string> = new Map([
   ["Tatsugiri-Droopy-Mega", "Mega-Tatsugiri"],
   ["Tatsugiri-Stretchy-Mega", "Mega-Tatsugiri"],
 ]);
+
+/** ai-rotom のデータのポケモンを計算エンジンが持つか。見た目だけのフォルムは対応するフォルムで見る。 */
+export function hasEnginePokemon(englishName: string): boolean {
+  return (
+    findEngineId(pokemonNameResolver, "pokemon", isPokemonId, englishName, POKEMON_FORM_ALIASES) !==
+    undefined
+  );
+}
 
 /** 計算エンジンはばれたすがたを分けず、ばけのかわが剥がれた状態として持つ。 */
 const DISGUISE_BROKEN_FORM = "Mimikyu-Busted";

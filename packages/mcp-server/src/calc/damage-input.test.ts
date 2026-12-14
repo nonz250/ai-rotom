@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MIN_CURRENT_HP } from "@ai-rotom/shared";
 import {
   assertValidPokemonInput,
+  hasEnginePokemon,
   resolveConditions,
   resolveMove,
   resolvePokemon,
@@ -129,6 +130,20 @@ describe("resolvePokemon", () => {
     expect(() => resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 })).toThrow(
       `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`,
     );
+  });
+});
+
+describe("hasEnginePokemon", () => {
+  it("計算エンジンが持つポケモンは true を返す", () => {
+    expect(hasEnginePokemon("Garchomp")).toBe(true);
+  });
+
+  it("計算エンジンが分けずに持つ見た目だけのフォルムは、対応するフォルムで見て true を返す", () => {
+    expect(hasEnginePokemon("Vivillon-Fancy")).toBe(true);
+  });
+
+  it("重さが違うので読み替えないイッカネズミ(4ひきかぞく)は false を返す", () => {
+    expect(hasEnginePokemon("Maushold-Four")).toBe(false);
   });
 });
 
