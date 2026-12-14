@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { toTypeId } from "../../calc/type-matchup";
-import { championsPokemon, movesById, toDataId } from "../../data-store";
+import { championsLearnsets, championsPokemon, movesById, toDataId } from "../../data-store";
 import {
   hasAttackingMoveOfType,
   registerSearchByTypeEffectivenessTool,
@@ -170,6 +170,19 @@ describe("search_pokemon_by_type_effectiveness", () => {
     });
   });
 
+  describe("hasAttackingType (指定タイプの攻撃技を覚える)", () => {
+    it("みずの技が変化技のあまごいだけのアブソルは含めず、みずの攻撃技を覚えるカメックスは含める", async () => {
+      const rainDance = movesById.get("raindance");
+      expect(rainDance?.category).toBe("Status");
+      expect(rainDance?.type).toBe("Water");
+      expect(championsLearnsets[toDataId("Absol")]).toContain("raindance");
+
+      const names = await namesOf({ hasAttackingType: "みず" });
+      expect(names).not.toContain("Absol");
+      expect(names).toContain("Blastoise");
+    });
+  });
+
   describe("hasAttackingMoveOfType", () => {
     it.each([
       ["Garchomp", "Dragon"],
@@ -177,12 +190,6 @@ describe("search_pokemon_by_type_effectiveness", () => {
       ["Cinderace", "Fire"],
     ])("%s は %s の攻撃技を覚える", (name, type) => {
       expect(hasAttackingMoveOfType(toDataId(name), type)).toBe(true);
-    });
-
-    it("変化技はタイプが合っても数えない", () => {
-      const rainDance = movesById.get("raindance");
-      expect(rainDance?.category).toBe("Status");
-      expect(rainDance?.type).toBe("Water");
     });
 
     it("メガシンカ後のフォルムは learnset を持たないため false になる", () => {
