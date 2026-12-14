@@ -71,6 +71,7 @@ describe("analyze_matchup の素早さ", () => {
   const MAX_STAT_POINT = 32;
   // 種族値 100 のレジギガスの、スロースタートで半分にしない実数値。
   const REGIGIGAS_SPEED = 120;
+  const ONE_RANK_UP = 1;
 
   it("日本語名で呼べて、双方の名前と素早さの実数値と、pokemon1 が速いかを返す", async () => {
     const output = await analyzeMatchupOutput({
@@ -100,6 +101,20 @@ describe("analyze_matchup の素早さ", () => {
     });
 
     expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
+  });
+
+  it.each([
+    ["こだわりスカーフ", { item: "こだわりスカーフ" }],
+    ["素早さのランク +1", { boosts: { spe: ONE_RANK_UP } }],
+    ["まひ", { status: "par" }],
+  ])("素早さは%sで変わる前の実数値を返す", async (_label, modifier) => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "リザードン", ...modifier },
+      pokemon2: { name: "ギャラドス" },
+    });
+
+    expect(output.pokemon1.speed).toBe(CHARIZARD_SPEED);
+    expect(output.pokemon1Faster).toBe(true);
   });
 
   it("ツールの説明に、素早さはスロースタートで変わる前の実数値で比べると書く", () => {
