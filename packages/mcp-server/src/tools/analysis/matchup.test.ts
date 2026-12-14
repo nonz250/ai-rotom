@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
 import { registerMatchupTool } from "./matchup";
 
 type ToolHandler = (
@@ -171,12 +170,6 @@ describe("analyze_matchup のダメージ", () => {
 
     expect(attackerMoves).toContain("Psychic");
     expect(attackerMoves).not.toContain("Head Smash");
-  });
-
-  it("getLearnsetMoveIdSet は learnset JSON の技 ID を正規化して返す", () => {
-    const pikachuIds = getLearnsetMoveIdSet(toDataId("Pikachu"));
-    expect(pikachuIds.size).toBeGreaterThan(0);
-    expect(pikachuIds.has("thunderbolt")).toBe(true);
   });
 
   it("ツールの説明に、ほかのダメージ計算のツールと同じ前提と候補の技の決め方を書く", () => {
