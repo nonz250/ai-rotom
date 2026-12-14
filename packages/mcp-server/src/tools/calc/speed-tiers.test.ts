@@ -86,7 +86,7 @@ describe("list_speed_tiers", () => {
           baseSpeed: base,
           finalSpeed: calculateStatValue("spe", base, 0, null, null),
           withNeutralMax: calculateStatValue("spe", base, MAX_STAT_POINT_PER_STAT, null, null),
-          withJollyMax: calculateStatValue("spe", base, MAX_STAT_POINT_PER_STAT, "spe", "atk"),
+          withJollyMax: calculateStatValue("spe", base, MAX_STAT_POINT_PER_STAT, "spe", "spa"),
         };
         const actual = entries.find((e) => e.pokemon === pokemon.name);
         const columns = actual && {
@@ -129,15 +129,20 @@ describe("list_speed_tiers", () => {
 
   describe("around", () => {
     it("日本語名で指定したポケモンの無振り無補正の実数値から ±10 のポケモンだけを返す", async () => {
+      // ガブリアスの無振り無補正は 122 なので、種族値から出した無振り無補正が 112〜132 のポケモン。
       const GARCHOMP_FINAL_SPEED = 122;
-      const all = await listSpeedTiers({});
+      const expected = championsPokemon
+        .filter((p) => !POKEMON_NOT_IN_CALCULATOR.has(p.name))
+        .filter(
+          (p) =>
+            Math.abs(calculateStatValue("spe", p.baseStats.spe, 0, null, null) - GARCHOMP_FINAL_SPEED) <=
+            AROUND_WINDOW,
+        )
+        .map((p) => p.name);
 
       const entries = await listSpeedTiers({ around: "ガブリアス" });
 
-      const expected = all
-        .filter((e) => Math.abs(e.finalSpeed - GARCHOMP_FINAL_SPEED) <= AROUND_WINDOW)
-        .map((e) => e.pokemon);
-      expect(entries.map((e) => e.pokemon)).toEqual(expected);
+      expect(entries.map((e) => e.pokemon).sort()).toEqual(expected.sort());
       expect(entries.map((e) => e.pokemon)).toContain("Garchomp");
     });
 
@@ -159,18 +164,37 @@ describe("list_speed_tiers", () => {
   });
 
   describe("range", () => {
-    it("無振り無補正の実数値が min 以上 max 以下のポケモンだけを返す", async () => {
-      const MIN = 100;
-      const MAX = 120;
+    const CHARIZARD_FINAL_SPEED = 120;
 
-      const entries = await listSpeedTiers({ range: { min: MIN, max: MAX } });
+    it("無振り無補正の実数値が min・max と等しいポケモンを含める", async () => {
+      const entries = await listSpeedTiers({
+        range: { min: CHARIZARD_FINAL_SPEED, max: CHARIZARD_FINAL_SPEED },
+      });
+
+      expect(entries.map((e) => e.pokemon)).toContain("Charizard");
+      for (const entry of entries) {
+        expect(entry.finalSpeed).toBe(CHARIZARD_FINAL_SPEED);
+      }
+    });
+
+    it("無振り無補正の実数値が min より小さいポケモンを外す", async () => {
+      const entries = await listSpeedTiers({ range: { min: CHARIZARD_FINAL_SPEED + 1 } });
 
       expect(entries.length).toBeGreaterThan(0);
+      expect(entries.map((e) => e.pokemon)).not.toContain("Charizard");
       for (const entry of entries) {
-        expect(entry.finalSpeed).toBeGreaterThanOrEqual(MIN);
-        expect(entry.finalSpeed).toBeLessThanOrEqual(MAX);
+        expect(entry.finalSpeed).toBeGreaterThan(CHARIZARD_FINAL_SPEED);
       }
-      expect(entries.map((e) => e.pokemon)).toContain("Charizard");
+    });
+
+    it("無振り無補正の実数値が max より大きいポケモンを外す", async () => {
+      const entries = await listSpeedTiers({ range: { max: CHARIZARD_FINAL_SPEED - 1 } });
+
+      expect(entries.length).toBeGreaterThan(0);
+      expect(entries.map((e) => e.pokemon)).not.toContain("Charizard");
+      for (const entry of entries) {
+        expect(entry.finalSpeed).toBeLessThan(CHARIZARD_FINAL_SPEED);
+      }
     });
   });
 });
