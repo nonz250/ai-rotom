@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   championsLearnsets,
   championsPokemon,
-  championsTypes,
   movesById,
   pokemonById,
   toDataId,
