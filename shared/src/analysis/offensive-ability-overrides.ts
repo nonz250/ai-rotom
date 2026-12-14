@@ -1,4 +1,4 @@
-import type { TypeName } from "@smogon/calc/dist/data/interface";
+import type { TypeName } from "../types/pokemon.js";
 
 /**
  * タイプ変更系特性（skin abilities）を扱う純関数モジュール。
@@ -45,7 +45,7 @@ export const OFFENSIVE_TYPE_OVERRIDES: ReadonlyMap<string, TypeName> = new Map([
  * ノーマル技 × タイプ変更系特性の組み合わせのときだけ変換後タイプを返し、
  * それ以外は `originalMoveType` をそのまま返す（regression-free）。
  *
- * ability は英語名（@smogon/calc 互換の "Pixilate" 等）または ID
+ * ability は英語名（"Pixilate" 等）または ID
  * （"pixilate" 等）を受け付ける。内部で `toId` による正規化を行う。
  * 未知の値はそのまま無視する。
  *

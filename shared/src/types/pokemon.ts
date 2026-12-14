@@ -1,3 +1,24 @@
+/** タイプの英語名。data/champions/types.json の name と同じ 18 種類。 */
+export type TypeName =
+  | "Normal"
+  | "Fire"
+  | "Water"
+  | "Electric"
+  | "Grass"
+  | "Ice"
+  | "Fighting"
+  | "Poison"
+  | "Ground"
+  | "Flying"
+  | "Psychic"
+  | "Bug"
+  | "Rock"
+  | "Ghost"
+  | "Dragon"
+  | "Dark"
+  | "Steel"
+  | "Fairy";
+
 /**
  * ポケモンの種族値テーブル。
  */
