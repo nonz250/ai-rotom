@@ -117,9 +117,9 @@ describe("analyze_matchup の素早さ", () => {
     expect(output.pokemon1Faster).toBe(true);
   });
 
-  it("ツールの説明に、素早さはスロースタートで変わる前の実数値で比べると書く", () => {
+  it("ツールの説明に、素早さは天候やフィールドで働く特性なども含めて対戦中の補正を掛ける前の実数値で比べると書く", () => {
     expect(captureDescription()).toContain(
-      "speed と pokemon1Faster は、持ち物・ランク・まひ・スロースタートで変わる前の素早さの実数値で比べる。",
+      "speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。",
     );
   });
 });
