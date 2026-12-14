@@ -9,7 +9,7 @@
 
 ## 既存の計算を使う
 
-タイプ相性は `calculateTypeEffectiveness`、実数値は `calculateStatValue`、素早さの比較は `compareSpeed`、ダメ計は `DamageCalculatorAdapter` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。
+タイプ相性は `calculateTypeEffectiveness`、実数値は `calculateStatValue`、素早さの比較は `compareSpeed` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。ダメ計のツールは `DamageCalculatorAdapter` を使わず、mcp-server の `src/calc/` から新しい計算機で計算する。
 
 ## 全技ダメ計の候補技は Adapter が決める
 

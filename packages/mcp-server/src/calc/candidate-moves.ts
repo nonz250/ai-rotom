@@ -1,5 +1,5 @@
 import { learnsetProvider, toDataId } from "../data-store.js";
-import { damageCalculator } from "./damage-calculator.js";
+import { resolveMoveName } from "./damage-input.js";
 
 /**
  * ポケモンが使う候補技の ID 一覧を返す。
@@ -10,7 +10,7 @@ export function candidateMoveIds(
   moves: readonly string[] | undefined,
 ): string[] {
   if (moves !== undefined && moves.length > 0) {
-    return damageCalculator.resolveMoveNames(moves).map(toDataId);
+    return [...new Set(moves.map((move) => toDataId(resolveMoveName(move))))];
   }
   return [...learnsetProvider.getMoveIds(resolvedName)];
 }

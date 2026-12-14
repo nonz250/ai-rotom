@@ -1,13 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Generations } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
   movesByPokemonSchema,
-  DamageCalculatorAdapter,
-  calculateTypeEffectiveness,
   compareSpeed,
   extractPriorityMoves,
   pokemonSchema,
@@ -19,14 +15,16 @@ import {
   type SpeedComparison,
   UserFacingError,
 } from "@ai-rotom/shared";
-import {
-  movesById,
-  pokemonById,
-  toDataId,
-} from "../../data-store.js";
+import { movesById, toDataId } from "../../data-store.js";
 import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
-import { damageCalculator } from "../../calc/damage-calculator.js";
+import { calculateAllMoveDamages, resolveSpecifiedMoveNames } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
+import {
+  CANDIDATE_MOVES_DESCRIPTION,
+  describeDamageAssumptions,
+} from "../../calc/damage-assumptions.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
+import { maxTypeMultiplier, type TypeId } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -34,11 +32,13 @@ import {
   type MovesRequirement,
 } from "../../moves-requirement.js";
 
-const CHAMPIONS_GEN_NUM = 0;
-
 const TOOL_NAME = "analyze_selection";
 const TOOL_DESCRIPTION =
-  "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
+  + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。"
+  + CANDIDATE_MOVES_DESCRIPTION
+  + describeDamageAssumptions("damageEstimate の min・max ");
 
 const battleFormatValues = ["singles", "doubles"] as const;
 
@@ -76,7 +76,6 @@ interface PokemonProfile {
 }
 
 interface DamageEstimateMove {
-  /** 技の英語名（@smogon/calc に渡した正規化後の名前） */
   name: string;
   /** 技の日本語名。未登録技は英名をフォールバックとして返す。 */
   nameJa: string;
@@ -123,30 +122,6 @@ export interface SelectionAnalysisOutput {
 type PokemonInput = z.infer<typeof pokemonWithMovesSchema>;
 
 /**
- * 2つのポケモンタイプ配列から、攻撃側→防御側の最大抜群倍率を算出する。
- * 攻撃側は自身のタイプの技が出せる前提で、各タイプでの相性倍率のうち最大値を返す。
- */
-function maxTypeMultiplier(
-  attackerTypes: readonly string[],
-  defenderTypes: readonly string[],
-  gen: ReturnType<typeof Generations.get>,
-): number {
-  let max = 0;
-  const defenders = defenderTypes as readonly TypeName[];
-  for (const attackTypeName of attackerTypes) {
-    const multiplier = calculateTypeEffectiveness(
-      gen,
-      attackTypeName as TypeName,
-      defenders,
-    );
-    if (multiplier > max) {
-      max = multiplier;
-    }
-  }
-  return max;
-}
-
-/**
  * 最も有効な技（max ダメージ）から DamageEstimate を組み立てる。
  * results は max ダメージの降順でソート済みであることを前提とする。
  * 日本語名が未登録の場合は英名をそのまま nameJa に入れるフォールバック挙動。
@@ -189,7 +164,7 @@ function resolveMovesMap(
       );
     }
     const id = toDataId(englishName);
-    result.set(id, damageCalculator.resolveMoveNames(moveList));
+    result.set(id, resolveSpecifiedMoveNames(moveList));
   }
   return result;
 }
@@ -202,43 +177,18 @@ function explicitMovesFor(
   return moves !== undefined && moves.length > 0 ? moves : undefined;
 }
 
-/**
- * attacker vs defender の候補技でダメージを計算する。
- * movesMap に指定があればそれを、無ければ attacker.moves、それも無ければ習得技すべてで計算する。
- * 明示指定経路は learnset フィルタを掛けない（ユーザーの明示選択を尊重する既存仕様を維持）。
- * conditions (battleFormat 等) を damageCalculator に伝える。
- */
 export function calculateDamageForMatchup(
-  damageCalculator: DamageCalculatorAdapter,
   attacker: PokemonInput,
   defender: PokemonInput,
   attackerId: string,
   movesMap: Map<string, string[]>,
   conditions?: ConditionsInput,
 ): DamageCalcResult[] {
-  const explicitMoves = explicitMovesFor(attackerId, movesMap);
-  if (explicitMoves !== undefined) {
-    const results: DamageCalcResult[] = [];
-    for (const moveName of explicitMoves) {
-      try {
-        const result = damageCalculator.calculate({
-          attacker,
-          defender,
-          moveName,
-          conditions,
-        });
-        if (result.max <= 0) {
-          continue;
-        }
-        results.push(result);
-      } catch {
-        // 存在しない技名などはスキップ
-      }
-    }
-    results.sort((a, b) => b.max - a.max);
-    return results;
-  }
-  return damageCalculator.calculateAllMoves({ attacker, defender, conditions });
+  return calculateAllMoveDamages({
+    attacker: { ...attacker, moves: explicitMovesFor(attackerId, movesMap) ?? attacker.moves },
+    defender,
+    conditions,
+  });
 }
 
 export function registerSelectionAnalysisTool(
@@ -247,11 +197,10 @@ export function registerSelectionAnalysisTool(
 ): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
       const movesMap = resolveMovesMap(args.moves);
 
       // battleFormat (トップレベル) を conditions に詰め直してダメ計に伝える。
-      // これがないと @smogon/calc 側でダブル補正 (AoE 技 ×0.75 等) が効かない。
+      // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。
       const damageConditions: ConditionsInput = {
         battleFormat: args.battleFormat,
       };
@@ -261,25 +210,20 @@ export function registerSelectionAnalysisTool(
         input: PokemonInput;
         profile: PokemonProfile;
         entryId: string;
+        types: readonly TypeId[];
       }
 
       function buildMemberContext(
         input: PokemonInput,
         partyMoves: Map<string, string[]>,
       ): PartyMemberContext {
-        // 対面ごとのダメ計は失敗を null として握りつぶすため、技名の誤りはここでエラーとして返す。
-        damageCalculator.resolveMoveNames(input.moves ?? []);
-        const { pokemon, resolvedName } =
-          damageCalculator.createPokemonObject(input);
+        const resolved = resolvePokemon(input);
+        resolveSpecifiedMoveNames(input.moves ?? []);
+        const resolvedName = resolved.englishName;
         const entryId = toDataId(resolvedName);
-        const entry = pokemonById.get(entryId);
         const nameJa =
           pokemonNameResolver.toJapanese(resolvedName) ?? resolvedName;
-
-        const types =
-          entry !== undefined
-            ? [...entry.types]
-            : [...(pokemon.types as readonly string[])];
+        const stats = resolved.pokemon.realStats;
 
         const priorityMoves = extractPriorityMoves({
           learnsetMoveIds: candidateMoveIds(
@@ -293,14 +237,14 @@ export function registerSelectionAnalysisTool(
         const profile: PokemonProfile = {
           name: resolvedName,
           nameJa,
-          types,
+          types: [...resolved.pokemon.types],
           actualStats: {
-            hp: pokemon.stats.hp,
-            atk: pokemon.stats.atk,
-            def: pokemon.stats.def,
-            spa: pokemon.stats.spa,
-            spd: pokemon.stats.spd,
-            spe: pokemon.stats.spe,
+            hp: stats.h,
+            atk: stats.a,
+            def: stats.b,
+            spa: stats.c,
+            spd: stats.d,
+            spe: stats.s,
           },
           priorityMoves,
         };
@@ -309,6 +253,7 @@ export function registerSelectionAnalysisTool(
           input,
           profile,
           entryId,
+          types: resolved.pokemon.types,
         };
       }
 
@@ -328,39 +273,24 @@ export function registerSelectionAnalysisTool(
 
       for (const mine of myMembers) {
         for (const opp of oppMembers) {
-          const myToOpp = maxTypeMultiplier(
-            mine.profile.types,
-            opp.profile.types,
-            gen,
-          );
-          const oppToMy = maxTypeMultiplier(
-            opp.profile.types,
-            mine.profile.types,
-            gen,
-          );
+          const myToOpp = maxTypeMultiplier(mine.types, opp.types);
+          const oppToMy = maxTypeMultiplier(opp.types, mine.types);
 
           const speedCompare = compareSpeed(
             mine.profile.actualStats.spe,
             opp.profile.actualStats.spe,
           );
 
-          let damageEstimate: DamageEstimate | null = null;
-          try {
-            const results = calculateDamageForMatchup(
-              damageCalculator,
+          const damageEstimate = bestDamageEstimate(
+            calculateDamageForMatchup(
               mine.input,
               opp.input,
               mine.entryId,
               movesMap,
               damageConditions,
-            );
-            damageEstimate = bestDamageEstimate(
-              results,
-              (enName) => moveNameResolver.toJapanese(enName),
-            );
-          } catch {
-            damageEstimate = null;
-          }
+            ),
+            (enName) => moveNameResolver.toJapanese(enName),
+          );
 
           matrix.push({
             mine: mine.profile.name,

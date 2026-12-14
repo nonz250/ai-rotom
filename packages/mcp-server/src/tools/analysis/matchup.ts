@@ -1,5 +1,4 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getType } from "@nonz250/pokemon-damage-calculator";
 import {
   compareSpeed,
   conditionsSchema,
@@ -12,14 +11,16 @@ import type {
   MoveInfoForPriority,
   PriorityMoveInfo,
 } from "@ai-rotom/shared";
-import { learnsetProvider, movesById, toDataId } from "../../data-store.js";
+import { movesById } from "../../data-store.js";
 import { pokemonNameResolver, moveNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
-import { resolveMoveName, resolvePokemon } from "../../calc/damage-input.js";
+import { candidateMoveIds } from "../../calc/candidate-moves.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
+import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -84,32 +85,10 @@ function priorityMovesFor(
   moves: readonly string[] | undefined,
 ): PriorityMoveInfo[] {
   return extractPriorityMoves({
-    learnsetMoveIds:
-      moves !== undefined && moves.length > 0
-        ? [...new Set(moves.map((move) => toDataId(resolveMoveName(move))))]
-        : [...learnsetProvider.getMoveIds(resolvedName)],
+    learnsetMoveIds: candidateMoveIds(resolvedName, moves),
     resolveMove: resolveMoveForPriority,
     toJapanese: moveToJapanese,
   });
-}
-
-const NEUTRAL_MULTIPLIER = 1;
-
-type TypeId = Parameters<typeof getType>[0];
-
-function maxTypeMultiplier(
-  attackerTypes: readonly TypeId[],
-  defenderTypes: readonly TypeId[],
-): number {
-  return Math.max(
-    ...attackerTypes.map((attackType) => {
-      const matchups = getType(attackType)?.matchups ?? {};
-      return defenderTypes.reduce(
-        (product, defenseType) => product * (matchups[defenseType] ?? NEUTRAL_MULTIPLIER),
-        NEUTRAL_MULTIPLIER,
-      );
-    }),
-  );
 }
 
 export function registerMatchupTool(
