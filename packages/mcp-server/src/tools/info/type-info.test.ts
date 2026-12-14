@@ -1,13 +1,45 @@
 import { describe, it, expect } from "vitest";
-import { Generations, toID } from "@smogon/calc";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { championsTypes, typesById } from "../../data-store";
+import { registerTypeInfoTool, type TypeInfoOutput } from "./type-info";
 
-const CHAMPIONS_GEN_NUM = 0;
+const POKEMON_TYPE_COUNT = 18;
+const IMMUNE = 0;
+const HALF = 0.5;
+const NEUTRAL = 1;
+const SUPER_EFFECTIVE = 2;
+
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
+
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerTypeInfoTool(mockServer);
+  if (handler === undefined) {
+    throw new Error("get_type_info handler was not registered.");
+  }
+  return handler;
+}
+
+async function getTypeInfo(type: string): Promise<TypeInfoOutput> {
+  const res = await captureHandler()({ type });
+  if (res.isError === true) {
+    throw new Error(res.content[0].text);
+  }
+  return JSON.parse(res.content[0].text);
+}
 
 describe("get_type_info logic", () => {
   describe("データ取得", () => {
     it("types.json に 18 タイプが含まれる", () => {
-      const POKEMON_TYPE_COUNT = 18;
       expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
     });
 
@@ -17,50 +49,55 @@ describe("get_type_info logic", () => {
       expect(entry!.name).toBe("Fire");
       expect(entry!.nameJa).toBe("ほのお");
     });
+  });
 
-    it("日本語名から該当エントリを検索できる", () => {
-      const entry = championsTypes.find((t) => t.nameJa === "みず");
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Water");
+  describe("名前の解決", () => {
+    it.each(["みず", "Water", "water", "WATER"])("%s をみずタイプとして返す", async (input) => {
+      const info = await getTypeInfo(input);
+      expect(info.name).toBe("Water");
+      expect(info.nameJa).toBe("みず");
+    });
+
+    it("知らないタイプ名はエラーにする", async () => {
+      await expect(getTypeInfo("ステラ")).rejects.toThrow("タイプ「ステラ」が見つかりません。");
     });
   });
 
   describe("攻撃時の相性", () => {
-    it("ほのお→くさ は 2 倍", () => {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const fireType = gen.types.get(toID("Fire"))!;
-      const effectiveness = fireType.effectiveness as Record<string, number>;
-      const EFFECTIVE_MULTIPLIER = 2;
-      expect(effectiveness["Grass"]).toBe(EFFECTIVE_MULTIPLIER);
+    it("18 タイプすべてへの倍率を返す", async () => {
+      const info = await getTypeInfo("ほのお");
+      expect(Object.keys(info.attackingEffectiveness)).toHaveLength(POKEMON_TYPE_COUNT);
     });
 
-    it("みず→ほのお は 2 倍", () => {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const waterType = gen.types.get(toID("Water"))!;
-      const effectiveness = waterType.effectiveness as Record<string, number>;
-      const EFFECTIVE_MULTIPLIER = 2;
-      expect(effectiveness["Fire"]).toBe(EFFECTIVE_MULTIPLIER);
+    it.each([
+      ["ほのお", "Grass", SUPER_EFFECTIVE],
+      ["ほのお", "Water", HALF],
+      ["ほのお", "Normal", NEUTRAL],
+      ["みず", "Fire", SUPER_EFFECTIVE],
+      ["でんき", "Ground", IMMUNE],
+      ["ドラゴン", "Fairy", IMMUNE],
+    ])("%s の技は %s に %s 倍", async (type, defender, expected) => {
+      const info = await getTypeInfo(type);
+      expect(info.attackingEffectiveness[defender].multiplier).toBe(expected);
     });
 
-    it("でんき→じめん は 0 倍（無効）", () => {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const electricType = gen.types.get(toID("Electric"))!;
-      const effectiveness = electricType.effectiveness as Record<
-        string,
-        number
-      >;
-      const IMMUNITY_MULTIPLIER = 0;
-      expect(effectiveness["Ground"]).toBe(IMMUNITY_MULTIPLIER);
+    it("相手のタイプの日本語名を添える", async () => {
+      const info = await getTypeInfo("ほのお");
+      expect(info.attackingEffectiveness.Grass.nameJa).toBe("くさ");
     });
   });
 
   describe("防御時の相性", () => {
-    it("ほのおタイプは みず から 2 倍を受ける", () => {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const waterType = gen.types.get(toID("Water"))!;
-      const effectiveness = waterType.effectiveness as Record<string, number>;
-      const EFFECTIVE_MULTIPLIER = 2;
-      expect(effectiveness["Fire"]).toBe(EFFECTIVE_MULTIPLIER);
+    it.each([
+      ["ほのお", "Water", SUPER_EFFECTIVE],
+      ["ほのお", "Grass", HALF],
+      ["はがね", "Poison", IMMUNE],
+      ["ゴースト", "Normal", IMMUNE],
+      ["ゴースト", "Fighting", IMMUNE],
+      ["フェアリー", "Dragon", IMMUNE],
+    ])("%s タイプは %s の技を %s 倍で受ける", async (type, attacker, expected) => {
+      const info = await getTypeInfo(type);
+      expect(info.defendingEffectiveness[attacker].multiplier).toBe(expected);
     });
   });
 });
