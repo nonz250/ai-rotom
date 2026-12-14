@@ -15,6 +15,8 @@ const DOUBLE = 2;
 const QUADRUPLE = 4;
 /** フィルターで抜群の倍率に掛かる補正 */
 const FILTER_MODIFIER = 0.75;
+const ONE_MEMBER = 1;
+const TWO_MEMBERS = 2;
 
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
@@ -107,8 +109,8 @@ describe("analyze_party_weakness", () => {
     it("リザードンとウルガモスがともに弱点にする いわ は、2 体ぶん数える", async () => {
       const { teamWeaknesses } = await analyze([{ name: "Charizard" }, { name: "Volcarona" }]);
 
-      expect(teamWeaknesses.Rock).toEqual({ count: 2, members: ["Charizard", "Volcarona"] });
-      expect(teamWeaknesses.Electric).toEqual({ count: 1, members: ["Charizard"] });
+      expect(teamWeaknesses.Rock).toEqual({ count: TWO_MEMBERS, members: ["Charizard", "Volcarona"] });
+      expect(teamWeaknesses.Electric).toEqual({ count: ONE_MEMBER, members: ["Charizard"] });
     });
   });
 
