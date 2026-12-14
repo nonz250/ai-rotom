@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getType } from "@nonz250/pokemon-damage-calculator";
 import {
-  calculateTypeEffectiveness,
   compareSpeed,
   conditionsSchema,
   extractPriorityMoves,
@@ -12,11 +12,14 @@ import type {
   MoveInfoForPriority,
   PriorityMoveInfo,
 } from "@ai-rotom/shared";
-import { Generations } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
 import { movesById } from "../../data-store.js";
 import { pokemonNameResolver, moveNameResolver } from "../../name-resolvers.js";
-import { damageCalculator } from "../../calc/damage-calculator.js";
+import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
+import {
+  CANDIDATE_MOVES_DESCRIPTION,
+  describeDamageAssumptions,
+} from "../../calc/damage-assumptions.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import {
@@ -27,7 +30,9 @@ import {
 
 const TOOL_NAME = "analyze_matchup";
 const TOOL_DESCRIPTION =
-  "ポケモン2体の対面を分析する。双方向のダメージ計算と素早さ比較を行い、どちらが有利かを判断するためのデータを提供する。ポケモン対戦の対面判断に使用する。技ごとの結果はタイプ・相性・ダメージ割合・確定数の要約で、乱数の内訳は含まない。計算条件の説明文は最大打点の技にだけ付く。1 技の詳しい結果は calculate_damage_single で確認する。pokemon1Faster は静的な素早さ実数値のみの比較のため、素早さ負けでも先制技で逆転できる判断は pokemon{1,2}PriorityMoves を併用すること。正確な計算のため双方の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  "ポケモン2体の対面を分析する。双方向のダメージ計算と素早さ比較を行い、どちらが有利かを判断するためのデータを提供する。ポケモン対戦の対面判断に使用する。技ごとの結果はタイプ・相性・ダメージ割合・確定数の要約で、乱数の内訳は含まない。計算条件の説明文は最大打点の技にだけ付く。1 技の詳しい結果は calculate_damage_single で確認する。pokemon1Faster は静的な素早さ実数値のみの比較のため、素早さ負けでも先制技で逆転できる判断は pokemon{1,2}PriorityMoves を併用すること。正確な計算のため双方の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + CANDIDATE_MOVES_DESCRIPTION
+  + describeDamageAssumptions("ダメージ割合");
 
 const matchupInputSchema = {
   pokemon1: pokemonWithMovesSchema.describe("ポケモン1"),
@@ -86,29 +91,24 @@ function priorityMovesFor(
   });
 }
 
-/**
- * 攻撃側タイプ配列から防御側タイプ配列への最大相性倍率を返す。
- * 攻撃側は自身のタイプ（種族タイプ）の技を出せる前提で、その中の最大値。
- * 将来的に selection-analysis 側と共通化する予定（#14 スコープ外）。
- */
+const NEUTRAL_MULTIPLIER = 1;
+
+type TypeId = Parameters<typeof getType>[0];
+
+/** 攻撃側の自分のタイプの技で取れる、防御側のタイプへの最大の相性倍率。 */
 function maxTypeMultiplier(
-  attackerTypes: readonly string[],
-  defenderTypes: readonly string[],
-  gen: ReturnType<typeof Generations.get>,
+  attackerTypes: readonly TypeId[],
+  defenderTypes: readonly TypeId[],
 ): number {
-  let max = 0;
-  const defenders = defenderTypes as readonly TypeName[];
-  for (const attackTypeName of attackerTypes) {
-    const multiplier = calculateTypeEffectiveness(
-      gen,
-      attackTypeName as TypeName,
-      defenders,
-    );
-    if (multiplier > max) {
-      max = multiplier;
-    }
-  }
-  return max;
+  return Math.max(
+    ...attackerTypes.map((attackType) => {
+      const matchups = getType(attackType)?.matchups ?? {};
+      return defenderTypes.reduce(
+        (product, defenseType) => product * (matchups[defenseType] ?? NEUTRAL_MULTIPLIER),
+        NEUTRAL_MULTIPLIER,
+      );
+    }),
+  );
 }
 
 export function registerMatchupTool(
@@ -125,47 +125,42 @@ export function registerMatchupTool(
         assertMovesSpecified(movesRequirement, [
           { field: "pokemon1", name: args.pokemon1.name, moves: args.pokemon1.moves },
         ]);
-        // 素早さを取得するために Pokemon オブジェクトを生成
-        const { pokemon: p1, resolvedName: name1 } =
-          damageCalculator.createPokemonObject(args.pokemon1);
-        const { pokemon: p2, resolvedName: name2 } =
-          damageCalculator.createPokemonObject(args.pokemon2);
+        const p1 = resolvePokemon(args.pokemon1);
+        const p2 = resolvePokemon(args.pokemon2);
+        const name1 = p1.englishName;
+        const name2 = p2.englishName;
+        const speed1 = p1.pokemon.realStats.s;
+        const speed2 = p2.pokemon.realStats.s;
 
-        const nameJa1 =
-          pokemonNameResolver.toJapanese(name1) ?? name1;
-        const nameJa2 =
-          pokemonNameResolver.toJapanese(name2) ?? name2;
-
-        const pokemon1Attacks = damageCalculator.calculateAllMoves({
+        const pokemon1Attacks = calculateAllMoveDamages({
           attacker: args.pokemon1,
           defender: args.pokemon2,
           conditions: args.conditions,
         });
 
-        const pokemon2Attacks = damageCalculator.calculateAllMoves({
+        const pokemon2Attacks = calculateAllMoveDamages({
           attacker: args.pokemon2,
           defender: args.pokemon1,
           conditions: args.conditions,
         });
 
-        const gen = damageCalculator.getGen();
         const typeSummary: MatchupTypeSummary = {
-          p1ToP2MaxByPokemonType: maxTypeMultiplier(p1.types, p2.types, gen),
-          p2ToP1MaxByPokemonType: maxTypeMultiplier(p2.types, p1.types, gen),
+          p1ToP2MaxByPokemonType: maxTypeMultiplier(p1.pokemon.types, p2.pokemon.types),
+          p2ToP1MaxByPokemonType: maxTypeMultiplier(p2.pokemon.types, p1.pokemon.types),
         };
 
         const output: MatchupOutput = {
           pokemon1: {
             name: name1,
-            nameJa: nameJa1,
-            speed: p1.stats.spe,
+            nameJa: pokemonNameResolver.toJapanese(name1) ?? name1,
+            speed: speed1,
           },
           pokemon2: {
             name: name2,
-            nameJa: nameJa2,
-            speed: p2.stats.spe,
+            nameJa: pokemonNameResolver.toJapanese(name2) ?? name2,
+            speed: speed2,
           },
-          pokemon1Faster: compareSpeed(p1.stats.spe, p2.stats.spe) === "faster",
+          pokemon1Faster: compareSpeed(speed1, speed2) === "faster",
           pokemon1Attacks: summarizeMoveDamages(pokemon1Attacks, moveToJapanese),
           pokemon2Attacks: summarizeMoveDamages(pokemon2Attacks, moveToJapanese),
           pokemon1PriorityMoves: priorityMovesFor(name1, args.pokemon1.moves),

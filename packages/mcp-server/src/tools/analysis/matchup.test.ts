@@ -1,256 +1,103 @@
 import { describe, it, expect } from "vitest";
-import { Generations, Pokemon } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
-import {
-  calculateTypeEffectiveness,
-  extractPriorityMoves,
-} from "@ai-rotom/shared";
-import {
-  championsLearnsets,
-  getLearnsetMoveIdSet,
-  movesById,
-  toDataId,
-} from "../../data-store";
-import { moveNameResolver } from "../../name-resolvers";
-import { damageCalculator } from "../../calc/damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
 import { registerMatchupTool } from "./matchup";
 
-const CHAMPIONS_GEN_NUM = 0;
+type ToolHandler = (
+  args: unknown,
+) => Promise<{ isError?: boolean; content: { text: string }[] }>;
 
-describe("analyze_matchup logic", () => {
-  describe("正常系", () => {
-    it("日本語名でマッチアップ分析が実行できる", () => {
-      const { pokemon: p1, resolvedName: name1 } =
-        damageCalculator.createPokemonObject({ name: "リザードン" });
-      const { pokemon: p2, resolvedName: name2 } =
-        damageCalculator.createPokemonObject({ name: "ギャラドス" });
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerMatchupTool(mockServer);
+  return handler!;
+}
 
-      expect(name1).toBe("Charizard");
-      expect(name2).toBe("Gyarados");
-      expect(p1.stats.spe).toBeGreaterThan(0);
-      expect(p2.stats.spe).toBeGreaterThan(0);
+function captureDescription(): string {
+  let description = "";
+  const mockServer = {
+    tool: (_name: string, d: string) => {
+      description = d;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerMatchupTool(mockServer);
+  return description;
+}
 
-      // 双方向のダメージ計算
-      const p1Attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "リザードン" },
-        defender: { name: "ギャラドス" },
-      });
+async function analyzeMatchup(args: unknown) {
+  const res = await captureHandler()(args);
+  return { isError: res.isError, text: res.content[0].text };
+}
 
-      const p2Attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "ギャラドス" },
-        defender: { name: "リザードン" },
-      });
+async function analyzeMatchupOutput(args: unknown) {
+  const { text } = await analyzeMatchup(args);
+  return JSON.parse(text);
+}
 
-      expect(p1Attacks.length).toBeGreaterThan(0);
-      expect(p2Attacks.length).toBeGreaterThan(0);
+function moveNames(attacks: { move: string }[]): string[] {
+  return attacks.map((attack) => attack.move);
+}
+
+describe("analyze_matchup の素早さ", () => {
+  // レベル 50・個体値 31・無振り・補正なしの素早さは、種族値 100 のリザードンが 120、81 のギャラドスが 101。
+  const CHARIZARD_SPEED = 120;
+  const GYARADOS_SPEED = 101;
+  // ようきで素早さに 32 振ったギャラドスは (101 + 32) × 1.1 の切り捨てで 146。
+  const GYARADOS_JOLLY_MAX_SPEED = 146;
+  const MAX_STAT_POINT = 32;
+  // 種族値 100 のレジギガスの、スロースタートで半分にしない実数値。
+  const REGIGIGAS_SPEED = 120;
+
+  it("日本語名で呼べて、双方の名前と素早さの実数値と、pokemon1 が速いかを返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "リザードン" },
+      pokemon2: { name: "ギャラドス" },
     });
 
-    it("素早さ比較が正しく行われる", () => {
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-
-      // リザードン (base spe: 100) vs ギャラドス (base spe: 81)
-      const charizard = new Pokemon(gen, "Charizard");
-      const gyarados = new Pokemon(gen, "Gyarados");
-
-      expect(charizard.stats.spe).toBeGreaterThan(gyarados.stats.spe);
-    });
-
-    it("能力ポイントによる素早さ変動が反映される", () => {
-      const { pokemon: pDefault } = damageCalculator.createPokemonObject({
-        name: "ギャラドス",
-      });
-
-      const { pokemon: pMaxSpe } = damageCalculator.createPokemonObject({
-        name: "ギャラドス",
-        nature: "ようき",
-        evs: { spe: 32 },
-      });
-
-      expect(pMaxSpe.stats.spe).toBeGreaterThan(pDefault.stats.spe);
-    });
+    expect(output.pokemon1).toEqual({ name: "Charizard", nameJa: "リザードン", speed: CHARIZARD_SPEED });
+    expect(output.pokemon2).toEqual({ name: "Gyarados", nameJa: "ギャラドス", speed: GYARADOS_SPEED });
+    expect(output.pokemon1Faster).toBe(true);
   });
 
-  describe("エラー系", () => {
-    it("存在しないポケモン名でエラーになる", () => {
-      expect(() =>
-        damageCalculator.createPokemonObject({ name: "ソニック" }),
-      ).toThrow("ポケモン「ソニック」が見つかりません。");
+  it("性格と能力ポイントを素早さの実数値に反映する", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ギャラドス", nature: "ようき", evs: { spe: MAX_STAT_POINT } },
+      pokemon2: { name: "リザードン" },
     });
+
+    expect(output.pokemon1.speed).toBe(GYARADOS_JOLLY_MAX_SPEED);
+    expect(output.pokemon1Faster).toBe(true);
   });
 
-  describe("learnset フィルタ適用", () => {
-    it("attacker が覚えない技はダメ計結果から除外される", () => {
-      const attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "ピカチュウ" },
-        defender: { name: "ギャラドス" },
-      });
-
-      const moveIds = new Set(attacks.map((r) => toDataId(r.move)));
-      expect(moveIds.has("hydrocannon")).toBe(false);
-      expect(moveIds.has("blastburn")).toBe(false);
-      expect(moveIds.has("frenzyplant")).toBe(false);
-      expect(moveIds.has("thunderbolt")).toBe(true);
+  it("素早さはスロースタートで半分にしない静的な実数値を返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "レジギガス" },
+      pokemon2: { name: "カビゴン" },
     });
 
-    it("フィルタ後も攻撃技が 1 件以上残る", () => {
-      const attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "ピカチュウ" },
-        defender: { name: "ギャラドス" },
-      });
-
-      expect(attacks.length).toBeGreaterThan(0);
-    });
-
-    it("learnset 未登録のポケモン（メガ進化後等）は元のポケモンの習得技で計算する", () => {
-      const megaId = toDataId("Alakazam-Mega");
-      expect(championsLearnsets[megaId]).toBeUndefined();
-
-      const attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "メガフーディン" },
-        defender: { name: "ギャラドス" },
-      });
-      const moves = attacks.map((r) => r.move);
-
-      expect(moves).not.toContain("Head Smash");
-      expect(moves).toContain("Psychic");
-    });
-
-    it("getLearnsetMoveIdSet は learnset JSON の技 ID を正規化して返す", () => {
-      const pikachuIds = getLearnsetMoveIdSet(toDataId("Pikachu"));
-      expect(pikachuIds.size).toBeGreaterThan(0);
-      expect(pikachuIds.has("thunderbolt")).toBe(true);
-    });
-
-    it("エースバーンが覚えない技（トリプルアクセル）はダメ計結果から除外される", () => {
-      // トリプルアクセルは計算エンジンの技 DB にはあるがエースバーンは覚えない。
-      const attacks = damageCalculator.calculateAllMoves({
-        attacker: { name: "エースバーン" },
-        defender: { name: "カビゴン" },
-      });
-
-      const moveIds = new Set(attacks.map((r) => toDataId(r.move)));
-      expect(moveIds.has("tripleaxel")).toBe(false);
-      expect(moveIds.has("pyroball")).toBe(true);
-    });
-  });
-
-  describe("先制技抽出", () => {
-    function priorityMovesFor(resolvedName: string) {
-      const learnsetMoveIds =
-        championsLearnsets[toDataId(resolvedName)] ?? [];
-      return extractPriorityMoves({
-        learnsetMoveIds,
-        resolveMove: (id) => movesById.get(id),
-        toJapanese: (en) => moveNameResolver.toJapanese(en),
-      });
-    }
-
-    it("先制技を持つポケモン（イワパレス）から静的 priority 技が抽出される", () => {
-      const result = priorityMovesFor("Incineroar");
-
-      expect(result.length).toBeGreaterThan(0);
-      const fakeout = result.find((m) => m.move === "Fake Out");
-      expect(fakeout).toBeDefined();
-      expect(fakeout?.priority).toBe(3);
-      expect(fakeout?.moveJa).toBe("ねこだまし");
-      expect(fakeout?.category).toBe("Physical");
-    });
-
-    it("priority 降順でソートされる", () => {
-      const result = priorityMovesFor("Incineroar");
-
-      for (let i = 1; i < result.length; i++) {
-        expect(result[i - 1].priority).toBeGreaterThanOrEqual(
-          result[i].priority,
-        );
-      }
-    });
-
-    it("先制技を持たないポケモン（メタモン）では空配列を返す", () => {
-      const result = priorityMovesFor("Ditto");
-
-      expect(result).toEqual([]);
-    });
-
-    it("learnset が未登録のポケモン名でも空配列を返す（防衛的フォールバック）", () => {
-      const result = priorityMovesFor("NonExistentPokemon");
-
-      expect(result).toEqual([]);
-    });
-  });
-
-  describe("STAB・タイプ相性の構造化出力", () => {
-    it("リザードン→ギャラドスの各技に STAB / typeMultiplier / effectivePowerMultiplier が付与される", () => {
-      const results = damageCalculator.calculateAllMoves({
-        attacker: { name: "リザードン" },
-        defender: { name: "ギャラドス" },
-      });
-
-      // かえんほうしゃ: ほのお技（STAB） × みず/ひこう = 0.5 倍
-      const flamethrower = results.find((r) => r.move === "Flamethrower");
-      expect(flamethrower).toBeDefined();
-      expect(flamethrower!.moveType).toBe("Fire");
-      expect(flamethrower!.isStab).toBe(true);
-      expect(flamethrower!.typeMultiplier).toBe(0.5);
-      const STAB_TIMES_HALF = 0.75;
-      expect(flamethrower!.effectivePowerMultiplier).toBe(STAB_TIMES_HALF);
-
-      // かみなりパンチ: でんき技（非STAB） × みず/ひこう = 4 倍（抜群×抜群）
-      const thunderPunch = results.find((r) => r.move === "Thunder Punch");
-      expect(thunderPunch).toBeDefined();
-      expect(thunderPunch!.moveType).toBe("Electric");
-      expect(thunderPunch!.isStab).toBe(false);
-      const QUAD_EFFECTIVE = 4;
-      expect(thunderPunch!.typeMultiplier).toBe(QUAD_EFFECTIVE);
-      expect(thunderPunch!.effectivePowerMultiplier).toBe(QUAD_EFFECTIVE);
-    });
-
-    it("typeSummary は両ポケモンのタイプに基づく最大相性倍率を返す", () => {
-      const { pokemon: p1 } = damageCalculator.createPokemonObject({ name: "リザードン" });
-      const { pokemon: p2 } = damageCalculator.createPokemonObject({ name: "ギャラドス" });
-
-      // p1 (ほのお/ひこう) → p2 (みず/ひこう): Fire=0.5, Flying=1 → max 1
-      // p2 (みず/ひこう) → p1 (ほのお/ひこう): Water=2, Flying=1 → max 2
-      const gen = damageCalculator.getGen();
-
-      const p1Max = Math.max(
-        ...(p1.types as readonly TypeName[]).map((t) =>
-          calculateTypeEffectiveness(gen, t, p2.types as readonly TypeName[]),
-        ),
-      );
-      const p2Max = Math.max(
-        ...(p2.types as readonly TypeName[]).map((t) =>
-          calculateTypeEffectiveness(gen, t, p1.types as readonly TypeName[]),
-        ),
-      );
-
-      const EXPECTED_P1_MAX = 1;
-      const EXPECTED_P2_MAX = 2;
-      expect(p1Max).toBe(EXPECTED_P1_MAX);
-      expect(p2Max).toBe(EXPECTED_P2_MAX);
-    });
+    expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
   });
 });
 
-describe("analyze_matchup の出力", () => {
-  it("双方の技ごとの結果は要約形式で、乱数配列を含まず、説明文は最大打点の技にだけ付く", async () => {
-    let handler:
-      | ((args: unknown) => Promise<{ content: { text: string }[] }>)
-      | undefined;
-    const mockServer = {
-      tool: (_n: string, _d: string, _s: unknown, h: typeof handler) => {
-        handler = h;
-        return {} as never;
-      },
-    } as unknown as McpServer;
-    registerMatchupTool(mockServer);
+describe("analyze_matchup のダメージ", () => {
+  // レベル 50・個体値 31・無振りのメタグロスは HP 155 で、さめはだのガブリアスのじしんの最大は 138。
+  const EARTHQUAKE_MAX_PERCENT = 89;
+  const STAB_TIMES_HALF = 0.75;
+  const HALF_EFFECTIVE = 0.5;
+  const QUAD_EFFECTIVE = 4;
 
-    const res = await handler!({
-      pokemon1: { name: "ガブリアス", moves: ["じしん", "げきりん"] },
-      pokemon2: { name: "サーフゴー", moves: ["シャドーボール", "ゴールドラッシュ"] },
+  it("技ごとの結果は calculate_damage_all_moves と同じダメージ割合と日本語の確定数の要約で、乱数配列を含まず、説明文は最大打点の技にだけ付く", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん"] },
+      pokemon2: { name: "メタグロス", ability: "クリアボディ", moves: ["コメットパンチ", "しねんのずつき"] },
     });
-    const output = JSON.parse(res.content[0].text);
 
     for (const attacks of [output.pokemon1Attacks, output.pokemon2Attacks]) {
       for (const attack of attacks) {
@@ -261,6 +108,136 @@ describe("analyze_matchup の出力", () => {
       expect(attacks[0]).toHaveProperty("description");
       expect(attacks[1]).not.toHaveProperty("description");
     }
-    expect(output.pokemon1Attacks[0].moveJa).toBe("じしん");
+    expect(output.pokemon1Attacks[0]).toMatchObject({
+      move: "Earthquake",
+      moveJa: "じしん",
+      maxPercent: EARTHQUAKE_MAX_PERCENT,
+      koChance: "確定 2 発",
+    });
+  });
+
+  it("各技にタイプ・タイプ一致・相性倍率と、それらを掛けた倍率が付く", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "リザードン", moves: ["かえんほうしゃ", "かみなりパンチ"] },
+      pokemon2: { name: "ギャラドス" },
+    });
+    const flamethrower = output.pokemon1Attacks.find(
+      (attack: { move: string }) => attack.move === "Flamethrower",
+    );
+    const thunderPunch = output.pokemon1Attacks.find(
+      (attack: { move: string }) => attack.move === "Thunder Punch",
+    );
+
+    expect(flamethrower).toMatchObject({
+      moveType: "Fire",
+      isStab: true,
+      typeMultiplier: HALF_EFFECTIVE,
+      effectivePowerMultiplier: STAB_TIMES_HALF,
+    });
+    expect(thunderPunch).toMatchObject({
+      moveType: "Electric",
+      isStab: false,
+      typeMultiplier: QUAD_EFFECTIVE,
+      effectivePowerMultiplier: QUAD_EFFECTIVE,
+    });
+  });
+
+  it("技構成を省略すると、覚えない技を含めずに覚える攻撃技を計算する", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "エースバーン" },
+      pokemon2: { name: "ピカチュウ" },
+    });
+    const attackerMoves = moveNames(output.pokemon1Attacks);
+    const defenderMoves = moveNames(output.pokemon2Attacks);
+
+    expect(attackerMoves).toContain("Pyro Ball");
+    expect(attackerMoves).not.toContain("Triple Axel");
+    expect(defenderMoves).toContain("Thunderbolt");
+    expect(defenderMoves).not.toContain("Hydro Cannon");
+  });
+
+  it("覚える技のデータがないメガシンカ後のフォルムは、元のポケモンの覚える技で計算する", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "メガフーディン" },
+      pokemon2: { name: "ギャラドス" },
+    });
+    const attackerMoves = moveNames(output.pokemon1Attacks);
+
+    expect(attackerMoves).toContain("Psychic");
+    expect(attackerMoves).not.toContain("Head Smash");
+  });
+
+  it("getLearnsetMoveIdSet は learnset JSON の技 ID を正規化して返す", () => {
+    const pikachuIds = getLearnsetMoveIdSet(toDataId("Pikachu"));
+    expect(pikachuIds.size).toBeGreaterThan(0);
+    expect(pikachuIds.has("thunderbolt")).toBe(true);
+  });
+
+  it("ツールの説明に、ほかのダメージ計算のツールと同じ前提と候補の技の決め方を書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain("当たる回数が変わる連続技は、ダメージ割合と koChance を最小の回数が当たる前提で出し");
+    expect(description).toContain("しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
+  });
+});
+
+describe("analyze_matchup の先制技", () => {
+  const FAKE_OUT_PRIORITY = 3;
+
+  it("覚える技から静的な優先度の先制技を、優先度の高い順に返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ガオガエン" },
+      pokemon2: { name: "メタモン" },
+    });
+    const priorityMoves: { move: string; priority: number }[] = output.pokemon1PriorityMoves;
+
+    expect(priorityMoves.find((move) => move.move === "Fake Out")).toEqual({
+      move: "Fake Out",
+      moveJa: "ねこだまし",
+      priority: FAKE_OUT_PRIORITY,
+      category: "Physical",
+    });
+    for (let i = 1; i < priorityMoves.length; i++) {
+      expect(priorityMoves[i - 1].priority).toBeGreaterThanOrEqual(priorityMoves[i].priority);
+    }
+    expect(output.pokemon2PriorityMoves).toEqual([]);
+  });
+});
+
+describe("analyze_matchup のタイプ相性の要約", () => {
+  // ほのお・ひこう → みず・ひこうは、ほのおが 0.5 倍、ひこうが等倍で最大 1 倍。
+  // みず・ひこう → ほのお・ひこうは、みずが 2 倍、ひこうが等倍で最大 2 倍。
+  const CHARIZARD_TO_GYARADOS_MAX = 1;
+  const GYARADOS_TO_CHARIZARD_MAX = 2;
+
+  it("双方の種族のタイプで取れる最大の相性倍率を返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "リザードン" },
+      pokemon2: { name: "ギャラドス" },
+    });
+
+    expect(output.typeSummary).toEqual({
+      p1ToP2MaxByPokemonType: CHARIZARD_TO_GYARADOS_MAX,
+      p2ToP1MaxByPokemonType: GYARADOS_TO_CHARIZARD_MAX,
+    });
+  });
+});
+
+describe("analyze_matchup のエラー", () => {
+  it.each([
+    [{ pokemon1: { name: "ソニック" } }, "ポケモン「ソニック」が見つかりません。"],
+    [{ pokemon2: { name: "イッカネズミ(4ひきかぞく)" } }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+    [{ pokemon1: { name: "ガブリアス", moves: ["わるあがき"] } }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+  ])("計算できない入力はエラーを返す (%o)", async (override, message) => {
+    const { isError, text } = await analyzeMatchup({
+      pokemon1: { name: "ガブリアス", moves: ["じしん"] },
+      pokemon2: { name: "メタグロス" },
+      ...override,
+    });
+
+    expect(isError).toBe(true);
+    expect(text).toContain(message);
   });
 });
