@@ -1,39 +1,4 @@
-/**
- * ダメージ計算で使用する型定義。
- * damage-calculator.ts・各種 builder・formatter・呼び出し側から参照される。
- */
-
-export interface StatsInput {
-  hp: number;
-  atk: number;
-  def: number;
-  spa: number;
-  spd: number;
-  spe: number;
-}
-
-export interface PokemonInput {
-  name: string;
-  nature?: string;
-  evs?: Partial<StatsInput>;
-  ability?: string;
-  item?: string;
-  boosts?: Partial<StatsInput>;
-  status?: string;
-  /** 残り HP の実数値。省略時は満タン */
-  currentHp?: number;
-  moves?: string[];
-}
-
-export interface ConditionsInput {
-  weather?: string;
-  terrain?: string;
-  battleFormat?: "singles" | "doubles";
-  isReflect?: boolean;
-  isLightScreen?: boolean;
-  isAuroraVeil?: boolean;
-  isCriticalHit?: boolean;
-}
+import type { ConditionsInput, PokemonInput } from "../schemas/pokemon-input.js";
 
 export interface DamageCalcInput {
   attacker: PokemonInput;
@@ -68,7 +33,7 @@ export interface DamageCalcResult {
   moveType: string;
   /**
    * 防御側複合タイプに対する相性倍率 (0/0.25/0.5/1/2/4)。
-   * 新しい計算機で計算するツールでは、特性や技の仕様による無効と、技の失敗で効かないときも 0 にする。
+   * 特性や技の仕様による無効と、技の失敗で効かないときも 0 にする。
    */
   typeMultiplier: number;
   /**
@@ -83,17 +48,3 @@ export interface DamageCalcResult {
    */
   effectivePowerMultiplier: number;
 }
-
-/**
- * @smogon/calc の Pokemon コンストラクタが受け取る status の型。
- * pokemon.json 側は string で保持しているためキャスト用に定義している。
- */
-export type StatusName = "" | "psn" | "tox" | "brn" | "par" | "slp" | "frz";
-
-// PokemonEntryProvider は types/pokemon.ts で定義。
-// ダメージ計算モジュールの外部から DI されるので、calc/types.ts から re-export して
-// 呼び出し側が calc/types.ts 1 箇所でダメージ計算関連の型を拾えるようにする。
-export type {
-  PokemonEntryProvider,
-  LearnsetProvider,
-} from "../types/pokemon.js";

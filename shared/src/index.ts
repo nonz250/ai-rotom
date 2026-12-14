@@ -15,24 +15,15 @@ export * from "./schemas/party";
 export type {
   BaseStats,
   PokemonEntry,
-  PokemonEntryProvider,
-  LearnsetProvider,
 } from "./types/pokemon.js";
 export type { Party, PartyMember, PartiesFile } from "./types/party.js";
 
 // ダメージ計算モジュール。
-// calc/types.ts の PokemonInput / ConditionsInput は
-// schemas/pokemon-input.ts の同名型と衝突するため export しない。
-// 呼び出し側は @ai-rotom/shared のスキーマ由来 PokemonInput / ConditionsInput を使うこと。
-export { DamageCalculatorAdapter } from "./calc/damage-calculator.js";
 export { isDamageNotRepeatable } from "./calc/hp-based-damage.js";
 export { summarizeMoveDamages } from "./calc/formatters/move-damage-summary.js";
 export type { MoveDamageSummary } from "./calc/formatters/move-damage-summary.js";
-export type { NameResolvers } from "./calc/damage-calculator.js";
 export type {
-  StatsInput,
   DamageCalcInput,
   AllMovesCalcInput,
   DamageCalcResult,
-  StatusName,
 } from "./calc/types.js";

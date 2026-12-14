@@ -1,8 +1,6 @@
 import type {
   BaseStats,
   PokemonEntry,
-  PokemonEntryProvider,
-  LearnsetProvider,
 } from "@ai-rotom/shared";
 import abilitiesData from "@data/abilities.json";
 import itemsData from "@data/items.json";
@@ -173,23 +171,10 @@ export function toDataId(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-/**
- * shared/calc モジュールに渡すための PokemonEntryProvider 実装。
- * 英語名から pokemonById Map を引いて PokemonEntry を返す。
- */
-export const pokemonEntryProvider: PokemonEntryProvider = {
-  getByName: (name: string): PokemonEntry | undefined =>
-    pokemonById.get(toDataId(name)),
-};
-
 /** メガシンカ後のフォルム名の末尾 (例: "-Mega", "-Mega-X")。 */
 const MEGA_FORME_SUFFIX = /-Mega(-[XYZ])?$/;
 
-/**
- * shared/calc モジュールに渡すための LearnsetProvider 実装。
- * 英語名を ID に変換して learnset を引く。
- */
-export const learnsetProvider: LearnsetProvider = {
+export const learnsetProvider = {
   getMoveIds: (pokemonName: string): ReadonlySet<string> => {
     const id = toDataId(pokemonName);
     const own = getLearnsetMoveIdSet(id);
@@ -209,8 +194,7 @@ export const learnsetProvider: LearnsetProvider = {
 
 /**
  * 指定ポケモンの learnset に含まれる技 ID セットを取得する。
- * 未登録のポケモンは空 Set を返す（DamageCalculatorAdapter.calculateAllMoves では
- * 空 Set を「learnset データが無い」フォールバックとして扱う）。
+ * 未登録のポケモンは空 Set を返す。
  * learnset JSON の ID は既に Showdown toID 形式だが、呼び出し側の
  * 正規化関数（{@link toDataId}）との対称性を保つため念のため通している。
  */

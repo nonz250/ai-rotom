@@ -27,27 +27,3 @@ export interface PokemonEntry {
   baseSpecies: string | null;
   otherFormes: string[] | null;
 }
-
-/**
- * PokemonEntry を英語名で引くためのプロバイダ。
- * ダメージ計算モジュールが data-store に直接依存しないよう、DI で受け取るための抽象。
- */
-export interface PokemonEntryProvider {
-  /**
-   * 英語名 (例: "Starmie-Mega") から PokemonEntry を取得する。
-   * 未登録なら undefined を返す。
-   */
-  getByName(name: string): PokemonEntry | undefined;
-}
-
-/**
- * ポケモンの習得技を英語名で引くためのプロバイダ。
- * ダメージ計算モジュールが learnset データに直接依存しないよう、DI で受け取るための抽象。
- */
-export interface LearnsetProvider {
-  /**
-   * 英語名 (例: "Garchomp") から習得技の ID 集合を取得する。
-   * learnset データが未整備のフォルムは空集合を返す。
-   */
-  getMoveIds(pokemonName: string): ReadonlySet<string>;
-}
