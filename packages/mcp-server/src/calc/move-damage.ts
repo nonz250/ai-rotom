@@ -105,10 +105,17 @@ function summarizeKnockOut(
   // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
   if (!isRepeatable) {
     const certain = ohkoChance === CERTAIN;
+    // 2 発目のダメージは変わっても、1 回目の使用で倒れる確率は撃破判定で正しく出る。
+    const possible = ohkoChance > NEVER && !certain;
+    const koChance = certain
+      ? `確定 ${ONE_HIT} 発`
+      : possible
+        ? `乱数 ${ONE_HIT} 発 (${formatProbability(ohkoChance)})`
+        : "";
     return {
       ohkoChance,
       nHitKo: certain ? ONE_HIT : NO_KNOCK_OUT,
-      koChance: certain ? `確定 ${ONE_HIT} 発` : "",
+      koChance,
     };
   }
 

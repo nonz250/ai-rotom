@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { MAX_STAT_POINT_PER_STAT, MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerDamageCalculationTools } from "./damage-calculation";
 
@@ -364,6 +364,16 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
       expect(output.results[0].koChance).toBe("");
     },
   );
+
+  it("にぎりつぶすで 1 発で倒せるかが乱数で決まるなら、乱数 1 発を出す", async () => {
+    // いじっぱりで攻撃に 32 振ったレジギガスのにぎりつぶすは、満タンのフーディンに 93.1% - 110.8% を与える。
+    const { output } = await allMoves({
+      attacker: { name: "レジギガス", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT }, moves: ["にぎりつぶす"] },
+      defender: { name: "フーディン" },
+    });
+
+    expect(output.results[0].koChance).toMatch(/^乱数 1 発 \(/);
+  });
 
   it("にぎりつぶすでも、1 発で確実に倒せるなら確定 1 発を出す", async () => {
     const { output } = await allMoves({
