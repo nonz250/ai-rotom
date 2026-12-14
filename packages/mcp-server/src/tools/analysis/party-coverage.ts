@@ -22,7 +22,7 @@ import {
   type PokemonEntry,
   type TypeEntry,
 } from "../../data-store.js";
-import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
+import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
 import {
   abilityNameResolver,
   moveNameResolver,
@@ -320,9 +320,15 @@ export interface AnalyzePartyCoverageInput {
  * を参照できるよう、`attackingTypesSet` 構築時に一度だけ算出しておく。
  * `ability` は effectiveType に吸収されるためここでは保持しない。
  */
+interface PrecomputedAttackingMove {
+  move: MoveEntry;
+  effectiveType: TypeName;
+  effectiveTypeId: TypeId;
+}
+
 interface PrecomputedMember {
   entry: PokemonEntry;
-  attackingMoves: Array<{ move: MoveEntry; effectiveType: TypeName }>;
+  attackingMoves: PrecomputedAttackingMove[];
 }
 
 /**
@@ -373,7 +379,7 @@ export function analyzePartyCoverage(
     const rawAttackingMoves = resolveAttackingMoveIds(entry, explicitMoves);
     const ability = resolveOptionalName(abilityNameResolver, member.ability);
 
-    const attackingMoves: Array<{ move: MoveEntry; effectiveType: TypeName }> = [];
+    const attackingMoves: PrecomputedAttackingMove[] = [];
     for (const move of rawAttackingMoves) {
       const effectiveType = applyOffensiveTypeOverride(
         move.type as TypeName,
@@ -381,7 +387,7 @@ export function analyzePartyCoverage(
         ability,
       );
       attackingTypesSet.add(effectiveType);
-      attackingMoves.push({ move, effectiveType });
+      attackingMoves.push({ move, effectiveType, effectiveTypeId: toTypeId(effectiveType) });
     }
 
     members.push({ entry, attackingMoves });
@@ -403,14 +409,13 @@ export function analyzePartyCoverage(
   const uncoveredTypes: AttackingTypeEntry[] = [];
 
   for (const defenderType of championsTypes) {
+    const defenderTypeIds = [toTypeId(defenderType.name)];
     let maxMultiplier = 0;
     const bestAttackers: BestAttackerEntry[] = [];
 
     for (const member of members) {
-      for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(toTypeId(effectiveType), [
-          toTypeId(defenderType.name),
-        ]);
+      for (const { move, effectiveType, effectiveTypeId } of member.attackingMoves) {
+        const multiplier = typeEffectiveness(effectiveTypeId, defenderTypeIds);
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
@@ -443,15 +448,13 @@ export function analyzePartyCoverage(
   let dualTypeUncoveredCount = 0;
 
   for (const { types, examplePokemon } of dualTypeMap.values()) {
+    const defenderTypeIds = types.map(toTypeId);
     let maxMultiplier = 0;
     const bestAttackers: BestAttackerEntry[] = [];
 
     for (const member of members) {
-      for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(
-          toTypeId(effectiveType),
-          types.map(toTypeId),
-        );
+      for (const { move, effectiveType, effectiveTypeId } of member.attackingMoves) {
+        const multiplier = typeEffectiveness(effectiveTypeId, defenderTypeIds);
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
