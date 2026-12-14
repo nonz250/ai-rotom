@@ -1,5 +1,5 @@
 {
-  "note": "設計的に不変であるべき代表ケース (特殊技)。dist bundle からの応答を scratch 起動で初回採取した値。@smogon/calc Gen 0 (Champions) + pokemon.json overrides の計算が変化したときのみ更新する。変更時は PR 説明で根拠を示すこと。",
+  "note": "設計的に不変であるべき代表ケース (特殊技)。dist bundle からの応答を scratch 起動で初回採取した値。新しい計算機の計算が変化したときのみ更新する。変更時は PR 説明で根拠を示すこと。",
   "input": {
     "attacker": { "name": "ギャラドス" },
     "defender": { "name": "リザードン" },
@@ -10,7 +10,7 @@
       "content": [
         {
           "type": "text",
-          "text": "{\"attacker\":\"Gyarados\",\"defender\":\"Charizard\",\"move\":\"Surf\",\"damage\":[80,80,80,84,84,84,86,86,86,90,90,90,92,92,92,96],\"min\":80,\"max\":96,\"minPercent\":52.3,\"maxPercent\":62.7,\"koChance\":\"guaranteed 2HKO\",\"description\":\"0 SpA Gyarados Surf vs. 0 HP / 0 SpD Charizard: 80-96 (52.2 - 62.7%) -- guaranteed 2HKO\",\"hasNoEffect\":false,\"moveType\":\"Water\",\"typeMultiplier\":2,\"isStab\":true,\"effectivePowerMultiplier\":3}"
+          "text": "{\"attacker\":\"Gyarados\",\"defender\":\"Charizard\",\"move\":\"Surf\",\"damage\":[80,80,80,84,84,84,86,86,86,90,90,90,92,92,92,96],\"min\":80,\"max\":96,\"minPercent\":52.3,\"maxPercent\":62.7,\"koChance\":\"確定 2 発\",\"description\":\"ギャラドス の なみのり → リザードン: 80 - 96 (52.3% - 62.7%) 確定 2 発\",\"hasNoEffect\":false,\"moveType\":\"Water\",\"typeMultiplier\":2,\"isStab\":true,\"effectivePowerMultiplier\":3}"
         },
         {
           "type": "text",

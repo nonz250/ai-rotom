@@ -2,7 +2,7 @@ import { afterEach, describe, it, expect, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { damageCalculator } from "./calc/damage-calculator";
+import * as moveDamage from "./calc/move-damage";
 import { createCoreServer } from "./core-server";
 import { CORE_INSTRUCTIONS, SERVER_INSTRUCTIONS } from "./instructions";
 import { createServer } from "./server";
@@ -121,7 +121,7 @@ describe("ツールのエラー応答", () => {
   });
 
   it("ダメ計エンジンが TypeError を投げても、その文面は返さず固定の文面を返す", async () => {
-    vi.spyOn(damageCalculator, "calculate").mockImplementation(() => {
+    vi.spyOn(moveDamage, "calculateMoveDamage").mockImplementation(() => {
       throw new TypeError("Cannot read properties of undefined (reading 'species')");
     });
 
@@ -132,7 +132,7 @@ describe("ツールのエラー応答", () => {
   });
 
   it("ダメ計エンジンが Error 以外の値を投げても固定の文面を返す", async () => {
-    vi.spyOn(damageCalculator, "calculate").mockImplementation(() => {
+    vi.spyOn(moveDamage, "calculateMoveDamage").mockImplementation(() => {
       throw "engine exploded";
     });
 

@@ -10,7 +10,7 @@
       "content": [
         {
           "type": "text",
-          "text": "{\"attacker\":\"Metagross\",\"defender\":\"Garchomp\",\"move\":\"Gyro Ball\",\"damage\":[58,60,60,61,61,63,63,64,64,66,66,67,67,69,69,70],\"min\":58,\"max\":70,\"minPercent\":31.7,\"maxPercent\":38.3,\"koChance\":\"94.9% chance to 3HKO\",\"description\":\"0 Atk Metagross Gyro Ball (77 BP) vs. 0 HP / 0 Def Garchomp: 58-70 (31.6 - 38.2%) -- 94.9% chance to 3HKO\",\"hasNoEffect\":false,\"moveType\":\"Steel\",\"typeMultiplier\":1,\"isStab\":true,\"effectivePowerMultiplier\":1.5}"
+          "text": "{\"attacker\":\"Metagross\",\"defender\":\"Garchomp\",\"move\":\"Gyro Ball\",\"damage\":[58,60,60,61,61,63,63,64,64,66,66,67,67,69,69,70],\"min\":58,\"max\":70,\"minPercent\":31.7,\"maxPercent\":38.3,\"koChance\":\"確定 4 発 / 乱数 3 発 (94.9%)\",\"description\":\"メタグロス の ジャイロボール → ガブリアス: 58 - 70 (31.7% - 38.3%) 確定 4 発 / 乱数 3 発 (94.9%)\",\"hasNoEffect\":false,\"moveType\":\"Steel\",\"typeMultiplier\":1,\"isStab\":true,\"effectivePowerMultiplier\":1.5}"
         },
         {
           "type": "text",
