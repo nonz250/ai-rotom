@@ -15,11 +15,4 @@ export default defineConfig({
   banner: {
     js: "#!/usr/bin/env node",
   },
-  // バンドルした計算エンジンの MIT ライセンスの表示を配布物に残す。
-  copy: [
-    {
-      from: "../../vendor/smogon-calc/LICENSE",
-      rename: "LICENSE.smogon-calc",
-    },
-  ],
 });

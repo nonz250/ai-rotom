@@ -7,7 +7,7 @@
 #   2. Extract and inspect the tarball's static structure
 #      - package.json must declare every expected runtime dependency
 #      - top-level entries must match the expected shipping list exactly
-#      - LICENSE and dist/LICENSE.smogon-calc must be shipped
+#      - LICENSE must be shipped
 #   3. `npm install` the tarball into a fresh scratch project to confirm the
 #      package is installable as-is
 #   4. Start the installed bin to confirm its external dependencies resolve
@@ -47,7 +47,6 @@ readonly EXPECTED_TOP_LEVEL_ENTRIES=(
 
 readonly REQUIRED_LICENSE_FILES=(
   'LICENSE'
-  'dist/LICENSE.smogon-calc'
 )
 
 # 起動後この秒数だけ生存していれば、依存解決は通ったと判断する。
