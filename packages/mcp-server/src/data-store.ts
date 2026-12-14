@@ -162,11 +162,6 @@ export const typesById: ReadonlyMap<string, TypeEntry> = new Map(
   championsTypes.map((t) => [t.id, t]),
 );
 
-/**
- * Showdown 慣例の ID 変換（toID 相当）。
- * 英語名から kebab-case 小文字の ID に変換する。
- * 例: "Charizard-Mega-X" → "charizardmegax", "Acid Spray" → "acidspray"
- */
 export function toDataId(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
