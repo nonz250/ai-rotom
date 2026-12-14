@@ -182,7 +182,7 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[0].damageEstimate).toBeNull();
   });
 
-  it("技構成に、前の計算エンジンだけが持たない技（はたく）を指定しても計算し、先制技も技構成に揃う", async () => {
+  it("前の計算エンジンだけが持たないはたくを技構成に指定しても計算し、先制技も技構成にそろう", async () => {
     for (const args of [
       { myParty: [{ name: "ミミッキュ", moves: ["はたく", "かげうち"] }] },
       { myParty: [{ name: "ミミッキュ" }], moves: { ミミッキュ: ["はたく", "かげうち"] } },
@@ -304,7 +304,7 @@ describe("calculateDamageForMatchup", () => {
       expect(ratio).toBeLessThan(SPREAD_MOVE_DOUBLES_MULTIPLIER + TOLERANCE);
     });
 
-    it("単体技 (れいとうビーム) はダブル指定でもダメージが変わらない", () => {
+    it("単体技のれいとうビームはダブル指定でもダメージが変わらない", () => {
       expect(maxDamage("リザードン", charizardId, "ガブリアス", "Ice Beam", "doubles")).toBe(
         maxDamage("リザードン", charizardId, "ガブリアス", "Ice Beam", "singles"),
       );
