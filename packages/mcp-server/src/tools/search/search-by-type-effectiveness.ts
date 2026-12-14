@@ -1,11 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Generations } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
-import {
-  nameInputSchema,
-  calculateTypeEffectiveness,
-  UserFacingError,
-} from "@ai-rotom/shared";
+import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
+import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
 import {
   championsLearnsets,
   championsPokemon,
@@ -15,8 +10,6 @@ import {
   type PokemonEntry,
 } from "../../data-store.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-
-const CHAMPIONS_GEN_NUM = 0;
 
 /** 半減以下（=0.5 倍以下）判定のしきい値 */
 const RESIST_THRESHOLD = 0.5;
@@ -34,7 +27,8 @@ const TOOL_NAME = "search_pokemon_by_type_effectiveness";
 const TOOL_DESCRIPTION =
   "タイプ相性条件でポケモンを逆引き検索する。"
   + "指定タイプを半減/無効/弱点で受けるポケモンや、指定タイプの攻撃技を覚えるポケモンを絞り込める。"
-  + "複数条件の AND 指定が可能。対策ポケモン探しやパーティ構築に使用する。ポケモンチャンピオンズ対応。";
+  + "複数条件の AND 指定が可能。対策ポケモン探しやパーティ構築に使用する。ポケモンチャンピオンズ対応。"
+  + "半減・無効・弱点の倍率はタイプだけで決まる値で、特性・持ち物・技の仕様は見ない。";
 
 const inputSchema = {
   resistsType: nameInputSchema
@@ -101,20 +95,11 @@ function resolveTypeNameEn(input: string): string {
   throw new UserFacingError(`タイプ「${input}」が見つかりません。`);
 }
 
-/**
- * 攻撃タイプ名 → 防御側タイプ配列への複合倍率を算出する。
- * 2 タイプ複合は効果倍率を掛け合わせる（@smogon/calc 標準挙動）。
- */
 function calcDefensiveMultiplier(
-  attackTypeName: string,
+  attackType: TypeId,
   defenderTypes: readonly string[],
-  gen: ReturnType<typeof Generations.get>,
 ): number {
-  return calculateTypeEffectiveness(
-    gen,
-    attackTypeName as TypeName,
-    defenderTypes as readonly TypeName[],
-  );
+  return typeEffectiveness(attackType, defenderTypes.map(toTypeId));
 }
 
 /**
@@ -155,19 +140,17 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
         );
       }
 
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-
       const resistsTypeEn
         = args.resistsType !== undefined
-          ? resolveTypeNameEn(args.resistsType)
+          ? toTypeId(resolveTypeNameEn(args.resistsType))
           : null;
       const immuneToTypeEn
         = args.immuneToType !== undefined
-          ? resolveTypeNameEn(args.immuneToType)
+          ? toTypeId(resolveTypeNameEn(args.immuneToType))
           : null;
       const weakToTypeEn
         = args.weakToType !== undefined
-          ? resolveTypeNameEn(args.weakToType)
+          ? toTypeId(resolveTypeNameEn(args.weakToType))
           : null;
       const hasAttackingTypeEn
         = args.hasAttackingType !== undefined
@@ -181,14 +164,14 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // resistsType: 0.5 倍以下で受ける
         if (resistsTypeEn !== null) {
-          const m = calcDefensiveMultiplier(resistsTypeEn, entry.types, gen);
+          const m = calcDefensiveMultiplier(resistsTypeEn, entry.types);
           if (m > RESIST_THRESHOLD) continue;
           matchedEffectiveness = m;
         }
 
         // immuneToType: 完全無効
         if (immuneToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(immuneToTypeEn, entry.types, gen);
+          const m = calcDefensiveMultiplier(immuneToTypeEn, entry.types);
           if (m !== IMMUNITY_MULTIPLIER) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;
@@ -197,7 +180,7 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // weakToType: 2 倍以上で受ける
         if (weakToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(weakToTypeEn, entry.types, gen);
+          const m = calcDefensiveMultiplier(weakToTypeEn, entry.types);
           if (m < WEAKNESS_THRESHOLD) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;
