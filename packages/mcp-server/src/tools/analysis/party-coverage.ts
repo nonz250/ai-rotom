@@ -1,13 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Generations } from "@smogon/calc";
 import type { TypeName } from "@smogon/calc/dist/data/interface";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
   movesByPokemonSchema,
   applyOffensiveTypeOverride,
-  calculateTypeEffectiveness,
   pokemonSchema,
   type PokemonInput,
   UserFacingError,
@@ -24,14 +22,13 @@ import {
   type PokemonEntry,
   type TypeEntry,
 } from "../../data-store.js";
+import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
 import {
   abilityNameResolver,
   moveNameResolver,
   pokemonNameResolver,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-
-const CHAMPIONS_GEN_NUM = 0;
 
 /** 複合タイプを構成するタイプ数 */
 const DUAL_TYPE_COUNT = 2;
@@ -264,34 +261,6 @@ function normalizeMovesMap(
 }
 
 /**
- * 攻撃タイプ → 単一防御タイプへの倍率を計算する。
- */
-function getEffectivenessForDefenderType(
-  attackTypeName: string,
-  defenderTypeName: string,
-  gen: ReturnType<typeof Generations.get>,
-): number {
-  return calculateTypeEffectiveness(gen, attackTypeName as TypeName, [
-    defenderTypeName as TypeName,
-  ]);
-}
-
-/**
- * 攻撃タイプ → 複合防御タイプへの倍率を計算する。
- */
-function getEffectivenessForDualTypes(
-  attackTypeName: string,
-  defenderTypes: readonly [string, string],
-  gen: ReturnType<typeof Generations.get>,
-): number {
-  return calculateTypeEffectiveness(
-    gen,
-    attackTypeName as TypeName,
-    defenderTypes as readonly TypeName[],
-  );
-}
-
-/**
  * 実在する複合タイプ（データ内に 1 匹以上存在するタイプ組合せ）の集合を構築する。
  * 対称性解消のため、キーは英名辞書順の 2 タイプを `/` で連結した文字列とする。
  *
@@ -393,7 +362,6 @@ function updateBestAttackers(
 export function analyzePartyCoverage(
   args: AnalyzePartyCoverageInput,
 ): PartyCoverageOutput {
-  const gen = Generations.get(CHAMPIONS_GEN_NUM);
   const movesMap = normalizeMovesMap(args.moves);
 
   const members: PrecomputedMember[] = [];
@@ -440,11 +408,9 @@ export function analyzePartyCoverage(
 
     for (const member of members) {
       for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = getEffectivenessForDefenderType(
-          effectiveType,
-          defenderType.name,
-          gen,
-        );
+        const multiplier = typeEffectiveness(toTypeId(effectiveType), [
+          toTypeId(defenderType.name),
+        ]);
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
@@ -482,7 +448,10 @@ export function analyzePartyCoverage(
 
     for (const member of members) {
       for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = getEffectivenessForDualTypes(effectiveType, types, gen);
+        const multiplier = typeEffectiveness(
+          toTypeId(effectiveType),
+          types.map(toTypeId),
+        );
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
