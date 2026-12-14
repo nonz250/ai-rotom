@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { comparePartiesAnalysis } from "./compare-parties";
 
 /**
@@ -190,6 +191,46 @@ describe("comparePartiesAnalysis", () => {
     });
   });
 
+  describe("素早さの実数値", () => {
+    it("性格の補正と素早さの能力ポイントを実数値に反映する (ようき・32 のガブリアスは 169、ゆうかん・0 は 109)", () => {
+      const JOLLY_MAX_SPEED = 169;
+      const BRAVE_NO_SP_SPEED = 109;
+      const out = comparePartiesAnalysis({
+        partyA: [{ name: "ガブリアス", nature: "ようき", evs: { spe: MAX_STAT_POINT_PER_STAT } }],
+        partyB: [{ name: "ガブリアス", nature: "ゆうかん" }],
+      });
+      expect(out.partyA.speedStats.max).toBe(JOLLY_MAX_SPEED);
+      expect(out.partyB.speedStats.max).toBe(BRAVE_NO_SP_SPEED);
+    });
+
+    it("素早さ以外の能力ポイントは素早さの実数値に影響しない", () => {
+      const NEUTRAL_NO_SP_SPEED = 122;
+      const out = comparePartiesAnalysis({
+        partyA: [{ name: "ガブリアス", evs: { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT } }],
+        partyB: [GARCHOMP],
+      });
+      expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
+    });
+
+    it("特性・持ち物・ランク補正は素早さに含めず、存在しない特性や持ち物でもエラーにしない", () => {
+      const NEUTRAL_NO_SP_SPEED = 122;
+      const SPEED_BOOST = 2;
+      const out = comparePartiesAnalysis({
+        partyA: [
+          {
+            name: "ガブリアス",
+            ability: "存在しない特性",
+            item: "こだわりスカーフ",
+            boosts: { spe: SPEED_BOOST },
+          },
+        ],
+        partyB: [{ name: "ガブリアス", item: "存在しない持ち物" }],
+      });
+      expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
+      expect(out.partyB.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
+    });
+  });
+
   describe("エラー系", () => {
     it("存在しないポケモン名を含むとエラー + サジェスト", () => {
       expect(() =>
@@ -198,6 +239,24 @@ describe("comparePartiesAnalysis", () => {
           partyB: [CHARIZARD],
         }),
       ).toThrow(/ポケモン「ソニック」が見つかりません/);
+    });
+
+    it("存在しない性格を含むとエラー + サジェスト", () => {
+      expect(() =>
+        comparePartiesAnalysis({
+          partyA: [{ name: "リザードン", nature: "ようきな" }],
+          partyB: [CHARIZARD],
+        }),
+      ).toThrow(/性格「ようきな」が見つかりません/);
+    });
+
+    it("計算機が持たないイッカネズミ(4ひきかぞく) は素早さを出せないので未対応のエラーになる", () => {
+      expect(() =>
+        comparePartiesAnalysis({
+          partyA: [{ name: "イッカネズミ(4ひきかぞく)" }],
+          partyB: [CHARIZARD],
+        }),
+      ).toThrow("ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。");
     });
   });
 

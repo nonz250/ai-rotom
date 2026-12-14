@@ -1,6 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Generations, Pokemon } from "@smogon/calc";
 import {
   baseStatsTotal,
   collectPartyResistanceTypes,
@@ -20,24 +19,20 @@ import {
   toDataId,
   type PokemonEntry,
 } from "../../data-store.js";
-import {
-  natureNameResolver,
-  pokemonNameResolver,
-} from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { resolvePokemon, resolvePokemonName } from "../../calc/damage-input.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
-const CHAMPIONS_GEN_NUM = 0;
-
-/** 性格未指定時の既定 (無補正性格) */
-const DEFAULT_NATURE_EN = "Serious";
+const NO_STAT_POINT = 0;
 
 const TOOL_NAME = "compare_parties";
 const TOOL_DESCRIPTION =
   "2 つのパーティ (A / B) の統計差分を比較する。メンバー差分・タイプ分布・弱点/耐性/カバレッジ集合・素早さ分布・種族値合計の構造化データを 1 コールで返す。"
   + " パーティ改修案の比較や入れ替え検討に使用する。優劣判定は行わず、差分データのみを返す (解釈は AI 側の責務)。"
-  + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。ポケモンチャンピオンズ対応。";
+  + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
+  + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。計算エンジンが未対応のポケモンを含めるとエラーになる。"
+  + "ポケモンチャンピオンズ対応。";
 
 const labelsSchema = z
   .object({
@@ -132,25 +127,8 @@ interface ResolvedMember {
   memberRef: MemberRef;
 }
 
-/**
- * ポケモン名を pokemon.json のエントリに解決する。
- * 未登録名は類似候補付きエラーを投げる。
- */
 function resolvePokemonEntry(name: string): PokemonEntry {
-  const englishName =
-    pokemonNameResolver.toEnglish(name) ??
-    (pokemonNameResolver.hasEnglishName(name) ? name : null);
-
-  if (englishName === null) {
-    const suggestions = pokemonNameResolver.suggestSimilar(name);
-    const suggestionMessage =
-      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-    throw new UserFacingError(
-      `ポケモン「${name}」が見つかりません。${suggestionMessage}`,
-    );
-  }
-
-  const entry = pokemonById.get(toDataId(englishName));
+  const entry = pokemonById.get(toDataId(resolvePokemonName(name)));
   if (entry === undefined) {
     throw new UserFacingError(`ポケモン「${name}」のデータが見つかりません。`);
   }
@@ -158,56 +136,15 @@ function resolvePokemonEntry(name: string): PokemonEntry {
 }
 
 /**
- * 性格名を英語に解決する。省略時は無補正性格。
+ * 特性・持ち物・状態異常・ランク補正は、素早さに効くものも含めて渡さない。
+ * build としての素早さを比べるためで、渡すと比較に使わない入力の誤りでも比較全体がエラーになる。
  */
-function resolveNatureName(nature: string | undefined): string {
-  if (nature === undefined) {
-    return DEFAULT_NATURE_EN;
-  }
-
-  const englishName = natureNameResolver.toEnglish(nature);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (natureNameResolver.hasEnglishName(nature)) {
-    return nature;
-  }
-
-  const suggestions = natureNameResolver.suggestSimilar(nature);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`性格「${nature}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
- * pokemon.json のエントリから @smogon/calc 用 overrides を組み立てる。
- */
-function buildSpeciesOverrides(
-  entry: PokemonEntry,
-): NonNullable<ConstructorParameters<typeof Pokemon>[2]>["overrides"] {
-  return {
-    types: entry.types,
-    baseStats: entry.baseStats,
-  } as NonNullable<ConstructorParameters<typeof Pokemon>[2]>["overrides"];
-}
-
-/**
- * 入力ポケモンの素早さ実数値を @smogon/calc で算出する。
- * ランク補正・状態異常は加味しない (build としての素早さ比較が目的のため)。
- */
-function calculateMemberSpeed(
-  input: PokemonInput,
-  entry: PokemonEntry,
-  gen: ReturnType<typeof Generations.get>,
-): number {
-  const natureEn = resolveNatureName(input.nature);
-  const pokemon = new Pokemon(gen, entry.name, {
-    nature: natureEn,
-    evs: { spe: input.evs?.spe ?? 0 },
-    overrides: buildSpeciesOverrides(entry),
-  });
-  return pokemon.stats.spe;
+function calculateMemberSpeed(input: PokemonInput): number {
+  return resolvePokemon({
+    name: input.name,
+    nature: input.nature,
+    evs: { spe: input.evs?.spe ?? NO_STAT_POINT },
+  }).pokemon.realStats.s;
 }
 
 function toMemberRef(entry: PokemonEntry): MemberRef {
@@ -237,9 +174,8 @@ function partyBaseStatsTotal(members: readonly ResolvedMember[]): number {
 function buildPartySummary(
   members: readonly ResolvedMember[],
   label: string | undefined,
-  gen: ReturnType<typeof Generations.get>,
 ): PartySummary {
-  const speeds = members.map((m) => calculateMemberSpeed(m.input, m.entry, gen));
+  const speeds = members.map((m) => calculateMemberSpeed(m.input));
   return {
     label: label ?? null,
     members: members.map((m) => m.memberRef),
@@ -378,13 +314,11 @@ export function comparePartiesAnalysis(args: {
   partyB: PokemonInput[];
   labels?: { partyA?: string; partyB?: string };
 }): PartyComparisonOutput {
-  const gen = Generations.get(CHAMPIONS_GEN_NUM);
-
   const membersA = resolveMembers(args.partyA);
   const membersB = resolveMembers(args.partyB);
 
-  const partyASummary = buildPartySummary(membersA, args.labels?.partyA, gen);
-  const partyBSummary = buildPartySummary(membersB, args.labels?.partyB, gen);
+  const partyASummary = buildPartySummary(membersA, args.labels?.partyA);
+  const partyBSummary = buildPartySummary(membersB, args.labels?.partyB);
 
   const memberTypesA = membersA.map((m) => m.entry.types);
   const memberTypesB = membersB.map((m) => m.entry.types);
