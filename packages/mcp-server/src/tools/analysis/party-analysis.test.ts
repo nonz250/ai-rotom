@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { championsTypes } from "../../data-store";
 import { registerPartyAnalysisTool, type PartyAnalysisOutput } from "./party-analysis";
 
 type TypeMultiplier = PartyAnalysisOutput["members"][number]["weaknesses"][number];
@@ -120,25 +121,28 @@ describe("analyze_party_weakness", () => {
   });
 
   describe("uncoveredTypes", () => {
-    it("リザードンだけのパーティは、ほのお・ひこうで抜群を取れない 13 タイプを返す", async () => {
+    it("リザードンだけのパーティは、ほのお・ひこうで抜群を取れない 13 タイプを types.json の並びで返す", async () => {
       const { uncoveredTypes } = await analyze([{ name: "Charizard" }]);
 
-      expect([...uncoveredTypes].sort()).toEqual(
-        [
-          "Dark",
-          "Dragon",
-          "Electric",
-          "Fairy",
-          "Fire",
-          "Flying",
-          "Ghost",
-          "Ground",
-          "Normal",
-          "Poison",
-          "Psychic",
-          "Rock",
-          "Water",
-        ].sort(),
+      const charizardUncovered = new Set([
+        "Dark",
+        "Dragon",
+        "Electric",
+        "Fairy",
+        "Fire",
+        "Flying",
+        "Ghost",
+        "Ground",
+        "Normal",
+        "Poison",
+        "Psychic",
+        "Rock",
+        "Water",
+      ]);
+
+      expect(uncoveredTypes).toHaveLength(charizardUncovered.size);
+      expect(uncoveredTypes).toEqual(
+        championsTypes.map((type) => type.name).filter((type) => charizardUncovered.has(type)),
       );
     });
   });
