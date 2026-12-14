@@ -10,8 +10,6 @@ import { pokemonById, toDataId, type BaseStats } from "../../data-store.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
-const DEFAULT_NATURE_EN = "Serious";
-
 const TOOL_NAME = "calculate_stats";
 const TOOL_DESCRIPTION =
   "ポケモンの実数値を計算する。種族値・性格・能力ポイントから各ステータスの実数値を算出する。"
@@ -67,10 +65,7 @@ export function registerStatsCalculationTool(server: McpServer): void {
           );
         }
 
-        const natureEn =
-          args.nature === undefined
-            ? DEFAULT_NATURE_EN
-            : natureNameResolver.toEnglish(args.nature) ?? args.nature;
+        const natureEn = resolved.natureEnglishName;
         const nameJa = entry.nameJa ?? entry.name;
         const natureJa =
           natureNameResolver.toJapanese(natureEn) ?? natureEn;
