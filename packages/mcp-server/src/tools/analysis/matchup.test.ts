@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import { registerMatchupTool } from "./matchup";
 
 type ToolHandler = (
@@ -38,6 +39,23 @@ async function analyzeMatchup(args: unknown) {
 async function analyzeMatchupOutput(args: unknown) {
   const { text } = await analyzeMatchup(args);
   return JSON.parse(text);
+}
+
+async function calculateAllMovesResults(args: unknown) {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      if (name === "calculate_damage_all_moves") handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  const res = await handler!(args);
+  return JSON.parse(res.content[0].text).results;
+}
+
+function withoutDescription(attacks: { description?: string }[]) {
+  return attacks.map(({ description: _description, ...rest }) => rest);
 }
 
 function moveNames(attacks: { move: string }[]): string[] {
@@ -98,7 +116,7 @@ describe("analyze_matchup のダメージ", () => {
   const HALF_EFFECTIVE = 0.5;
   const QUAD_EFFECTIVE = 4;
 
-  it("技ごとの結果は calculate_damage_all_moves と同じダメージ割合と日本語の確定数の要約で、乱数配列を含まず、説明文は最大打点の技にだけ付く", async () => {
+  it("技ごとの結果はダメージ割合と日本語の確定数の要約で、乱数配列を含まず、説明文は最大打点の技にだけ付く", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん"] },
       pokemon2: { name: "メタグロス", ability: "クリアボディ", moves: ["コメットパンチ", "しねんのずつき"] },
@@ -119,6 +137,23 @@ describe("analyze_matchup のダメージ", () => {
       maxPercent: EARTHQUAKE_MAX_PERCENT,
       koChance: "確定 2 発",
     });
+  });
+
+  it("双方の技ごとの結果は、calculate_damage_all_moves の results と順番ごとに同じで、最大打点の技の説明文も同じになる", async () => {
+    const garchomp = { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん", "アイアンヘッド"] };
+    const mimikyu = { name: "ミミッキュ" };
+    const conditions = { weather: "すなあらし" };
+
+    const output = await analyzeMatchupOutput({ pokemon1: garchomp, pokemon2: mimikyu, conditions });
+    const garchompResults = await calculateAllMovesResults({ attacker: garchomp, defender: mimikyu, conditions });
+    const mimikyuResults = await calculateAllMovesResults({ attacker: mimikyu, defender: garchomp, conditions });
+
+    expect(garchompResults.length).toBeGreaterThan(0);
+    expect(mimikyuResults.length).toBeGreaterThan(0);
+    expect(withoutDescription(output.pokemon1Attacks)).toEqual(withoutDescription(garchompResults));
+    expect(withoutDescription(output.pokemon2Attacks)).toEqual(withoutDescription(mimikyuResults));
+    expect(output.pokemon1Attacks[0].description).toBe(garchompResults[0].description);
+    expect(output.pokemon2Attacks[0].description).toBe(mimikyuResults[0].description);
   });
 
   it("各技にタイプ・タイプ一致・相性倍率と、それらを掛けた倍率が付く", async () => {
