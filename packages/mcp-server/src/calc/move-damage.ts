@@ -62,12 +62,16 @@ const TARGET_REMAINING_HP_POWER: ReadonlySet<string> = new Set([
   "target-remaining-hp-ratio-120",
 ]);
 
+/** 持ち物で威力が決まる技。使うと持ち物がなくなるので、2 回目は使えない。 */
+const HELD_ITEM_HIT_POWER = "held-item";
+
 /** 2 発目のダメージが 1 発目と変わり、同じダメージを繰り返す前提で確定数を数えられない技か。 */
 function isDamageChangingOnRepeat(moveId: MoveId, moveEnglishName: string): boolean {
-  const powerFormula = getMoves(moveId)?.powerFormula;
+  const move = getMoves(moveId);
   return (
     isDamageNotRepeatable(moveEnglishName) ||
-    (powerFormula !== undefined && TARGET_REMAINING_HP_POWER.has(powerFormula))
+    (move?.powerFormula !== undefined && TARGET_REMAINING_HP_POWER.has(move.powerFormula)) ||
+    move?.hitPowerFormula === HELD_ITEM_HIT_POWER
   );
 }
 

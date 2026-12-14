@@ -365,6 +365,16 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
     },
   );
 
+  it("なげつけるは使うと持ち物がなくなるので、1 発で倒せないなら確定数を出さない", async () => {
+    // くろいてっきゅうを投げると威力 130 で、カビゴンに 36.6% - 43.4% を与える。
+    const { output } = await allMoves({
+      attacker: { name: "ガブリアス", item: "くろいてっきゅう", moves: ["なげつける"] },
+      defender: { name: "カビゴン" },
+    });
+
+    expect(output.results[0].koChance).toBe("");
+  });
+
   it("にぎりつぶすで 1 発で倒せるかが乱数で決まるなら、乱数 1 発を出す", async () => {
     // いじっぱりで攻撃に 32 振ったレジギガスのにぎりつぶすは、満タンのフーディンに 93.1% - 110.8% を与える。
     const { output } = await allMoves({
