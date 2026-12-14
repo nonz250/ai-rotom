@@ -7,7 +7,7 @@ import {
 } from "@ai-rotom/shared";
 import { natureNameResolver } from "../../name-resolvers.js";
 import { pokemonById, toDataId, type BaseStats } from "../../data-store.js";
-import { resolvePokemon } from "../../calc/damage-input.js";
+import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "calculate_stats";
@@ -69,7 +69,6 @@ export function registerStatsCalculationTool(server: McpServer): void {
         const nameJa = entry.nameJa ?? entry.name;
         const natureJa =
           natureNameResolver.toJapanese(natureEn) ?? natureEn;
-        const { realStats } = resolved.pokemon;
 
         const used =
           evs.hp + evs.atk + evs.def + evs.spa + evs.spd + evs.spe;
@@ -81,14 +80,7 @@ export function registerStatsCalculationTool(server: McpServer): void {
           natureJa,
           baseStats: { ...entry.baseStats },
           evs,
-          actualStats: {
-            hp: realStats.h,
-            atk: realStats.a,
-            def: realStats.b,
-            spa: realStats.c,
-            spd: realStats.d,
-            spe: realStats.s,
-          },
+          actualStats: realStatsOf(resolved),
           statPoints: {
             used,
             remaining: MAX_STAT_POINT_TOTAL - used,
