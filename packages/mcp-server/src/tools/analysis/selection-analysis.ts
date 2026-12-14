@@ -200,7 +200,7 @@ export function registerSelectionAnalysisTool(
       const movesMap = resolveMovesMap(args.moves);
 
       // battleFormat (トップレベル) を conditions に詰め直してダメ計に伝える。
-      // これがないとダブルの補正 (AoE 技 ×0.75 等) が効かない。
+      // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。
       const damageConditions: ConditionsInput = {
         battleFormat: args.battleFormat,
       };
