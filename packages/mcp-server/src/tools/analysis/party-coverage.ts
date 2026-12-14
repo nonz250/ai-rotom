@@ -313,6 +313,12 @@ export interface AnalyzePartyCoverageInput {
   moves?: Record<string, string[]>;
 }
 
+interface PrecomputedAttackingMove {
+  move: MoveEntry;
+  effectiveType: TypeName;
+  effectiveTypeId: TypeId;
+}
+
 /**
  * 攻撃技の effectiveType を前計算済みのパーティメンバー。
  *
@@ -320,12 +326,6 @@ export interface AnalyzePartyCoverageInput {
  * を参照できるよう、`attackingTypesSet` 構築時に一度だけ算出しておく。
  * `ability` は effectiveType に吸収されるためここでは保持しない。
  */
-interface PrecomputedAttackingMove {
-  move: MoveEntry;
-  effectiveType: TypeName;
-  effectiveTypeId: TypeId;
-}
-
 interface PrecomputedMember {
   entry: PokemonEntry;
   attackingMoves: PrecomputedAttackingMove[];
