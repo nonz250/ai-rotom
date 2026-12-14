@@ -154,12 +154,16 @@ describe("get_pokemon_summary", () => {
       expect(profile.byType).toHaveLength(0);
     });
 
-    it("物理・特殊・変化の内訳の合計は、覚える技の数を超えない", async () => {
+    it("ガブリアスの攻撃技をタイプ別に数え、ドラゴン技とじめん技を含み、変化技はタイプ別に数えない", async () => {
       const { learnableMoves } = await getSummary("Garchomp");
       const { physical, special, status } = learnableMoves.byCategory;
+      const byTypeTotal = learnableMoves.byType.reduce((sum, t) => sum + t.count, 0);
 
-      expect(physical + special + status).toBeGreaterThan(0);
-      expect(physical + special + status).toBeLessThanOrEqual(learnableMoves.count);
+      expect(learnableMoves.byType.map((t) => t.type)).toEqual(
+        expect.arrayContaining(["Dragon", "Ground"]),
+      );
+      expect(status).toBeGreaterThan(0);
+      expect(byTypeTotal).toBe(physical + special);
     });
   });
 
