@@ -67,7 +67,7 @@ export interface DamageCalcResult {
   moveType: string;
   /**
    * 防御側複合タイプに対する相性倍率 (0/0.25/0.5/1/2/4)。
-   * 新しい計算機で計算するツールでは、特性や技の仕様による無効と、技の失敗で効かないときも 0 にする。
+   * 特性や技の仕様による無効と、技の失敗で効かないときも 0 にする。
    */
   typeMultiplier: number;
   /**

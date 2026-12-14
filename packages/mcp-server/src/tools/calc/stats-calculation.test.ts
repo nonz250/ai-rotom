@@ -110,9 +110,6 @@ describe("calculate_stats logic", () => {
       // upstream @smogon/calc 側も 0.11.0 リリース後の master 更新で同値に
       // 揃ったため、override 経由と非経由の両者は同じ実数値になる。
       // upstream が将来再び乖離した場合、後段の equality アサーションで検知する。
-      // override 機構自体が値を反映する動作確認は
-      // packages/mcp-server/src/calc/damage-calculator.test.ts の
-      // "should apply pokemon.json overrides" 側で担保している。
       const STARMIE_MEGA_BASE_ATK = 100;
       const entry = pokemonById.get(toDataId("Starmie-Mega"))!;
       expect(entry.baseStats.atk).toBe(STARMIE_MEGA_BASE_ATK);
