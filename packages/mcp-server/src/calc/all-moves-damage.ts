@@ -9,7 +9,7 @@ import { calculateMoveDamage, isDamageTakenOrStockpileMove } from "./move-damage
 const NO_DAMAGE = 0;
 
 /** 技構成の指定にある技を英語名にそろえる。データにない名前と、計算機が持たない攻撃技はエラーにする。 */
-function resolveSpecifiedMoveNames(moves: readonly string[]): string[] {
+export function resolveSpecifiedMoveNames(moves: readonly string[]): string[] {
   const names = moves.map((name) => {
     const englishName = resolveMoveName(name);
     if (movesById.get(toDataId(englishName))?.category !== "Status") {
