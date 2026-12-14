@@ -10,7 +10,6 @@ import {
   summarizeMoveDamages,
 } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
-import { damageCalculator } from "../../calc/damage-calculator.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import { resolvePokemonName } from "../../calc/damage-input.js";
@@ -32,29 +31,37 @@ const damageCalcInputSchema = {
   conditions: conditionsSchema.optional().describe("バトル条件"),
 };
 
+/**
+ * 新しい計算機で計算するダメージ計算のツールに共通する、ツールが受け取らない条件で決まる技と特性の前提。
+ * ツールごとに書き写すと、前提を変えたときにツールによって説明がずれる。
+ */
+function describeDamageAssumptions(damageField: string): string {
+  return (
+    `当たる回数が変わる連続技は、${damageField}と koChance を最小の回数が当たる前提で出し、攻撃側がスキルリンクなら最大の回数で出す。`
+    + "ふくろだたきは手持ちを使用者 1 匹とみなし、ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなして出す。"
+    + "シェルアームズはいつも特殊技として、スロースタートは攻撃と素早さが半分の前提で出す。"
+    + "メテオビーム・エレクトロビームのためで上がる特攻と、とくじょう・ダウンロードで場に出たときに上がるランクは足さないので、見込むなら boosts で指定する。"
+    + `しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になるが、${damageField}と koChance には含まない。`
+    + "koChance は技を使う回数で数えた確定数で、天候やたべのこしなどターンの経過による増減は含めない。"
+    + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレスは 2 発目のダメージが変わり、なげつけるは使うと持ち物がなくなるので、koChance は 1 発で倒せるときの確定 1 発か乱数 1 発だけを出し、1 発で倒せなければ空にする。"
+  );
+}
+
+const CANDIDATE_MOVES_DESCRIPTION =
+  "moves を省略すると覚える攻撃技すべてを計算し、固定ダメージと一撃必殺の技と、計算エンジンが持たない技は含めない。計算エンジンが持たない技を moves に指定するとエラーになる。覚える技のデータがないフォルムは、すべての攻撃技を計算する。"
+  + "変化技、受けたダメージやたくわえた回数で決まる技、ダメージを与えられない技は、moves に指定しても結果に含めない。受けたダメージやたくわえた回数で決まる技は、カウンター・ミラーコート・メタルバースト・ほうふく・はきだす。";
+
 const SINGLE_TOOL_NAME = "calculate_damage_single";
 const SINGLE_TOOL_DESCRIPTION =
   "ポケモンのダメージ計算を行うツール。攻撃側ポケモンの指定した1技が防御側ポケモンに与えるダメージを計算する。ポケモンチャンピオンズ (Pokemon Champions) の対戦仕様に対応。重要: 能力ポイント(evs) は各ステ 0-32・合計 0-66 で指定すること (従来の努力値 252/510 上限ではない)。レベル 50・個体値 31 固定。育成データは省略可能で、省略時はデフォルト値で計算される。正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
-  + "damage は技 1 回で与えるダメージの乱数 16 個。当たる回数が変わる連続技は、damage と koChance を最小の回数が当たる前提で出し、攻撃側がスキルリンクなら最大の回数で出す。"
-  + "ふくろだたきは手持ちを使用者 1 匹とみなし、ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなして出す。"
-  + "シェルアームズはいつも特殊技として、スロースタートは攻撃と素早さが半分の前提で出す。"
-  + "メテオビーム・エレクトロビームのためで上がる特攻と、とくじょう・ダウンロードで場に出たときに上がるランクは足さないので、見込むなら boosts で指定する。"
-  + "しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になるが、damage と koChance には含まない。"
-  + "koChance は技を使う回数で数えた確定数で、天候やたべのこしなどターンの経過による増減は含めない。"
-  + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレスは 2 発目のダメージが変わり、なげつけるは使うと持ち物がなくなるので、koChance は 1 発で倒せるときの確定 1 発か乱数 1 発だけを出し、1 発で倒せなければ空にする。";
+  + "damage は技 1 回で与えるダメージの乱数 16 個。"
+  + describeDamageAssumptions("damage ");
 
 const ALL_MOVES_TOOL_NAME = "calculate_damage_all_moves";
 const ALL_MOVES_TOOL_DESCRIPTION =
   "ポケモン対戦で攻撃側ポケモンの全攻撃技のダメージを一括計算する。どの技が最も有効かを比較するときに使用する。技ごとの結果はタイプ・相性・ダメージ割合・確定数の要約で、乱数の内訳は含まない。ダメージと確定数を要約した説明文は最大打点の技にだけ付き、特性や持ち物は含まない。1 技の詳しい結果は calculate_damage_single で確認する。ポケモンチャンピオンズ対応。正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
-  + "moves を省略すると覚える攻撃技すべてを計算し、固定ダメージと一撃必殺の技と、計算エンジンが持たない技は含めない。計算エンジンが持たない技を moves に指定するとエラーになる。覚える技のデータがないフォルムは、すべての攻撃技を計算する。"
-  + "変化技、受けたダメージやたくわえた回数で決まる技、ダメージを与えられない技は、moves に指定しても結果に含めない。受けたダメージやたくわえた回数で決まる技は、カウンター・ミラーコート・メタルバースト・ほうふく・はきだす。"
-  + "当たる回数が変わる連続技は、ダメージ割合と koChance を最小の回数が当たる前提で出し、攻撃側がスキルリンクなら最大の回数で出す。"
-  + "ふくろだたきは手持ちを使用者 1 匹とみなし、ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなして出す。"
-  + "シェルアームズはいつも特殊技として、スロースタートは攻撃と素早さが半分の前提で出す。"
-  + "メテオビーム・エレクトロビームのためで上がる特攻と、とくじょう・ダウンロードで場に出たときに上がるランクは足さないので、見込むなら boosts で指定する。"
-  + "しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になるが、ダメージ割合と koChance には含まない。"
-  + "koChance は技を使う回数で数えた確定数で、天候やたべのこしなどターンの経過による増減は含めない。"
-  + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレスは 2 発目のダメージが変わり、なげつけるは使うと持ち物がなくなるので、koChance は 1 発で倒せるときの確定 1 発か乱数 1 発だけを出し、1 発で倒せなければ空にする。";
+  + CANDIDATE_MOVES_DESCRIPTION
+  + describeDamageAssumptions("ダメージ割合");
 
 const allMovesInputSchema = {
   attacker: pokemonWithMovesSchema.describe("攻撃側ポケモン"),
@@ -64,7 +71,10 @@ const allMovesInputSchema = {
 
 const PARTY_MATCHUP_TOOL_NAME = "calculate_damage_party_matchup";
 const PARTY_MATCHUP_TOOL_DESCRIPTION =
-  "パーティ対パーティの全組み合わせダメージ計算を行う。6vs6の全対面での火力関係を一覧する。ポケモン対戦の選出判断やパーティ構築の検討に使用する。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  "パーティ対パーティの全組み合わせダメージ計算を行う。6vs6の全対面での火力関係を一覧する。ポケモン対戦の選出判断やパーティ構築の検討に使用する。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + "対面ごとに、1 回のダメージが最大の技の maxDamagePercent と koChance を返す。技は確定数ではなく 1 回のダメージで選ぶので、選ばれた技の koChance が空でも、ほかの技で倒せることがある。ダメージを与えられる技がない対面は、bestMove・bestMoveJa・koChance を null、maxDamagePercent を 0 で返す。技ごとの結果は calculate_damage_all_moves、1 技の詳しい結果は calculate_damage_single で確認する。"
+  + CANDIDATE_MOVES_DESCRIPTION
+  + describeDamageAssumptions("maxDamagePercent ");
 
 const partyMatchupInputSchema = {
   myParty: z
@@ -206,22 +216,13 @@ export function registerDamageCalculationTools(
           matchups: [],
         };
 
-        // パーティ名の解決
-        for (const member of args.opponentParty) {
-          const nameEn =
-            pokemonNameResolver.toEnglish(member.name) ??
-            (pokemonNameResolver.hasEnglishName(member.name)
-              ? member.name
-              : member.name);
-          const nameJa =
-            pokemonNameResolver.toJapanese(nameEn) ?? nameEn;
-          output.opponentParty.push(nameJa);
+        const opponentNamesEn = args.opponentParty.map((member) => resolvePokemonName(member.name));
+        for (const nameEn of opponentNamesEn) {
+          output.opponentParty.push(pokemonNameResolver.toJapanese(nameEn) ?? nameEn);
         }
 
-        // 全 attacker x defender の組み合わせ
         for (const attacker of args.myParty) {
-          const { resolvedName: attackerNameEn } =
-            damageCalculator.createPokemonObject(attacker);
+          const attackerNameEn = resolvePokemonName(attacker.name);
           const attackerNameJa =
             pokemonNameResolver.toJapanese(attackerNameEn) ?? attackerNameEn;
 
@@ -233,19 +234,16 @@ export function registerDamageCalculationTools(
             results: [],
           };
 
-          for (const defender of args.opponentParty) {
-            const results = damageCalculator.calculateAllMoves({
+          args.opponentParty.forEach((defender, index) => {
+            const results = calculateAllMoveDamages({
               attacker,
               defender,
               conditions: args.conditions,
             });
-
-            const { resolvedName: defenderNameEn } =
-              damageCalculator.createPokemonObject(defender);
             attackerEntry.results.push(
-              extractBestMove(results, defenderNameEn, moveNameResolver),
+              extractBestMove(results, opponentNamesEn[index], moveNameResolver),
             );
-          }
+          });
 
           output.matchups.push(attackerEntry);
         }
