@@ -10,6 +10,7 @@ import {
 import type {
   CalculateDamageInput,
   KnockOutDamage,
+  Move,
   MoveId,
 } from "@nonz250/pokemon-damage-calculator";
 import {
@@ -131,12 +132,16 @@ function summarizeKnockOut(
   };
 }
 
-function assertCalculableMove(moveId: MoveId, moveName: string): void {
-  const move = getMoves(moveId);
-  if (
+/** 受けたダメージやたくわえた回数で決まり、このツールでは計算できない技か。 */
+export function isDamageTakenOrStockpileMove(move: Move | undefined): boolean {
+  return (
     (move?.fixedDamage !== undefined && DAMAGE_TAKEN_FIXED_DAMAGE.has(move.fixedDamage)) ||
     move?.hitPowerFormula === STOCKPILE_HIT_POWER
-  ) {
+  );
+}
+
+function assertCalculableMove(moveId: MoveId, moveName: string): void {
+  if (isDamageTakenOrStockpileMove(getMoves(moveId))) {
     throw new UserFacingError(
       `技「${moveName}」は受けたダメージやたくわえた回数で決まるため、このツールでは計算できません。この技を除いて呼び出してください。`,
     );

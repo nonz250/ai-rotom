@@ -4,7 +4,7 @@ import type { AllMovesCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import { learnsetProvider, movesById, toDataId } from "../data-store.js";
 import type { MoveEntry } from "../data-store.js";
 import { resolveConditions, resolveMove, resolveMoveName, resolvePokemon } from "./damage-input.js";
-import { calculateMoveDamage } from "./move-damage.js";
+import { calculateMoveDamage, isDamageTakenOrStockpileMove } from "./move-damage.js";
 
 const NO_DAMAGE = 0;
 
@@ -19,8 +19,6 @@ function resolveSpecifiedMoveNames(moves: readonly string[]): string[] {
   });
   return [...new Set(names)];
 }
-
-const STOCKPILE_HIT_POWER = "stockpile-count";
 
 /**
  * 技構成の指定がないときに候補にする技か。固定ダメージ・一撃必殺・受けたダメージで決まる技と、
@@ -38,7 +36,7 @@ function isComparableMove(move: MoveEntry | undefined): move is MoveEntry {
   return (
     calculatorMove !== undefined &&
     calculatorMove.fixedDamage === undefined &&
-    calculatorMove.hitPowerFormula !== STOCKPILE_HIT_POWER
+    !isDamageTakenOrStockpileMove(calculatorMove)
   );
 }
 
