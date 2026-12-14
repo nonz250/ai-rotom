@@ -171,7 +171,6 @@ function buildResult(
 }
 
 export interface MoveDamage {
-  /** 計算エンジンに渡した入力。 */
   input: CalculateDamageInput;
   defender: ResolvedPokemon;
   moveCategory: Exclude<MoveCategory, "Status">;
