@@ -14,6 +14,9 @@ type SpeedTierEntry = SpeedTiersOutput["entries"][number];
 /** around で返す素早さの幅。ツールの説明に書いた ±10 */
 const AROUND_WINDOW = 10;
 
+/** 素早さに振らないときの能力ポイント */
+const NO_STAT_POINT = 0;
+
 /** 新しい計算機が持たないポケモン。種族値は同じでも重さが違うので、別のフォルムに読み替えない。 */
 const POKEMON_NOT_IN_CALCULATOR: ReadonlySet<string> = new Set(["Maushold-Four"]);
 
@@ -84,7 +87,7 @@ describe("list_speed_tiers", () => {
         const base = pokemon.baseStats.spe;
         const expected = {
           baseSpeed: base,
-          finalSpeed: calculateStatValue("spe", base, 0, null, null),
+          finalSpeed: calculateStatValue("spe", base, NO_STAT_POINT, null, null),
           withNeutralMax: calculateStatValue("spe", base, MAX_STAT_POINT_PER_STAT, null, null),
           withJollyMax: calculateStatValue("spe", base, MAX_STAT_POINT_PER_STAT, "spe", "spa"),
         };
@@ -135,7 +138,7 @@ describe("list_speed_tiers", () => {
         .filter((p) => !POKEMON_NOT_IN_CALCULATOR.has(p.name))
         .filter(
           (p) =>
-            Math.abs(calculateStatValue("spe", p.baseStats.spe, 0, null, null) - GARCHOMP_FINAL_SPEED) <=
+            Math.abs(calculateStatValue("spe", p.baseStats.spe, NO_STAT_POINT, null, null) - GARCHOMP_FINAL_SPEED) <=
             AROUND_WINDOW,
         )
         .map((p) => p.name);
