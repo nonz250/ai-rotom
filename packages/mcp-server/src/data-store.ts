@@ -190,8 +190,8 @@ export const learnsetProvider = {
 /**
  * 指定ポケモンの learnset に含まれる技 ID セットを取得する。
  * 未登録のポケモンは空 Set を返す。
- * learnset JSON の ID は既に Showdown toID 形式だが、呼び出し側の
- * 正規化関数（{@link toDataId}）との対称性を保つため念のため通している。
+ * learnset JSON の ID は既に {@link toDataId} の形式だが、呼び出し側の
+ * 正規化との対称性を保つため念のため通している。
  */
 export function getLearnsetMoveIdSet(
   pokemonId: string,
