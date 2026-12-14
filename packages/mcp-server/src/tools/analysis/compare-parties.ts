@@ -25,6 +25,7 @@ import {
   pokemonNameResolver,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { typeChart } from "../../calc/type-matchup.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
 const CHAMPIONS_GEN_NUM = 0;
@@ -388,11 +389,11 @@ export function comparePartiesAnalysis(args: {
   const memberTypesA = membersA.map((m) => m.entry.types);
   const memberTypesB = membersB.map((m) => m.entry.types);
 
-  const weaknessesA = collectPartyWeaknessTypes(memberTypesA, gen);
-  const weaknessesB = collectPartyWeaknessTypes(memberTypesB, gen);
+  const weaknessesA = collectPartyWeaknessTypes(memberTypesA, typeChart);
+  const weaknessesB = collectPartyWeaknessTypes(memberTypesB, typeChart);
 
-  const resistancesA = collectPartyResistanceTypes(memberTypesA, gen);
-  const resistancesB = collectPartyResistanceTypes(memberTypesB, gen);
+  const resistancesA = collectPartyResistanceTypes(memberTypesA, typeChart);
+  const resistancesB = collectPartyResistanceTypes(memberTypesB, typeChart);
 
   return {
     partyA: partyASummary,

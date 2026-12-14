@@ -1,4 +1,6 @@
 import { getType, isTypeId } from "@nonz250/pokemon-damage-calculator";
+import type { TypeChart } from "@ai-rotom/shared";
+import { championsTypes } from "../data-store.js";
 
 const NEUTRAL_MULTIPLIER = 1;
 
@@ -33,3 +35,10 @@ export function maxTypeMultiplier(
     ...attackerTypes.map((attackType) => typeEffectiveness(attackType, defenderTypes)),
   );
 }
+
+/** shared の分析に渡す、新しい計算機の相性の表。攻撃タイプは types.json の並びで回す。 */
+export const typeChart: TypeChart = {
+  attackTypes: championsTypes.map((type) => type.name),
+  effectiveness: (attackType, defenderTypes) =>
+    typeEffectiveness(toTypeId(attackType), defenderTypes.map(toTypeId)),
+};

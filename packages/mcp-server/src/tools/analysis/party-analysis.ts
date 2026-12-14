@@ -18,6 +18,7 @@ import {
 } from "../../name-resolvers.js";
 import { pokemonById, toDataId } from "../../data-store.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { typeChart } from "../../calc/type-matchup.js";
 
 const CHAMPIONS_GEN_NUM = 0;
 
@@ -162,7 +163,7 @@ export function registerPartyAnalysisTool(server: McpServer): void {
           );
 
           const { weaknesses, resistances, immunities } =
-            classifyPokemonTypeMatchups(types, gen, {
+            classifyPokemonTypeMatchups(types, typeChart, {
               ability: resolvedAbility,
             });
 

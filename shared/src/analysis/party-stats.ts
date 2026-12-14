@@ -1,5 +1,4 @@
-import type { Generation, TypeName } from "@smogon/calc/dist/data/interface";
-import { calculateTypeEffectiveness } from "./type-matchup.js";
+import type { TypeName } from "@smogon/calc/dist/data/interface";
 import {
   applyDefensiveOverrides,
   type DefensiveContextOverrides,
@@ -15,14 +14,21 @@ export const RESISTANCE_THRESHOLD = 1;
 /** 無効判定のしきい値 (0 倍を無効とみなす) */
 export const IMMUNITY_THRESHOLD = 0;
 
-/** ??? タイプは計算対象から除外するためのマーカー */
-const UNKNOWN_TYPE_NAME = "???";
-
 /** 偶奇判定に使う剰余の除数 (中央値計算で偶数長を判定するため) */
 const EVEN_ODD_MODULUS = 2;
 
 /** 中央値計算の偶数長時に合計を半分にするための除数 */
 const MEDIAN_AVERAGE_DIVISOR = 2;
+
+/**
+ * タイプ相性の表。shared は計算機を import できないので、呼び出し側が計算機の相性で作って渡す。
+ */
+export interface TypeChart {
+  /** 攻撃タイプの英語名。分類の結果はこの並びで返す。 */
+  readonly attackTypes: readonly string[];
+  /** 攻撃タイプが防御側のタイプに与える相性倍率。 */
+  effectiveness(attackType: string, defenderTypes: readonly string[]): number;
+}
 
 /** 攻撃タイプと対象ポケモンへの最終倍率。 */
 export interface TypeMultiplier {
@@ -46,33 +52,23 @@ export interface PokemonTypeMatchups {
  */
 export function classifyPokemonTypeMatchups(
   pokemonTypes: readonly string[],
-  gen: Generation,
+  typeChart: TypeChart,
   context: DefensiveContextOverrides = {},
 ): PokemonTypeMatchups {
   const weaknesses: TypeMultiplier[] = [];
   const resistances: TypeMultiplier[] = [];
   const immunities: string[] = [];
 
-  const defenderTypes = pokemonTypes as readonly TypeName[];
-
-  for (const attackType of gen.types) {
-    if (attackType.name === UNKNOWN_TYPE_NAME) {
-      continue;
-    }
-
-    const base = calculateTypeEffectiveness(
-      gen,
-      attackType.name,
-      defenderTypes,
-    );
-    const multiplier = applyDefensiveOverrides(base, attackType.name, context);
+  for (const attackType of typeChart.attackTypes) {
+    const base = typeChart.effectiveness(attackType, pokemonTypes);
+    const multiplier = applyDefensiveOverrides(base, attackType as TypeName, context);
 
     if (multiplier === IMMUNITY_THRESHOLD) {
-      immunities.push(attackType.name);
+      immunities.push(attackType);
     } else if (multiplier >= WEAKNESS_THRESHOLD) {
-      weaknesses.push({ type: attackType.name, multiplier });
+      weaknesses.push({ type: attackType, multiplier });
     } else if (multiplier < RESISTANCE_THRESHOLD) {
-      resistances.push({ type: attackType.name, multiplier });
+      resistances.push({ type: attackType, multiplier });
     }
   }
 
@@ -85,11 +81,11 @@ export function classifyPokemonTypeMatchups(
  */
 export function collectPartyWeaknessTypes(
   memberTypes: readonly (readonly string[])[],
-  gen: Generation,
+  typeChart: TypeChart,
 ): Set<string> {
   const result = new Set<string>();
   for (const types of memberTypes) {
-    const { weaknesses } = classifyPokemonTypeMatchups(types, gen);
+    const { weaknesses } = classifyPokemonTypeMatchups(types, typeChart);
     for (const w of weaknesses) {
       result.add(w.type);
     }
@@ -103,11 +99,11 @@ export function collectPartyWeaknessTypes(
  */
 export function collectPartyResistanceTypes(
   memberTypes: readonly (readonly string[])[],
-  gen: Generation,
+  typeChart: TypeChart,
 ): Set<string> {
   const result = new Set<string>();
   for (const types of memberTypes) {
-    const { resistances, immunities } = classifyPokemonTypeMatchups(types, gen);
+    const { resistances, immunities } = classifyPokemonTypeMatchups(types, typeChart);
     for (const r of resistances) {
       result.add(r.type);
     }
