@@ -448,6 +448,22 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
     expect(output.matchups[0].results[0].koChance).toBe("確定 2 発");
   });
 
+  it("技は確定数ではなく 1 回のダメージで選ぶので、1 発で倒せないいかりのまえばが選ばれると koChance は空になる", async () => {
+    // いかりのまえばは HP 155 のメタグロスに、半分を切り捨てた 77 を与える。
+    const SUPER_FANG_MAX_PERCENT = 49.7;
+
+    const { output } = await partyMatchup({
+      myParty: [{ name: "カイリュー", moves: ["いかりのまえば", "アクアテール"] }],
+      opponentParty: [{ name: "メタグロス" }],
+    });
+
+    expect(output.matchups[0].results[0]).toMatchObject({
+      bestMove: "Super Fang",
+      maxDamagePercent: SUPER_FANG_MAX_PERCENT,
+      koChance: "",
+    });
+  });
+
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
     [{ opponentParty: [{ name: "イッカネズミ(4ひきかぞく)" }] }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
