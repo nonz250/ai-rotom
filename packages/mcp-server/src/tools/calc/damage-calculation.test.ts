@@ -254,3 +254,97 @@ describe("calculate_damage_single の計算できない入力", () => {
     expect(res.content[0].text).toContain(message);
   });
 });
+
+describe("calculate_damage_all_moves のダメージと確定数", () => {
+  async function allMoves(args: unknown) {
+    const res = await captureHandler("calculate_damage_all_moves")(args);
+    return { isError: res.isError, output: JSON.parse(res.content[0].text) };
+  }
+
+  it("技ごとの確定数を calculate_damage_single と同じ日本語の文面で出し、最大ダメージの大きい順に並べる", async () => {
+    const { output } = await allMoves({
+      attacker: { name: "ガブリアス", ability: "さめはだ", moves: ["げきりん", "じしん"] },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+    });
+
+    expect(output.attacker).toBe("Garchomp");
+    expect(output.defender).toBe("Metagross");
+    expect(output.results.map((r: { move: string }) => r.move)).toEqual(["Earthquake", "Outrage"]);
+    expect(output.results[0]).toMatchObject({ minPercent: 74.8, maxPercent: 89, koChance: "確定 2 発" });
+    expect(output.results[0].description).toBe(
+      "ガブリアス の じしん → メタグロス: 116 - 138 (74.8% - 89%) 確定 2 発",
+    );
+  });
+
+  it("連続技は最小の回数が当たる前提で、技 1 回ごとに確定数を数える", async () => {
+    // スケイルショットは最小の 2 回が当たる前提で 1 回 50 - 62 になり、HP 235 のカビゴンを 5 回で確実に倒す。
+    const { output } = await allMoves({
+      attacker: { name: "ガブリアス", moves: ["スケイルショット"] },
+      defender: { name: "カビゴン" },
+    });
+
+    expect(output.results[0].koChance).toMatch(/^確定 5 発 \/ 乱数 4 発 \(/);
+  });
+
+  it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
+    const { output } = await allMoves({
+      attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま", moves: ["じしん"] },
+      defender: { name: "メタグロス", item: "きあいのタスキ" },
+    });
+
+    expect(output.results[0].koChance).toBe("確定 2 発");
+  });
+
+  it("変化技と、受けたダメージで決まる技は、エラーにせず結果から外す", async () => {
+    const { isError, output } = await allMoves({
+      attacker: { name: "カビゴン", moves: ["カウンター", "のろい", "すてみタックル"] },
+      defender: { name: "ガブリアス" },
+    });
+
+    expect(isError).toBeUndefined();
+    expect(output.results.map((r: { move: string }) => r.move)).toEqual(["Double-Edge"]);
+  });
+
+  it("技構成を省略すると、威力 0 の固定ダメージの技は候補にしない", async () => {
+    const { output } = await allMoves({
+      attacker: { name: "カイリキー" },
+      defender: { name: "カビゴン" },
+    });
+    const moves = output.results.map((r: { move: string }) => r.move);
+
+    expect(moves).toContain("Close Combat");
+    expect(moves).not.toContain("Seismic Toss");
+  });
+
+  it("技構成に指定すれば、威力 0 の固定ダメージの技も計算する", async () => {
+    // ちきゅうなげはレベル 50 なので 50 ダメージ。
+    const SEISMIC_TOSS_DAMAGE_PERCENT = 21.3;
+    const { output } = await allMoves({
+      attacker: { name: "カイリキー", moves: ["ちきゅうなげ"] },
+      defender: { name: "カビゴン" },
+    });
+
+    expect(output.results[0]).toMatchObject({
+      move: "Seismic Toss",
+      minPercent: SEISMIC_TOSS_DAMAGE_PERCENT,
+      maxPercent: SEISMIC_TOSS_DAMAGE_PERCENT,
+    });
+  });
+
+  it.each([
+    [{ attacker: { name: "ガブリアス", moves: ["わるあがき"] } }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+    [{ attacker: { name: "ガブリアス", moves: ["じしんx"] } }, "技「じしんx」が見つかりません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+    [{ attacker: { name: "ガブリアス", moves: ["じしん"], status: "foo" } }, "状態異常「foo」が見つかりません。"],
+    [{ defender: { name: "イッカネズミ(4ひきかぞく)" } }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
+  ])("計算できない入力は、技を除いた結果にせずエラーを返す (%o)", async (override, message) => {
+    const res = await captureHandler("calculate_damage_all_moves")({
+      attacker: { name: "ガブリアス", moves: ["じしん"] },
+      defender: { name: "カビゴン" },
+      ...override,
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(message);
+  });
+});
