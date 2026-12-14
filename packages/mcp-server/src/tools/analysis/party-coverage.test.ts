@@ -92,15 +92,6 @@ describe("analyze_party_coverage logic", () => {
   });
 
   describe("uncoveredTypes の判定", () => {
-    it("攻撃技が全く無い場合は全 18 タイプが倍率 0 で uncovered", () => {
-      const out = analyzePartyCoverage({
-        myParty: [{ name: "ガブリアス" }],
-        moves: { ガブリアス: ["Swords Dance"] },
-      });
-      expect(out.uncoveredTypes).toHaveLength(POKEMON_TYPE_COUNT);
-      expect(out.coverage.every((c) => c.maxMultiplier === NO_EFFECT)).toBe(true);
-    });
-
     it("ほのお技だけなら 0.5倍の ドラゴンは uncovered", () => {
       const out = analyzePartyCoverage({
         myParty: [{ name: "リザードン" }],
@@ -152,7 +143,6 @@ describe("analyze_party_coverage logic", () => {
     });
 
     it("maxMultiplier === 2（抜群）のタイプは uncoveredTypes から除外される", () => {
-      const SUPER_EFFECTIVE = 2;
       const out = analyzePartyCoverage({
         myParty: [GROUND_ATTACKER],
         moves: GROUND_MOVE_SET,
@@ -163,7 +153,6 @@ describe("analyze_party_coverage logic", () => {
     });
 
     it("maxMultiplier === 0（無効）のタイプは uncoveredTypes に含まれる", () => {
-      const NO_EFFECT = 0;
       const out = analyzePartyCoverage({
         myParty: [GROUND_ATTACKER],
         moves: GROUND_MOVE_SET,
@@ -185,7 +174,6 @@ describe("analyze_party_coverage logic", () => {
     });
 
     it("抜群タイプは bestAttackers に最大倍率技が記録される", () => {
-      const SUPER_EFFECTIVE = 2;
       const out = analyzePartyCoverage({
         myParty: [GROUND_ATTACKER],
         moves: GROUND_MOVE_SET,
@@ -213,7 +201,6 @@ describe("analyze_party_coverage logic", () => {
   });
 
   describe("moves パラメータの技名解決（日本語・英語両対応）", () => {
-    const SUPER_EFFECTIVE = 2;
 
     it("日本語技名（じしん）でも attackingTypes に Ground が含まれる", () => {
       const out = analyzePartyCoverage({
@@ -299,7 +286,6 @@ describe("analyze_party_coverage logic", () => {
     });
 
     it("日本語の変化技（つるぎのまい）は silent skip される（既存仕様の維持）", () => {
-      const NO_EFFECT = 0;
       const out = analyzePartyCoverage({
         myParty: [{ name: "ガブリアス" }],
         moves: { ガブリアス: ["つるぎのまい"] },
@@ -309,6 +295,7 @@ describe("analyze_party_coverage logic", () => {
       for (const entry of out.coverage) {
         expect(entry.maxMultiplier).toBe(NO_EFFECT);
       }
+      expect(out.uncoveredTypes).toHaveLength(POKEMON_TYPE_COUNT);
     });
   });
 
@@ -329,7 +316,6 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(false);
 
       // Fairy は Dragon に 2 倍
-      const SUPER_EFFECTIVE = 2;
       const dragon = out.coverage.find((c) => c.defenderType === "Dragon");
       expect(dragon?.maxMultiplier).toBe(SUPER_EFFECTIVE);
       expect(dragon?.bestAttackers[0].move).toBe("Hyper Beam");
@@ -357,7 +343,6 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Fairy")).toBe(false);
 
       // Fire は Ground に 2 倍（Fairy は等倍のため、変換されていたら値が 1 になる）
-      const SUPER_EFFECTIVE = 2;
       const fire = out.coverage.find((c) => c.defenderType === "Fire");
       expect(fire?.maxMultiplier).toBe(SUPER_EFFECTIVE);
       expect(fire?.bestAttackers[0].effectiveType).toBeUndefined();
@@ -377,13 +362,11 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(false);
 
       // Electric は Water に 2 倍
-      const SUPER_EFFECTIVE = 2;
       const water = out.coverage.find((c) => c.defenderType === "Water");
       expect(water?.maxMultiplier).toBe(SUPER_EFFECTIVE);
       expect(water?.bestAttackers[0].effectiveType).toBe("Electric");
 
       // Ground には 0 倍
-      const NO_EFFECT = 0;
       const ground = out.coverage.find((c) => c.defenderType === "Ground");
       expect(ground?.maxMultiplier).toBe(NO_EFFECT);
     });
@@ -416,7 +399,6 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Fairy")).toBe(true);
       expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(false);
 
-      const SUPER_EFFECTIVE = 2;
       const dragon = out.coverage.find((c) => c.defenderType === "Dragon");
       expect(dragon?.maxMultiplier).toBe(SUPER_EFFECTIVE);
       expect(dragon?.bestAttackers[0].effectiveType).toBe("Fairy");
@@ -425,8 +407,6 @@ describe("analyze_party_coverage logic", () => {
 
   describe("dualTypeCoverage（実在する複合タイプへのカバレッジ）", () => {
     const QUAD_EFFECTIVE = 4;
-    const SUPER_EFFECTIVE = 2;
-    const NO_EFFECT = 0;
 
     it("ドラゴン/じめん × こおり技 で maxMultiplier=4 になる", () => {
       // マンムー (こおり/じめん) → Icicle Crash / Icicle Spear 等を習得
@@ -583,8 +563,6 @@ describe("analyze_party_coverage logic", () => {
   describe("dualTypeCoverage × タイプ変更系特性の反映", () => {
     // タイプ相性の倍率
     const QUAD_EFFECTIVE = 4;
-    const SUPER_EFFECTIVE = 2;
-    const NO_EFFECT = 0;
 
     // 防御側の代表的な複合タイプ（英名辞書順）
     const DARK_DRAGON: readonly [string, string] = ["Dark", "Dragon"];
