@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
 import { moveNameResolver } from "../../name-resolvers";
-import { calculateAllMoveDamages } from "../../calc/all-moves-damage";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import {
   bestDamageEstimate,
   calculateDamageForMatchup,
@@ -45,6 +45,19 @@ async function analyzeSelection(args: Record<string, unknown>) {
     throw new Error(res.content[0].text);
   }
   return JSON.parse(res.content[0].text);
+}
+
+async function calculateAllMovesResults(args: unknown) {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      if (name === "calculate_damage_all_moves") handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  const res = await handler!(args);
+  return JSON.parse(res.content[0].text).results;
 }
 
 describe("analyze_selection のプロフィール", () => {
@@ -121,23 +134,43 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[PARTY_SIZE].typeAdvantage.myToOpp).toBe(PIKACHU_TO_GYARADOS);
   });
 
-  it("damageEstimate は calculate_damage_all_moves と同じ計算の先頭の技の値を返す", async () => {
-    const attacker = { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん", "ストーンエッジ"] };
-    const defender = { name: "メタグロス" };
+  it.each([
+    {
+      battleFormat: "singles",
+      attacker: { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん", "ストーンエッジ"] },
+      defender: { name: "メタグロス" },
+    },
+    { battleFormat: "singles", attacker: { name: "カイリキー" }, defender: { name: "ミミッキュ" } },
+    {
+      battleFormat: "doubles",
+      attacker: { name: "ガブリアス", moves: ["じしん", "ドラゴンクロー"] },
+      defender: { name: "カビゴン" },
+    },
+  ] as const)(
+    "$battleFormat で $attacker.name から $defender.name への damageEstimate は、calculate_damage_all_moves の先頭の技と同じ値を返す",
+    async ({ battleFormat, attacker, defender }) => {
+      const output = await analyzeSelection({ myParty: [attacker], opponentParty: [defender], battleFormat });
+      const [best] = await calculateAllMovesResults({ attacker, defender, conditions: { battleFormat } });
 
-    const output = await analyzeSelection({ myParty: [attacker], opponentParty: [defender] });
-    const [best] = calculateAllMoveDamages({ attacker, defender, conditions: { battleFormat: "singles" } });
+      expect(output.matchupMatrix[0].damageEstimate).toEqual({
+        min: best.minPercent,
+        max: best.maxPercent,
+        ohkoChance: best.koChance,
+        move: { name: best.move, nameJa: best.moveJa },
+        typeMultiplier: best.typeMultiplier,
+        isStab: best.isStab,
+        effectivePowerMultiplier: best.effectivePowerMultiplier,
+      });
+    },
+  );
 
-    expect(output.matchupMatrix[0].damageEstimate).toEqual({
-      min: best.minPercent,
-      max: best.maxPercent,
-      ohkoChance: best.koChance,
-      move: { name: best.move, nameJa: moveNameResolver.toJapanese(best.move) },
-      typeMultiplier: best.typeMultiplier,
-      isStab: best.isStab,
-      effectivePowerMultiplier: best.effectivePowerMultiplier,
+  it("damageEstimate の ohkoChance は 1 発で倒せないときも確定数を返す", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "げきりん", "ストーンエッジ"] }],
+      opponentParty: [{ name: "メタグロス" }],
     });
-    expect(best.koChance).toBe("確定 2 発");
+
+    expect(output.matchupMatrix[0].damageEstimate.ohkoChance).toBe("確定 2 発");
   });
 
   it("ダメージを与えられる技がない対面は damageEstimate を null で返す", async () => {
