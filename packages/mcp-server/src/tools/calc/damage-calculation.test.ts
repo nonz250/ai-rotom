@@ -411,3 +411,56 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
     expect(res.content[0].text).toContain(message);
   });
 });
+
+describe("calculate_damage_party_matchup のダメージと確定数", () => {
+  // レベル 50・個体値 31・無振りのメタグロスは HP 155 で、さめはだのガブリアスのじしんの最大は 138。
+  const EARTHQUAKE_MAX_PERCENT = 89;
+
+  async function partyMatchup(args: unknown) {
+    const res = await captureHandler("calculate_damage_party_matchup")(args);
+    return { isError: res.isError, output: JSON.parse(res.content[0].text) };
+  }
+
+  it("対面ごとに最大ダメージの技と、calculate_damage_single と同じ日本語の確定数を返す", async () => {
+    const { output } = await partyMatchup({
+      myParty: [{ name: "ガブリアス", ability: "さめはだ", moves: ["げきりん", "じしん"] }],
+      opponentParty: [{ name: "メタグロス", ability: "クリアボディ" }],
+    });
+
+    expect(output.myParty).toEqual(["ガブリアス"]);
+    expect(output.opponentParty).toEqual(["メタグロス"]);
+    expect(output.matchups[0].results[0]).toEqual({
+      defender: "Metagross",
+      defenderNameJa: "メタグロス",
+      bestMove: "Earthquake",
+      bestMoveJa: "じしん",
+      maxDamagePercent: EARTHQUAKE_MAX_PERCENT,
+      koChance: "確定 2 発",
+    });
+  });
+
+  it("きあいのタスキを持つ満タンの相手は 1 発では倒れない", async () => {
+    const { output } = await partyMatchup({
+      myParty: [{ name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま", moves: ["じしん"] }],
+      opponentParty: [{ name: "メタグロス", item: "きあいのタスキ" }],
+    });
+
+    expect(output.matchups[0].results[0].koChance).toBe("確定 2 発");
+  });
+
+  it.each([
+    [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
+    [{ opponentParty: [{ name: "イッカネズミ(4ひきかぞく)" }] }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
+    [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["わるあがき"] }] }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+  ])("計算できない入力は、対面を除いた結果にせずエラーを返す (%o)", async (override, message) => {
+    const res = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ name: "ガブリアス", moves: ["じしん"] }],
+      opponentParty: [{ name: "メタグロス" }],
+      ...override,
+    });
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0].text).toContain(message);
+  });
+});

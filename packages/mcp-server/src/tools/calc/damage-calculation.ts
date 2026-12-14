@@ -10,7 +10,6 @@ import {
   summarizeMoveDamages,
 } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
-import { damageCalculator } from "../../calc/damage-calculator.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import { resolvePokemonName } from "../../calc/damage-input.js";
@@ -73,7 +72,10 @@ const allMovesInputSchema = {
 
 const PARTY_MATCHUP_TOOL_NAME = "calculate_damage_party_matchup";
 const PARTY_MATCHUP_TOOL_DESCRIPTION =
-  "パーティ対パーティの全組み合わせダメージ計算を行う。6vs6の全対面での火力関係を一覧する。ポケモン対戦の選出判断やパーティ構築の検討に使用する。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  "パーティ対パーティの全組み合わせダメージ計算を行う。6vs6の全対面での火力関係を一覧する。ポケモン対戦の選出判断やパーティ構築の検討に使用する。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + "対面ごとに、最大ダメージの技の maxDamagePercent と koChance を返す。技ごとの結果は calculate_damage_all_moves、1 技の詳しい結果は calculate_damage_single で確認する。"
+  + CANDIDATE_MOVES_DESCRIPTION
+  + describeDamageAssumptions("maxDamagePercent ");
 
 const partyMatchupInputSchema = {
   myParty: z
@@ -215,22 +217,13 @@ export function registerDamageCalculationTools(
           matchups: [],
         };
 
-        // パーティ名の解決
-        for (const member of args.opponentParty) {
-          const nameEn =
-            pokemonNameResolver.toEnglish(member.name) ??
-            (pokemonNameResolver.hasEnglishName(member.name)
-              ? member.name
-              : member.name);
-          const nameJa =
-            pokemonNameResolver.toJapanese(nameEn) ?? nameEn;
-          output.opponentParty.push(nameJa);
+        const opponentNamesEn = args.opponentParty.map((member) => resolvePokemonName(member.name));
+        for (const nameEn of opponentNamesEn) {
+          output.opponentParty.push(pokemonNameResolver.toJapanese(nameEn) ?? nameEn);
         }
 
-        // 全 attacker x defender の組み合わせ
         for (const attacker of args.myParty) {
-          const { resolvedName: attackerNameEn } =
-            damageCalculator.createPokemonObject(attacker);
+          const attackerNameEn = resolvePokemonName(attacker.name);
           const attackerNameJa =
             pokemonNameResolver.toJapanese(attackerNameEn) ?? attackerNameEn;
 
@@ -242,19 +235,16 @@ export function registerDamageCalculationTools(
             results: [],
           };
 
-          for (const defender of args.opponentParty) {
-            const results = damageCalculator.calculateAllMoves({
+          args.opponentParty.forEach((defender, index) => {
+            const results = calculateAllMoveDamages({
               attacker,
               defender,
               conditions: args.conditions,
             });
-
-            const { resolvedName: defenderNameEn } =
-              damageCalculator.createPokemonObject(defender);
             attackerEntry.results.push(
-              extractBestMove(results, defenderNameEn, moveNameResolver),
+              extractBestMove(results, opponentNamesEn[index], moveNameResolver),
             );
-          }
+          });
 
           output.matchups.push(attackerEntry);
         }
