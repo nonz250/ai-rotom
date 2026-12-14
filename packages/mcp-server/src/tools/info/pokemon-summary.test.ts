@@ -113,7 +113,6 @@ describe("get_pokemon_summary", () => {
 
   describe("derivedStats", () => {
     it("ガブリアス (種族値 108/130/95/80/85/102) の無補正・能力ポイントなしの実数値を返す", async () => {
-      // HP は floor((種族値*2+31)*50/100)+60、それ以外は +5。
       const EXPECTED = { hp: 183, atk: 150, def: 115, spa: 100, spd: 105, spe: 122 };
 
       const { derivedStats } = await getSummary("Garchomp");
