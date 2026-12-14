@@ -71,9 +71,10 @@ describe("get_type_info logic", () => {
   });
 
   describe("攻撃時の相性", () => {
-    it("18 タイプすべてへの倍率を返す", async () => {
+    it("攻撃時と防御時のどちらも 18 タイプすべての倍率を返す", async () => {
       const info = await getTypeInfo("ほのお");
       expect(Object.keys(info.attackingEffectiveness)).toHaveLength(POKEMON_TYPE_COUNT);
+      expect(Object.keys(info.defendingEffectiveness)).toHaveLength(POKEMON_TYPE_COUNT);
     });
 
     it.each([
