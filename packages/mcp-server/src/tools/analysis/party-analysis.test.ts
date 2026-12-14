@@ -1,252 +1,158 @@
 import { describe, it, expect } from "vitest";
-import { Generations, toID } from "@smogon/calc";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
-import {
-  applyDefensiveOverrides,
-  calculateTypeEffectiveness,
-} from "@ai-rotom/shared";
-import { pokemonNameResolver } from "../../name-resolvers";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { championsTypes } from "../../data-store";
+import { registerPartyAnalysisTool, type PartyAnalysisOutput } from "./party-analysis";
 
-const CHAMPIONS_GEN_NUM = 0;
+type TypeMultiplier = PartyAnalysisOutput["members"][number]["weaknesses"][number];
 
-/** タイプ相性の倍率しきい値 */
-const WEAKNESS_THRESHOLD = 2;
-const RESISTANCE_THRESHOLD = 1;
-const IMMUNITY_THRESHOLD = 0;
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
 
-describe("analyze_party_weakness logic", () => {
-  const gen = Generations.get(CHAMPIONS_GEN_NUM);
+const QUARTER = 0.25;
+const HALF = 0.5;
+const DOUBLE = 2;
+const QUADRUPLE = 4;
+/** フィルターで抜群の倍率に掛かる補正 */
+const FILTER_MODIFIER = 0.75;
+const ONE_MEMBER = 1;
+const TWO_MEMBERS = 2;
 
-  describe("タイプ相性計算", () => {
-    it("リザードン(Fire/Flying)の弱点が正しく計算される", () => {
-      const species = gen.species.get(toID("Charizard"))!;
-      const types = [...species.types]; // Fire, Flying
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerPartyAnalysisTool(mockServer);
+  if (handler === undefined) {
+    throw new Error("analyze_party_weakness handler was not registered.");
+  }
+  return handler;
+}
 
-      const weaknesses: { type: string; multiplier: number }[] = [];
-      const resistances: { type: string; multiplier: number }[] = [];
-      const immunities: string[] = [];
+const handler = captureHandler();
 
-      for (const attackType of gen.types) {
-        if (attackType.name === "???") continue;
+async function callTool(args: unknown): Promise<{ isError: boolean; text: string }> {
+  const res = await handler(args);
+  return { isError: res.isError === true, text: res.content[0].text };
+}
 
-        let multiplier = 1;
-        for (const defType of types) {
-          const eff =
-            (attackType.effectiveness as Record<string, number>)[defType];
-          if (eff !== undefined) {
-            multiplier *= eff;
-          }
-        }
+async function analyze(party: { name: string; ability?: string }[]): Promise<PartyAnalysisOutput> {
+  const res = await callTool({ party });
+  if (res.isError) {
+    throw new Error(res.text);
+  }
+  return JSON.parse(res.text);
+}
 
-        if (multiplier === IMMUNITY_THRESHOLD) {
-          immunities.push(attackType.name);
-        } else if (multiplier >= WEAKNESS_THRESHOLD) {
-          weaknesses.push({ type: attackType.name, multiplier });
-        } else if (multiplier < RESISTANCE_THRESHOLD) {
-          resistances.push({ type: attackType.name, multiplier });
-        }
-      }
+function multipliers(entries: readonly TypeMultiplier[]): Record<string, number> {
+  return Object.fromEntries(entries.map((e) => [e.type, e.multiplier]));
+}
 
-      // リザードンは Rock 4倍弱点
-      const rockWeakness = weaknesses.find((w) => w.type === "Rock");
-      expect(rockWeakness).toBeDefined();
-      const ROCK_MULTIPLIER = 4;
-      expect(rockWeakness!.multiplier).toBe(ROCK_MULTIPLIER);
+describe("analyze_party_weakness", () => {
+  describe("メンバーのタイプ相性", () => {
+    it("リザードン (ほのお/ひこう) は、いわ 4 倍・みずとでんき 2 倍が弱点で、くさとむしを 1/4 にし、じめんが無効", async () => {
+      const [charizard] = (await analyze([{ name: "リザードン" }])).members;
 
-      // Water, Electric 2倍弱点
-      const waterWeakness = weaknesses.find((w) => w.type === "Water");
-      expect(waterWeakness).toBeDefined();
-      const DOUBLE_MULTIPLIER = 2;
-      expect(waterWeakness!.multiplier).toBe(DOUBLE_MULTIPLIER);
-
-      const electricWeakness = weaknesses.find((w) => w.type === "Electric");
-      expect(electricWeakness).toBeDefined();
-      expect(electricWeakness!.multiplier).toBe(DOUBLE_MULTIPLIER);
-
-      // Ground 無効
-      expect(immunities).toContain("Ground");
-
-      // Grass 半減以下
-      const grassResistance = resistances.find((r) => r.type === "Grass");
-      expect(grassResistance).toBeDefined();
+      expect(charizard).toMatchObject({ name: "Charizard", nameJa: "リザードン", types: ["Fire", "Flying"] });
+      expect(multipliers(charizard.weaknesses)).toEqual({ Electric: DOUBLE, Rock: QUADRUPLE, Water: DOUBLE });
+      expect(multipliers(charizard.resistances)).toEqual({
+        Bug: QUARTER,
+        Fairy: HALF,
+        Fighting: HALF,
+        Fire: HALF,
+        Grass: QUARTER,
+        Steel: HALF,
+      });
+      expect(charizard.immunities).toEqual(["Ground"]);
     });
 
-    it("単タイプポケモンの弱点が正しく計算される", () => {
-      const species = gen.species.get(toID("Pikachu"))!;
-      const types = [...species.types]; // Electric
+    it("フーディンは、ふゆうを指定したときだけじめんを無効にする", async () => {
+      const [withoutAbility] = (await analyze([{ name: "Alakazam" }])).members;
+      const [withLevitate] = (await analyze([{ name: "Alakazam", ability: "ふゆう" }])).members;
 
-      const weaknesses: { type: string; multiplier: number }[] = [];
-
-      for (const attackType of gen.types) {
-        if (attackType.name === "???") continue;
-
-        let multiplier = 1;
-        for (const defType of types) {
-          const eff =
-            (attackType.effectiveness as Record<string, number>)[defType];
-          if (eff !== undefined) {
-            multiplier *= eff;
-          }
-        }
-
-        if (multiplier >= WEAKNESS_THRESHOLD) {
-          weaknesses.push({ type: attackType.name, multiplier });
-        }
-      }
-
-      // ピカチュウは Ground 2倍弱点
-      const groundWeakness = weaknesses.find((w) => w.type === "Ground");
-      expect(groundWeakness).toBeDefined();
-      const DOUBLE_MULTIPLIER = 2;
-      expect(groundWeakness!.multiplier).toBe(DOUBLE_MULTIPLIER);
-    });
-  });
-
-  describe("パーティ弱点集計", () => {
-    it("共通弱点が正しく集計される", () => {
-      // リザードン(Fire/Flying)とウルガモス(Bug/Fire)は共通して Rock が弱点
-      const charizard = gen.species.get(toID("Charizard"))!;
-      const volcarona = gen.species.get(toID("Volcarona"))!;
-
-      const party = [charizard, volcarona];
-      const teamWeaknesses: Record<
-        string,
-        { count: number; members: string[] }
-      > = {};
-
-      for (const member of party) {
-        const types = [...member.types];
-
-        for (const attackType of gen.types) {
-          if (attackType.name === "???") continue;
-
-          let multiplier = 1;
-          for (const defType of types) {
-            const eff =
-              (attackType.effectiveness as Record<string, number>)[defType];
-            if (eff !== undefined) {
-              multiplier *= eff;
-            }
-          }
-
-          if (multiplier >= WEAKNESS_THRESHOLD) {
-            if (teamWeaknesses[attackType.name] === undefined) {
-              teamWeaknesses[attackType.name] = { count: 0, members: [] };
-            }
-            teamWeaknesses[attackType.name].count += 1;
-            teamWeaknesses[attackType.name].members.push(member.name);
-          }
-        }
-      }
-
-      // Rock は両方が弱点
-      expect(teamWeaknesses["Rock"]).toBeDefined();
-      expect(teamWeaknesses["Rock"].count).toBe(2);
-      expect(teamWeaknesses["Rock"].members).toContain("Charizard");
-      expect(teamWeaknesses["Rock"].members).toContain("Volcarona");
-    });
-  });
-
-  describe("日本語名での分析", () => {
-    it("日本語名から英語名に解決してデータを取得できる", () => {
-      const nameEn = pokemonNameResolver.toEnglish("リザードン");
-      expect(nameEn).toBe("Charizard");
-
-      const species = gen.species.get(toID(nameEn!));
-      expect(species).toBeDefined();
-      expect(species!.types).toContain("Fire");
-    });
-  });
-
-  describe("エラー系", () => {
-    it("存在しないポケモン名のときに解決できない", () => {
-      const result = pokemonNameResolver.toEnglish("ソニック");
-      expect(result).toBeUndefined();
-    });
-  });
-
-  describe("特性補正を反映したタイプ相性", () => {
-    /**
-     * 補正込みのタイプ相性を計算する。
-     * party-analysis.ts の calculateTypeMatchups と同等の処理を
-     * 特性を含めて再現する。
-     */
-    function computeMatchups(
-      defenderTypes: readonly TypeName[],
-      context: { ability?: string } = {},
-    ) {
-      const weaknesses: { type: string; multiplier: number }[] = [];
-      const resistances: { type: string; multiplier: number }[] = [];
-      const immunities: string[] = [];
-
-      for (const attackType of gen.types) {
-        if (attackType.name === "???") continue;
-
-        const base = calculateTypeEffectiveness(
-          gen,
-          attackType.name,
-          defenderTypes,
-        );
-        const multiplier = applyDefensiveOverrides(
-          base,
-          attackType.name,
-          context,
-        );
-
-        if (multiplier === IMMUNITY_THRESHOLD) {
-          immunities.push(attackType.name);
-        } else if (multiplier >= WEAKNESS_THRESHOLD) {
-          weaknesses.push({ type: attackType.name, multiplier });
-        } else if (multiplier < RESISTANCE_THRESHOLD) {
-          resistances.push({ type: attackType.name, multiplier });
-        }
-      }
-
-      return { weaknesses, resistances, immunities };
-    }
-
-    it("ふゆうのフーディンで じめん が immunities に入る", () => {
-      const species = gen.species.get(toID("Alakazam"))!;
-      const types = [...species.types] as TypeName[];
-
-      const base = computeMatchups(types);
-      expect(base.immunities).not.toContain("Ground");
-
-      const withLevitate = computeMatchups(types, { ability: "Levitate" });
+      expect(withoutAbility.immunities).not.toContain("Ground");
       expect(withLevitate.immunities).toContain("Ground");
     });
 
-    it("もらいびのガオガエンで ほのお が immunities に入る", () => {
-      const species = gen.species.get(toID("Incineroar"))!;
-      const types = [...species.types] as TypeName[];
+    it("ガオガエンは、もらいびを指定するとほのおを半減ではなく無効にする", async () => {
+      const [withoutAbility] = (await analyze([{ name: "Incineroar" }])).members;
+      const [withFlashFire] = (await analyze([{ name: "Incineroar", ability: "Flash Fire" }])).members;
 
-      const base = computeMatchups(types);
-      // ガオガエン (Fire/Dark) は ほのお を半減する
-      expect(base.resistances.some((r) => r.type === "Fire")).toBe(true);
-      expect(base.immunities).not.toContain("Fire");
-
-      const withFlashFire = computeMatchups(types, { ability: "Flash Fire" });
+      expect(withoutAbility.resistances.map((r) => r.type)).toContain("Fire");
+      expect(withoutAbility.immunities).not.toContain("Fire");
       expect(withFlashFire.immunities).toContain("Fire");
+      expect(withFlashFire.resistances.map((r) => r.type)).not.toContain("Fire");
     });
 
-    it("フィルターのバンギラスで かくとう 弱点が 4 倍 → 3 倍 に下がる", () => {
-      const species = gen.species.get(toID("Tyranitar"))!;
-      const types = [...species.types] as TypeName[];
+    it("フィルターを指定したバンギラスは、かくとう 4 倍の弱点が 3 倍になる", async () => {
+      const [tyranitar] = (await analyze([{ name: "Tyranitar", ability: "Filter" }])).members;
 
-      const base = computeMatchups(types);
-      const baseFighting = base.weaknesses.find((w) => w.type === "Fighting");
-      const DOUBLE_SUPER = 4;
-      expect(baseFighting).toBeDefined();
-      expect(baseFighting!.multiplier).toBe(DOUBLE_SUPER);
+      expect(multipliers(tyranitar.weaknesses).Fighting).toBe(QUADRUPLE * FILTER_MODIFIER);
+    });
 
-      const withFilter = computeMatchups(types, { ability: "Filter" });
-      const filteredFighting = withFilter.weaknesses.find(
-        (w) => w.type === "Fighting",
+    it("データにない特性は無視し、特性を指定しないときと同じ相性を返す", async () => {
+      const withUnknown = await analyze([{ name: "Alakazam", ability: "でたらめ" }]);
+      const withoutAbility = await analyze([{ name: "Alakazam" }]);
+
+      expect(withUnknown).toEqual(withoutAbility);
+    });
+
+    it("タイプ相性だけで出すので、新しい計算機が持たないイッカネズミ(4ひきかぞく)も分析する", async () => {
+      const [maushold] = (await analyze([{ name: "Maushold-Four" }])).members;
+
+      expect(maushold.types).toEqual(["Normal"]);
+      expect(multipliers(maushold.weaknesses)).toEqual({ Fighting: DOUBLE });
+      expect(maushold.immunities).toEqual(["Ghost"]);
+    });
+  });
+
+  describe("teamWeaknesses", () => {
+    it("リザードンとウルガモスがともに弱点にする いわ は、2 体ぶん数える", async () => {
+      const { teamWeaknesses } = await analyze([{ name: "Charizard" }, { name: "Volcarona" }]);
+
+      expect(teamWeaknesses.Rock).toEqual({ count: TWO_MEMBERS, members: ["Charizard", "Volcarona"] });
+      expect(teamWeaknesses.Electric).toEqual({ count: ONE_MEMBER, members: ["Charizard"] });
+    });
+  });
+
+  describe("uncoveredTypes", () => {
+    it("リザードンだけのパーティは、ほのお・ひこうで抜群を取れない 13 タイプを types.json の並びで返す", async () => {
+      const { uncoveredTypes } = await analyze([{ name: "Charizard" }]);
+
+      const charizardUncovered = new Set([
+        "Dark",
+        "Dragon",
+        "Electric",
+        "Fairy",
+        "Fire",
+        "Flying",
+        "Ghost",
+        "Ground",
+        "Normal",
+        "Poison",
+        "Psychic",
+        "Rock",
+        "Water",
+      ]);
+
+      expect(uncoveredTypes).toHaveLength(charizardUncovered.size);
+      expect(uncoveredTypes).toEqual(
+        championsTypes.map((type) => type.name).filter((type) => charizardUncovered.has(type)),
       );
-      const FILTER_DOUBLE_SUPER = 3;
-      expect(filteredFighting).toBeDefined();
-      expect(filteredFighting!.multiplier).toBe(FILTER_DOUBLE_SUPER);
     });
+  });
 
+  describe("エラー", () => {
+    it("データにないポケモン名はエラーにする", async () => {
+      const res = await callTool({ party: [{ name: "ソニック" }] });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("ポケモン「ソニック」が見つかりません");
+    });
   });
 });

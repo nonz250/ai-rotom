@@ -1,59 +1,102 @@
 import { describe, it, expect } from "vitest";
-import { Generations } from "@smogon/calc";
 import {
   baseStatsTotal,
   classifyPokemonTypeMatchups,
   collectPartyResistanceTypes,
   collectPartyWeaknessTypes,
   computeNumericStats,
+  type TypeChart,
 } from "./party-stats";
 
-const CHAMPIONS_GEN_NUM = 0;
-const gen = Generations.get(CHAMPIONS_GEN_NUM);
+const IMMUNE = 0;
+const NEUTRAL = 1;
+const QUARTER = 0.25;
+const HALF = 0.5;
+const DOUBLE = 2;
+const QUADRUPLE = 4;
+/** フィルターで抜群の倍率に掛かる補正 */
+const FILTER_MODIFIER = 0.75;
+
+/**
+ * 分類のしかたを確かめるための、一部のタイプだけの相性表。載っていない組み合わせは等倍。
+ * 値はタイプ相性の仕様どおり。
+ */
+const PARTIAL_CHART: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+  Fire: { Grass: DOUBLE, Bug: DOUBLE, Fire: HALF, Water: HALF, Rock: HALF },
+  Water: { Fire: DOUBLE, Ground: DOUBLE, Rock: DOUBLE, Water: HALF, Grass: HALF },
+  Grass: { Water: DOUBLE, Ground: DOUBLE, Fire: HALF, Flying: HALF, Bug: HALF, Grass: HALF },
+  Electric: { Water: DOUBLE, Flying: DOUBLE, Electric: HALF, Grass: HALF, Ground: IMMUNE },
+  Ground: { Fire: DOUBLE, Electric: DOUBLE, Rock: DOUBLE, Grass: HALF, Bug: HALF, Flying: IMMUNE },
+  Rock: { Fire: DOUBLE, Flying: DOUBLE, Bug: DOUBLE, Ground: HALF },
+  Normal: { Rock: HALF },
+};
+
+const typeChart: TypeChart = {
+  attackTypes: Object.keys(PARTIAL_CHART),
+  effectiveness: (attackType, defenderTypes) =>
+    defenderTypes.reduce((product, defender) => product * (PARTIAL_CHART[attackType]?.[defender] ?? NEUTRAL), NEUTRAL),
+};
 
 describe("classifyPokemonTypeMatchups", () => {
-  it("Fire/Flying (リザードン) は Rock 4倍弱点・Ground 無効・Grass 耐性を持つ", () => {
-    const result = classifyPokemonTypeMatchups(["Fire", "Flying"], gen);
+  it("ほのお/ひこうは、いわが 4 倍・みずとでんきが 2 倍の弱点、くさが 1/4・ほのおが半減、じめんが無効になる", () => {
+    const result = classifyPokemonTypeMatchups(["Fire", "Flying"], typeChart);
 
-    const rock = result.weaknesses.find((w) => w.type === "Rock");
-    const ROCK_MULT = 4;
-    expect(rock?.multiplier).toBe(ROCK_MULT);
-
-    expect(result.immunities).toContain("Ground");
-    expect(result.resistances.some((r) => r.type === "Grass")).toBe(true);
+    expect(result.weaknesses).toEqual([
+      { type: "Water", multiplier: DOUBLE },
+      { type: "Electric", multiplier: DOUBLE },
+      { type: "Rock", multiplier: QUADRUPLE },
+    ]);
+    expect(result.resistances).toEqual([
+      { type: "Fire", multiplier: HALF },
+      { type: "Grass", multiplier: QUARTER },
+    ]);
+    expect(result.immunities).toEqual(["Ground"]);
   });
 
-  it("Electric (ピカチュウ) は Ground 2倍弱点を持つ", () => {
-    const result = classifyPokemonTypeMatchups(["Electric"], gen);
-    const ground = result.weaknesses.find((w) => w.type === "Ground");
-    const DOUBLE = 2;
-    expect(ground?.multiplier).toBe(DOUBLE);
+  it("等倍の攻撃タイプは、弱点・耐性・無効のどれにも入れない", () => {
+    const result = classifyPokemonTypeMatchups(["Electric"], typeChart);
+    const classified = [
+      ...result.weaknesses.map((w) => w.type),
+      ...result.resistances.map((r) => r.type),
+      ...result.immunities,
+    ];
+
+    expect(classified).not.toContain("Normal");
+    expect(classified).not.toContain("Fire");
+  });
+
+  it("ふゆうを渡すと、じめんが弱点から無効に移る", () => {
+    const withoutAbility = classifyPokemonTypeMatchups(["Electric"], typeChart);
+    const withLevitate = classifyPokemonTypeMatchups(["Electric"], typeChart, { ability: "Levitate" });
+
+    expect(withoutAbility.weaknesses.map((w) => w.type)).toContain("Ground");
+    expect(withoutAbility.immunities).not.toContain("Ground");
+    expect(withLevitate.weaknesses.map((w) => w.type)).not.toContain("Ground");
+    expect(withLevitate.immunities).toContain("Ground");
+  });
+
+  it("フィルターを渡すと、抜群の倍率に 0.75 を掛けたうえで弱点のしきい値で分類する", () => {
+    const result = classifyPokemonTypeMatchups(["Fire", "Flying"], typeChart, { ability: "Filter" });
+
+    expect(result.weaknesses).toEqual([
+      { type: "Rock", multiplier: QUADRUPLE * FILTER_MODIFIER },
+    ]);
   });
 });
 
 describe("collectPartyWeaknessTypes", () => {
-  it("Fire/Flying と Bug/Fire は共通して Rock を弱点として含む", () => {
-    const set = collectPartyWeaknessTypes(
-      [
-        ["Fire", "Flying"],
-        ["Bug", "Fire"],
-      ],
-      gen,
-    );
-    expect(set.has("Rock")).toBe(true);
-  });
+  it("メンバーのどれか 1 体でも 2 倍以上を受けるタイプを集める", () => {
+    const set = collectPartyWeaknessTypes([["Fire", "Flying"], ["Grass"]], typeChart);
 
-  it("単タイプのみでも弱点集合を返す", () => {
-    const set = collectPartyWeaknessTypes([["Electric"]], gen);
-    expect(set.has("Ground")).toBe(true);
+    expect([...set].sort()).toEqual(["Electric", "Fire", "Rock", "Water"].sort());
   });
 });
 
 describe("collectPartyResistanceTypes", () => {
-  it("Fire/Flying の耐性集合には Grass / Ground 等が含まれる", () => {
-    const set = collectPartyResistanceTypes([["Fire", "Flying"]], gen);
-    expect(set.has("Grass")).toBe(true);
-    expect(set.has("Ground")).toBe(true);
+  it("メンバーのどれか 1 体でも半減以下か無効にするタイプを集める", () => {
+    const set = collectPartyResistanceTypes([["Fire", "Flying"], ["Grass"]], typeChart);
+
+    expect([...set].sort()).toEqual(["Electric", "Fire", "Grass", "Ground", "Water"].sort());
   });
 });
 
