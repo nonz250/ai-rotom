@@ -163,6 +163,23 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toBe("確定 2 発");
   });
 
+  it("メテオビームはためるときに上がる特攻を足さず、boosts で特攻 +1 を指定したときにその分を出す", async () => {
+    const meteorBeam = async (boosts?: { spa: number }) =>
+      (
+        await single({
+          attacker: { name: "ガブリアス", boosts },
+          defender: { name: "カビゴン" },
+          moveName: "メテオビーム",
+        })
+      ).output;
+
+    const withoutBoost = await meteorBeam();
+    const withBoost = await meteorBeam({ spa: 1 });
+
+    expect([withoutBoost.min, withoutBoost.max]).toEqual([35, 42]);
+    expect([withBoost.min, withBoost.max]).toEqual([52, 62]);
+  });
+
   it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
     const { output } = await single({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 }, item: "いのちのたま" },
