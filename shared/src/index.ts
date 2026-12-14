@@ -19,14 +19,10 @@ export type {
 export type { Party, PartyMember, PartiesFile } from "./types/party.js";
 
 // ダメージ計算モジュール。
-// calc/types.ts の PokemonInput / ConditionsInput は
-// schemas/pokemon-input.ts の同名型と衝突するため export しない。
-// 呼び出し側は @ai-rotom/shared のスキーマ由来 PokemonInput / ConditionsInput を使うこと。
 export { isDamageNotRepeatable } from "./calc/hp-based-damage.js";
 export { summarizeMoveDamages } from "./calc/formatters/move-damage-summary.js";
 export type { MoveDamageSummary } from "./calc/formatters/move-damage-summary.js";
 export type {
-  StatsInput,
   DamageCalcInput,
   AllMovesCalcInput,
   DamageCalcResult,

@@ -1,38 +1,8 @@
+import type { ConditionsInput, PokemonInput } from "../schemas/pokemon-input.js";
+
 /**
  * ダメージ計算で使用する型定義。
  */
-
-export interface StatsInput {
-  hp: number;
-  atk: number;
-  def: number;
-  spa: number;
-  spd: number;
-  spe: number;
-}
-
-export interface PokemonInput {
-  name: string;
-  nature?: string;
-  evs?: Partial<StatsInput>;
-  ability?: string;
-  item?: string;
-  boosts?: Partial<StatsInput>;
-  status?: string;
-  /** 残り HP の実数値。省略時は満タン */
-  currentHp?: number;
-  moves?: string[];
-}
-
-export interface ConditionsInput {
-  weather?: string;
-  terrain?: string;
-  battleFormat?: "singles" | "doubles";
-  isReflect?: boolean;
-  isLightScreen?: boolean;
-  isAuroraVeil?: boolean;
-  isCriticalHit?: boolean;
-}
 
 export interface DamageCalcInput {
   attacker: PokemonInput;
