@@ -109,6 +109,7 @@ describe("calculate_stats", () => {
 
     for (const condition of CONDITIONS) {
       it(`新しい計算機が持つ全ポケモンで、${condition.label}の実数値が pokemon.json の種族値から出した値になる`, async () => {
+        // 式そのものはリザードンのテストで仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
         const isNeutral = condition.nature === "Serious";
         const mismatches: string[] = [];
         for (const entry of championsPokemon) {
