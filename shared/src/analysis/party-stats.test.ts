@@ -66,10 +66,13 @@ describe("classifyPokemonTypeMatchups", () => {
   });
 
   it("ふゆうを渡すと、じめんが弱点から無効に移る", () => {
-    const result = classifyPokemonTypeMatchups(["Electric"], typeChart, { ability: "Levitate" });
+    const withoutAbility = classifyPokemonTypeMatchups(["Electric"], typeChart);
+    const withLevitate = classifyPokemonTypeMatchups(["Electric"], typeChart, { ability: "Levitate" });
 
-    expect(result.weaknesses.map((w) => w.type)).not.toContain("Ground");
-    expect(result.immunities).toContain("Ground");
+    expect(withoutAbility.weaknesses.map((w) => w.type)).toContain("Ground");
+    expect(withoutAbility.immunities).not.toContain("Ground");
+    expect(withLevitate.weaknesses.map((w) => w.type)).not.toContain("Ground");
+    expect(withLevitate.immunities).toContain("Ground");
   });
 
   it("フィルターを渡すと、抜群の倍率に 0.75 を掛けたうえで弱点のしきい値で分類する", () => {
