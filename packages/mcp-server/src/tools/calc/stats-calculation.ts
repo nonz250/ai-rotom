@@ -5,10 +5,7 @@ import {
   evsSchema,
   UserFacingError,
 } from "@ai-rotom/shared";
-import {
-  pokemonNameResolver,
-  natureNameResolver,
-} from "../../name-resolvers.js";
+import { natureNameResolver } from "../../name-resolvers.js";
 import { pokemonById, toDataId, type BaseStats } from "../../data-store.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
@@ -45,48 +42,6 @@ export interface StatsOutput {
   };
 }
 
-/**
- * ポケモン名を英語に解決する。
- */
-function resolvePokemonName(name: string): string {
-  const englishName = pokemonNameResolver.toEnglish(name);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (pokemonNameResolver.hasEnglishName(name)) {
-    return name;
-  }
-
-  const suggestions = pokemonNameResolver.suggestSimilar(name);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`ポケモン「${name}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
- * 性格名を英語に解決する。
- */
-function resolveNatureName(nature: string | undefined): string {
-  if (nature === undefined) {
-    return DEFAULT_NATURE_EN;
-  }
-
-  const englishName = natureNameResolver.toEnglish(nature);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (natureNameResolver.hasEnglishName(nature)) {
-    return nature;
-  }
-
-  const suggestions = natureNameResolver.suggestSimilar(nature);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`性格「${nature}」が見つかりません。${suggestionMessage}`);
-}
-
 export function registerStatsCalculationTool(server: McpServer): void {
   server.tool(
     TOOL_NAME,
@@ -94,20 +49,6 @@ export function registerStatsCalculationTool(server: McpServer): void {
     statsCalcInputSchema,
     async (args) => {
       try {
-        const nameEn = resolvePokemonName(args.name);
-        const entry = pokemonById.get(toDataId(nameEn));
-
-        if (entry === undefined) {
-          throw new UserFacingError(
-            `ポケモン「${args.name}」のデータが見つかりません。`,
-          );
-        }
-
-        const natureEn = resolveNatureName(args.nature);
-        const nameJa = entry.nameJa ?? entry.name;
-        const natureJa =
-          natureNameResolver.toJapanese(natureEn) ?? natureEn;
-
         const evs = {
           hp: args.evs?.hp ?? 0,
           atk: args.evs?.atk ?? 0,
@@ -117,7 +58,23 @@ export function registerStatsCalculationTool(server: McpServer): void {
           spe: args.evs?.spe ?? 0,
         };
 
-        const { realStats } = resolvePokemon({ name: args.name, nature: natureEn, evs }).pokemon;
+        const resolved = resolvePokemon({ name: args.name, nature: args.nature, evs });
+        const entry = pokemonById.get(toDataId(resolved.englishName));
+
+        if (entry === undefined) {
+          throw new UserFacingError(
+            `ポケモン「${args.name}」のデータが見つかりません。`,
+          );
+        }
+
+        const natureEn =
+          args.nature === undefined
+            ? DEFAULT_NATURE_EN
+            : natureNameResolver.toEnglish(args.nature) ?? args.nature;
+        const nameJa = entry.nameJa ?? entry.name;
+        const natureJa =
+          natureNameResolver.toJapanese(natureEn) ?? natureEn;
+        const { realStats } = resolved.pokemon;
 
         const used =
           evs.hp + evs.atk + evs.def + evs.spa + evs.spd + evs.spe;
