@@ -251,6 +251,8 @@ function toRanks(boosts: PokemonInput["boosts"]): Ranks {
 export interface ResolvedPokemon {
   /** ai-rotom のデータでの英語名。 */
   englishName: string;
+  /** ai-rotom のデータでの性格の英語名。 */
+  natureEnglishName: string;
   build: Build;
   pokemon: BattlePokemon;
   isDisguiseBroken: boolean;
@@ -296,6 +298,7 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
 
   return {
     englishName: species.englishName,
+    natureEnglishName: nature.englishName,
     build,
     pokemon: {
       ...real,
