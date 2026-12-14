@@ -212,6 +212,24 @@ describe("comparePartiesAnalysis", () => {
       });
       expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
     });
+
+    it("特性・持ち物・ランク補正は素早さに含めず、存在しない特性や持ち物でもエラーにしない", () => {
+      const NEUTRAL_NO_SP_SPEED = 122;
+      const SPEED_BOOST = 2;
+      const out = comparePartiesAnalysis({
+        partyA: [
+          {
+            name: "ガブリアス",
+            ability: "存在しない特性",
+            item: "こだわりスカーフ",
+            boosts: { spe: SPEED_BOOST },
+          },
+        ],
+        partyB: [{ name: "ガブリアス", item: "存在しない持ち物" }],
+      });
+      expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
+      expect(out.partyB.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
+    });
   });
 
   describe("エラー系", () => {
