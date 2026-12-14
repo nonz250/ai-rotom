@@ -5,7 +5,9 @@ import {
   championsLearnsets,
   championsMoves,
   championsPokemon,
+  getLearnsetMoveIdSet,
   learnsetProvider,
+  toDataId,
 } from "./data-store";
 
 /**
@@ -178,6 +180,14 @@ describe("マスターデータの不変条件", () => {
       // 覚えない技を最良技として返してしまうため、恒久不変条件として固定する。
       expect(missingLearnsetBaseIds).toEqual([]);
     });
+  });
+});
+
+describe("getLearnsetMoveIdSet", () => {
+  it("learnset JSON の技 ID を正規化して返す", () => {
+    const pikachuIds = getLearnsetMoveIdSet(toDataId("Pikachu"));
+    expect(pikachuIds.size).toBeGreaterThan(0);
+    expect(pikachuIds.has("thunderbolt")).toBe(true);
   });
 });
 
