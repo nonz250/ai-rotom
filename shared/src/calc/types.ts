@@ -1,9 +1,5 @@
 import type { ConditionsInput, PokemonInput } from "../schemas/pokemon-input.js";
 
-/**
- * ダメージ計算で使用する型定義。
- */
-
 export interface DamageCalcInput {
   attacker: PokemonInput;
   defender: PokemonInput;
