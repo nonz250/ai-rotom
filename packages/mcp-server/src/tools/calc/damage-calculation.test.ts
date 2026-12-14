@@ -421,7 +421,34 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
     return { isError: res.isError, output: JSON.parse(res.content[0].text) };
   }
 
-  it("対面ごとに最大ダメージの技と、calculate_damage_single と同じ日本語の確定数を返す", async () => {
+  it("対面ごとに calculate_damage_all_moves の先頭と同じ技・ダメージ割合・確定数を返す", async () => {
+    const myParty = [
+      { name: "カイリキー" },
+      { name: "カイリュー", moves: ["いかりのまえば", "アクアテール", "しんそく"] },
+    ];
+    const opponentParty = [
+      { name: "ミミッキュ" },
+      { name: "メタグロス", item: "きあいのタスキ" },
+    ];
+    const conditions = { weather: "すなあらし" };
+
+    const { output } = await partyMatchup({ myParty, opponentParty, conditions });
+
+    for (const [attackerIndex, attacker] of myParty.entries()) {
+      for (const [defenderIndex, defender] of opponentParty.entries()) {
+        const allMovesRes = await captureHandler("calculate_damage_all_moves")({ attacker, defender, conditions });
+        const top = JSON.parse(allMovesRes.content[0].text).results[0];
+        expect(output.matchups[attackerIndex].results[defenderIndex]).toMatchObject({
+          bestMove: top.move,
+          bestMoveJa: top.moveJa,
+          maxDamagePercent: top.maxPercent,
+          koChance: top.koChance,
+        });
+      }
+    }
+  });
+
+  it("対面ごとに最大ダメージの技と、日本語の確定数を返す", async () => {
     const { output } = await partyMatchup({
       myParty: [{ name: "ガブリアス", ability: "さめはだ", moves: ["げきりん", "じしん"] }],
       opponentParty: [{ name: "メタグロス", ability: "クリアボディ" }],
