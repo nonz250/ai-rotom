@@ -595,4 +595,16 @@ describe("analyze_damage_range の 2 発目のダメージが変わる技", () =
 
     expect(output.nHitKo).toBe(0);
   });
+
+  it("にぎりつぶすは、相手の残り HP が減ると威力が下がるので、同じダメージを繰り返す前提の確定数を出さない", async () => {
+    const { output } = await analyze({
+      attacker: { name: "レジギガス" },
+      defender: { name: "カビゴン" },
+      moveName: "にぎりつぶす",
+    });
+
+    expect(output.ohkoChance).toBe(0);
+    expect(output.nHitKo).toBe(0);
+    expect(output.baseResult.koChance).toBe("");
+  });
 });

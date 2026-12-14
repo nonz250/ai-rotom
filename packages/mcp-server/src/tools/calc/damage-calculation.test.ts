@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerDamageCalculationTools } from "./damage-calculation";
 
@@ -350,6 +351,27 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
       minPercent: SEISMIC_TOSS_DAMAGE_PERCENT,
       maxPercent: SEISMIC_TOSS_DAMAGE_PERCENT,
     });
+  });
+
+  it.each(["にぎりつぶす", "ハードプレス"])(
+    "%s は相手の残り HP が減ると威力が下がるので、1 発で倒せないなら確定数を出さない",
+    async (moveName) => {
+      const { output } = await allMoves({
+        attacker: { name: "レジギガス", moves: [moveName] },
+        defender: { name: "カビゴン" },
+      });
+
+      expect(output.results[0].koChance).toBe("");
+    },
+  );
+
+  it("にぎりつぶすでも、1 発で確実に倒せるなら確定 1 発を出す", async () => {
+    const { output } = await allMoves({
+      attacker: { name: "レジギガス", moves: ["にぎりつぶす"] },
+      defender: { name: "カビゴン", currentHp: MIN_CURRENT_HP },
+    });
+
+    expect(output.results[0].koChance).toBe("確定 1 発");
   });
 
   it.each([

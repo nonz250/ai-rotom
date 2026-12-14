@@ -52,6 +52,24 @@ const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
 ]);
 const STOCKPILE_HIT_POWER = "stockpile-count";
 
+/**
+ * 相手の残り HP で威力が決まる技。1 発目で相手の HP が減ると 2 発目の威力が下がるので、
+ * 同じダメージを繰り返す前提の確定数は使えない。
+ */
+const TARGET_REMAINING_HP_POWER: ReadonlySet<string> = new Set([
+  "target-remaining-hp-ratio",
+  "target-remaining-hp-ratio-120",
+]);
+
+/** 2 発目のダメージが 1 発目と変わり、同じダメージを繰り返す前提で確定数を数えられない技か。 */
+function isDamageChangingOnRepeat(moveId: MoveId, moveEnglishName: string): boolean {
+  const powerFormula = getMoves(moveId)?.powerFormula;
+  return (
+    isDamageNotRepeatable(moveEnglishName) ||
+    (powerFormula !== undefined && TARGET_REMAINING_HP_POWER.has(powerFormula))
+  );
+}
+
 function toPercent(value: number, maxHp: number): number {
   return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
 }
@@ -77,14 +95,14 @@ function summarizeKnockOut(
   damage: KnockOutDamage,
   hp: number,
   maxDamage: number,
-  moveEnglishName: string,
+  isRepeatable: boolean,
 ): KnockOutSummary {
   if (maxDamage === NO_DAMAGE) {
     return { ohkoChance: NEVER, nHitKo: NO_KNOCK_OUT, koChance: "" };
   }
   const ohkoChance = calculateKnockOutProbability(damage, hp, ONE_USE);
   // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
-  if (isDamageNotRepeatable(moveEnglishName)) {
+  if (!isRepeatable) {
     const certain = ohkoChance === CERTAIN;
     return {
       ohkoChance,
@@ -224,7 +242,7 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     calculateKnockOutDamage(input),
     hp,
     maxDamage,
-    move.englishName,
+    !isDamageChangingOnRepeat(move.id, move.englishName),
   );
 
   return {
