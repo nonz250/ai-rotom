@@ -131,6 +131,11 @@ function resolveName<T extends string>(
   return { englishName, id };
 }
 
+/** ポケモン名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
+export function resolvePokemonName(name: string): string {
+  return resolveEnglishName(pokemonNameResolver, name, POKEMON_LABEL);
+}
+
 /** 技名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
 export function resolveMoveName(name: string): string {
   return resolveEnglishName(moveNameResolver, name, MOVE_LABEL);

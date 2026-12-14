@@ -10,6 +10,7 @@ import {
 import type {
   CalculateDamageInput,
   KnockOutDamage,
+  Move,
   MoveId,
 } from "@nonz250/pokemon-damage-calculator";
 import {
@@ -52,6 +53,28 @@ const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
 ]);
 const STOCKPILE_HIT_POWER = "stockpile-count";
 
+/**
+ * 相手の残り HP で威力が決まる技。1 発目で相手の HP が減ると 2 発目の威力が下がるので、
+ * 同じダメージを繰り返す前提の確定数は使えない。
+ */
+const TARGET_REMAINING_HP_POWER: ReadonlySet<string> = new Set([
+  "target-remaining-hp-ratio",
+  "target-remaining-hp-ratio-120",
+]);
+
+/** 持ち物で威力が決まる技。使うと持ち物がなくなるので、2 回目は使えない。 */
+const HELD_ITEM_HIT_POWER = "held-item";
+
+/** 2 発目のダメージが 1 発目と変わり、同じダメージを繰り返す前提で確定数を数えられない技か。 */
+function isDamageChangingOnRepeat(moveId: MoveId, moveEnglishName: string): boolean {
+  const move = getMoves(moveId);
+  return (
+    isDamageNotRepeatable(moveEnglishName) ||
+    (move?.powerFormula !== undefined && TARGET_REMAINING_HP_POWER.has(move.powerFormula)) ||
+    move?.hitPowerFormula === HELD_ITEM_HIT_POWER
+  );
+}
+
 function toPercent(value: number, maxHp: number): number {
   return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
 }
@@ -77,19 +100,26 @@ function summarizeKnockOut(
   damage: KnockOutDamage,
   hp: number,
   maxDamage: number,
-  moveEnglishName: string,
+  isRepeatable: boolean,
 ): KnockOutSummary {
   if (maxDamage === NO_DAMAGE) {
     return { ohkoChance: NEVER, nHitKo: NO_KNOCK_OUT, koChance: "" };
   }
   const ohkoChance = calculateKnockOutProbability(damage, hp, ONE_USE);
   // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
-  if (isDamageNotRepeatable(moveEnglishName)) {
+  if (!isRepeatable) {
     const certain = ohkoChance === CERTAIN;
+    // 2 発目のダメージは変わっても、1 回目の使用で倒れる確率は撃破判定で正しく出る。
+    const possible = ohkoChance > NEVER && !certain;
+    const koChance = certain
+      ? `確定 ${ONE_HIT} 発`
+      : possible
+        ? `乱数 ${ONE_HIT} 発 (${formatProbability(ohkoChance)})`
+        : "";
     return {
       ohkoChance,
       nHitKo: certain ? ONE_HIT : NO_KNOCK_OUT,
-      koChance: certain ? `確定 ${ONE_HIT} 発` : "",
+      koChance,
     };
   }
 
@@ -113,12 +143,16 @@ function summarizeKnockOut(
   };
 }
 
-function assertCalculableMove(moveId: MoveId, moveName: string): void {
-  const move = getMoves(moveId);
-  if (
+/** 受けたダメージやたくわえた回数で決まり、このツールでは計算できない技か。 */
+export function isDamageTakenOrStockpileMove(move: Move | undefined): boolean {
+  return (
     (move?.fixedDamage !== undefined && DAMAGE_TAKEN_FIXED_DAMAGE.has(move.fixedDamage)) ||
     move?.hitPowerFormula === STOCKPILE_HIT_POWER
-  ) {
+  );
+}
+
+function assertCalculableMove(moveId: MoveId, moveName: string): void {
+  if (isDamageTakenOrStockpileMove(getMoves(moveId))) {
     throw new UserFacingError(
       `技「${moveName}」は受けたダメージやたくわえた回数で決まるため、このツールでは計算できません。この技を除いて呼び出してください。`,
     );
@@ -224,7 +258,7 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     calculateKnockOutDamage(input),
     hp,
     maxDamage,
-    move.englishName,
+    !isDamageChangingOnRepeat(move.id, move.englishName),
   );
 
   return {
