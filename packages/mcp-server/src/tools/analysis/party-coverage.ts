@@ -1,6 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
@@ -8,6 +7,7 @@ import {
   applyOffensiveTypeOverride,
   pokemonSchema,
   type PokemonInput,
+  type TypeName,
   UserFacingError,
 } from "@ai-rotom/shared";
 import {

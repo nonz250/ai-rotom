@@ -1,9 +1,8 @@
-import type { TypeName } from "@smogon/calc/dist/data/interface";
 import {
   applyDefensiveOverrides,
   type DefensiveContextOverrides,
 } from "./defensive-ability-overrides.js";
-import type { BaseStats } from "../types/pokemon.js";
+import type { BaseStats, TypeName } from "../types/pokemon.js";
 
 /** 弱点判定のしきい値 (2 倍以上を弱点とみなす) */
 export const WEAKNESS_THRESHOLD = 2;

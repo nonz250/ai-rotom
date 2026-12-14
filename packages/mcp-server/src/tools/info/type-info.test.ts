@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { TYPE_NAMES } from "@ai-rotom/shared";
 import { toTypeId } from "../../calc/type-matchup";
 import { championsTypes, typesById } from "../../data-store";
 import { registerTypeInfoTool, type TypeInfoOutput } from "./type-info";
@@ -42,6 +43,10 @@ describe("get_type_info logic", () => {
   describe("データ取得", () => {
     it("types.json に 18 タイプが含まれる", () => {
       expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
+    });
+
+    it("shared の TYPE_NAMES は types.json のタイプ名と同じ集合である", () => {
+      expect([...TYPE_NAMES].sort()).toEqual(championsTypes.map((type) => type.name).sort());
     });
 
     it("types.json のタイプはすべて新しい計算機が持っている", () => {

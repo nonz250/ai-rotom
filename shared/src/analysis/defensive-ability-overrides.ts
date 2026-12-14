@@ -1,9 +1,9 @@
-import type { TypeName } from "@smogon/calc/dist/data/interface";
+import type { TypeName } from "../types/pokemon.js";
 
 /**
  * 防御側の特性に応じて、タイプ相性倍率を補正するための入力。
  *
- * ability は英語名（@smogon/calc 互換の "Levitate" 等）または ID
+ * ability は英語名（"Levitate" 等）または ID
  * （"levitate" 等）を受け付ける。呼び出し側で事前に正規化して渡すこと。
  * 未知の値はそのまま無視する。
  */

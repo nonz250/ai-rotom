@@ -1,7 +1,6 @@
 node_modules/
 dist/
 !packages/mcp-server/tests/dist/
-!vendor/smogon-calc/dist/
 *.tsbuildinfo
 .turbo/
 coverage/

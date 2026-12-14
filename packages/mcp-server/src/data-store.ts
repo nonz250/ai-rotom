@@ -162,11 +162,6 @@ export const typesById: ReadonlyMap<string, TypeEntry> = new Map(
   championsTypes.map((t) => [t.id, t]),
 );
 
-/**
- * Showdown 慣例の ID 変換（toID 相当）。
- * 英語名から kebab-case 小文字の ID に変換する。
- * 例: "Charizard-Mega-X" → "charizardmegax", "Acid Spray" → "acidspray"
- */
 export function toDataId(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
@@ -195,8 +190,8 @@ export const learnsetProvider = {
 /**
  * 指定ポケモンの learnset に含まれる技 ID セットを取得する。
  * 未登録のポケモンは空 Set を返す。
- * learnset JSON の ID は既に Showdown toID 形式だが、呼び出し側の
- * 正規化関数（{@link toDataId}）との対称性を保つため念のため通している。
+ * learnset JSON の ID は既に {@link toDataId} の形式だが、呼び出し側の
+ * 正規化との対称性を保つため念のため通している。
  */
 export function getLearnsetMoveIdSet(
   pokemonId: string,
