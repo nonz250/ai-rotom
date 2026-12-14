@@ -1,6 +1,5 @@
 /**
  * ダメージ計算で使用する型定義。
- * damage-calculator.ts・各種 builder・formatter・呼び出し側から参照される。
  */
 
 export interface StatsInput {
@@ -83,17 +82,3 @@ export interface DamageCalcResult {
    */
   effectivePowerMultiplier: number;
 }
-
-/**
- * @smogon/calc の Pokemon コンストラクタが受け取る status の型。
- * pokemon.json 側は string で保持しているためキャスト用に定義している。
- */
-export type StatusName = "" | "psn" | "tox" | "brn" | "par" | "slp" | "frz";
-
-// PokemonEntryProvider は types/pokemon.ts で定義。
-// ダメージ計算モジュールの外部から DI されるので、calc/types.ts から re-export して
-// 呼び出し側が calc/types.ts 1 箇所でダメージ計算関連の型を拾えるようにする。
-export type {
-  PokemonEntryProvider,
-  LearnsetProvider,
-} from "../types/pokemon.js";
