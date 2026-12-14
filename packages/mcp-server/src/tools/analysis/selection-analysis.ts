@@ -76,7 +76,6 @@ interface PokemonProfile {
 }
 
 interface DamageEstimateMove {
-  /** 技の英語名 */
   name: string;
   /** 技の日本語名。未登録技は英名をフォールバックとして返す。 */
   nameJa: string;
@@ -178,10 +177,6 @@ function explicitMovesFor(
   return moves !== undefined && moves.length > 0 ? moves : undefined;
 }
 
-/**
- * attacker vs defender の候補技でダメージを計算する。
- * movesMap に指定があればそれを、無ければ attacker.moves、それも無ければ習得技すべてで計算する。
- */
 export function calculateDamageForMatchup(
   attacker: PokemonInput,
   defender: PokemonInput,
