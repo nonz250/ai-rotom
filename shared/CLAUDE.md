@@ -9,7 +9,7 @@
 
 ## 既存の計算を使う
 
-タイプ相性は `calculateTypeEffectiveness`、実数値は `calculateStatValue`、素早さの比較は `compareSpeed` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。新しい計算機に置き換えたツールのタイプ相性は、mcp-server の `src/calc/type-matchup.ts` で出す。`classifyPokemonTypeMatchups` などタイプ相性を使う shared の分析は、計算機を import できないので `TypeChart` を引数で受け、ツールが `type-matchup.ts` の `typeChart` を渡す。ダメ計は shared に書かず、mcp-server の `src/calc/` から新しい計算機で計算する。
+実数値は `calculateStatValue`、素早さの比較は `compareSpeed` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。タイプ相性は、mcp-server の `src/calc/type-matchup.ts` で新しい計算機から出す。`classifyPokemonTypeMatchups` などタイプ相性を使う shared の分析は、計算機を import できないので `TypeChart` を引数で受け、ツールが `type-matchup.ts` の `typeChart` を渡す。ダメ計は shared に書かず、mcp-server の `src/calc/` から新しい計算機で計算する。
 
 ## 日本語名は NameResolver で照合する
 

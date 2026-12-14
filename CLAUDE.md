@@ -75,7 +75,7 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 `calculate_stats`・`list_speed_tiers`・`get_pokemon_summary` も計算機の実数値を返すが、種族値は pokemon.json の値を返す。両者が食い違わないことを `stats-calculation.test.ts`・`speed-tiers.test.ts`・`pokemon-summary.test.ts` が計算機の持つ全ポケモンで確かめるので、pokemon.json の種族値を訂正してこのテストが落ちたら、計算機のデータと突き合わせる。
 
-実数値やタイプ相性を出すほかのツールは、新しい計算機に置き換えるまで `@smogon/calc` Gen 0 を使うが、内蔵の値は古い。pokemon.json の値を `overrides` として渡し、内蔵の値を上書きする。
+実数値を出すほかのツールは、新しい計算機に置き換えるまで `@smogon/calc` Gen 0 を使うが、内蔵の値は古い。pokemon.json の値を `overrides` として渡し、内蔵の値を上書きする。
 
 ## テスト
 
