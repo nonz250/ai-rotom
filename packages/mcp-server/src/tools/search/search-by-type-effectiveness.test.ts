@@ -11,7 +11,6 @@ import {
 const IMMUNE = 0;
 const QUARTER = 0.25;
 const HALF = 0.5;
-const NEUTRAL = 1;
 const SUPER_EFFECTIVE = 2;
 const DOUBLE_SUPER_EFFECTIVE = 4;
 
@@ -91,8 +90,9 @@ describe("search_pokemon_by_type_effectiveness", () => {
       expect(await matchedEffectivenessOf({ immuneToType: type }, name)).toBe(IMMUNE);
     });
 
-    it("でんきを半減するだけのカイリューは含めない", async () => {
-      expect(await namesOf({ immuneToType: "でんき" })).not.toContain("Dragonite");
+    it("でんきを半減するだけのピカチュウは含めない", async () => {
+      expect(await matchedEffectivenessOf({ resistsType: "でんき" }, "Pikachu")).toBe(HALF);
+      expect(await namesOf({ immuneToType: "でんき" })).not.toContain("Pikachu");
     });
   });
 
@@ -154,9 +154,9 @@ describe("search_pokemon_by_type_effectiveness", () => {
 
     it("hasAttackingType だけのときは matchedEffectiveness を付けない", async () => {
       const { pokemon } = await search({ hasAttackingType: "ドラゴン" });
-      expect(pokemon.find((p) => p.name === "Garchomp")).not.toHaveProperty(
-        "matchedEffectiveness",
-      );
+      const garchomp = pokemon.find((p) => p.name === "Garchomp");
+      expect(garchomp).toBeDefined();
+      expect(garchomp).not.toHaveProperty("matchedEffectiveness");
     });
 
     it("条件がないときはエラーにする", async () => {
