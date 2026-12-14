@@ -216,6 +216,16 @@ describe("analyze_matchup の先制技", () => {
       { move: "Shadow Sneak", moveJa: "かげうち", priority: SHADOW_SNEAK_PRIORITY, category: "Physical" },
     ]);
   });
+
+  it("技構成に同じ技を日本語名と英語名で重ねて指定しても、先制技は 1 件だけ返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ミミッキュ", moves: ["かげうち", "Shadow Sneak", "かげうち"] },
+      pokemon2: { name: "ギャラドス" },
+    });
+
+    expect(moveNames(output.pokemon1PriorityMoves)).toEqual(["Shadow Sneak"]);
+    expect(moveNames(output.pokemon1Attacks)).toEqual(["Shadow Sneak"]);
+  });
 });
 
 describe("analyze_matchup のタイプ相性の要約", () => {

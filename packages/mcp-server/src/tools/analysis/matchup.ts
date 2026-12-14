@@ -86,7 +86,7 @@ function priorityMovesFor(
   return extractPriorityMoves({
     learnsetMoveIds:
       moves !== undefined && moves.length > 0
-        ? moves.map((move) => toDataId(resolveMoveName(move)))
+        ? [...new Set(moves.map((move) => toDataId(resolveMoveName(move))))]
         : [...learnsetProvider.getMoveIds(resolvedName)],
     resolveMove: resolveMoveForPriority,
     toJapanese: moveToJapanese,
