@@ -20,4 +20,16 @@ describe("candidateMoveIds", () => {
   it("learnset 未整備のフォルムは元のポケモンの習得技を返す", () => {
     expect(candidateMoveIds("Scizor-Mega", undefined)).toContain("bulletpunch");
   });
+
+  it("技構成の技は ai-rotom のデータで解決し、前の計算エンジンだけが持たない技もエラーにしない", () => {
+    expect(candidateMoveIds("Mimikyu", ["はたく", "かげうち"])).toEqual(["pound", "shadowsneak"]);
+  });
+
+  it("技構成に重ねて指定した技は 1 件にまとめる", () => {
+    expect(candidateMoveIds("Scizor", ["バレットパンチ", "Bullet Punch"])).toEqual(["bulletpunch"]);
+  });
+
+  it("技構成にデータにない技名があるとエラーにする", () => {
+    expect(() => candidateMoveIds("Scizor", ["バレットパンチx"])).toThrow("技「バレットパンチx」が見つかりません");
+  });
 });
