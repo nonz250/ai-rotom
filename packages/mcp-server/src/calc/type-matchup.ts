@@ -12,7 +12,7 @@ export function toTypeId(typeName: string): TypeId {
   return typeName;
 }
 
-/** 攻撃タイプが防御側のタイプ（1 つか 2 つ）に与える相性倍率。特性や技の仕様は見ない。 */
+/** 攻撃タイプが防御側の 1 つか 2 つのタイプに与える相性倍率。特性や技の仕様は見ない。 */
 export function typeEffectiveness(
   attackType: TypeId,
   defenderTypes: readonly TypeId[],

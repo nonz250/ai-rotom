@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { toTypeId } from "../../calc/type-matchup";
 import { championsTypes, typesById } from "../../data-store";
 import { registerTypeInfoTool, type TypeInfoOutput } from "./type-info";
 
@@ -41,6 +42,12 @@ describe("get_type_info logic", () => {
   describe("データ取得", () => {
     it("types.json に 18 タイプが含まれる", () => {
       expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
+    });
+
+    it("types.json のタイプはすべて新しい計算機が持っている", () => {
+      for (const type of championsTypes) {
+        expect(() => toTypeId(type.name)).not.toThrow();
+      }
     });
 
     it("英語名小文字から typesById で引ける", () => {

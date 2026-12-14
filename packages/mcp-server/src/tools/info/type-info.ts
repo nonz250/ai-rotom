@@ -6,7 +6,7 @@ import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_type_info";
 const TOOL_DESCRIPTION =
-  "ポケモンのタイプの相性情報（攻撃時・防御時の倍率）を取得する。対戦でタイプ相性を確認したいときに使用する。ポケモンチャンピオンズ対応。倍率はタイプだけで決まる値で、ふゆうのような特性・ふうせんのような持ち物・技の仕様による無効や半減は含まない。それらを含めた倍率はダメージ計算の typeMultiplier で確認する。";
+  "ポケモンのタイプの相性情報（攻撃時・防御時の倍率）を取得する。対戦でタイプ相性を確認したいときに使用する。ポケモンチャンピオンズ対応。倍率はタイプだけで決まる値で、特性・持ち物・技の仕様は見ない。";
 
 const inputSchema = {
   type: nameInputSchema.describe("タイプ名（日本語 or 英語、例: 'ほのお'、'Fire'）"),
