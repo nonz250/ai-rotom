@@ -1,26 +1,19 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Generations } from "@smogon/calc";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
   classifyPokemonTypeMatchups,
-  calculateTypeEffectiveness,
   pokemonSchema,
   WEAKNESS_THRESHOLD,
   UserFacingError,
 } from "@ai-rotom/shared";
-import type { TypeName } from "@smogon/calc/dist/data/interface";
 import type { TypeMultiplier } from "@ai-rotom/shared";
-import {
-  abilityNameResolver,
-  pokemonNameResolver,
-} from "../../name-resolvers.js";
+import { abilityNameResolver } from "../../name-resolvers.js";
 import { pokemonById, toDataId } from "../../data-store.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { resolvePokemonName } from "../../calc/damage-input.js";
 import { typeChart } from "../../calc/type-matchup.js";
-
-const CHAMPIONS_GEN_NUM = 0;
+import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "analyze_party_weakness";
 const TOOL_DESCRIPTION =
@@ -33,9 +26,6 @@ const partyAnalysisInputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("パーティメンバー"),
 };
-
-/** ???タイプは計算対象から除外するためのマーカー */
-const UNKNOWN_TYPE_NAME = "???";
 
 interface MemberAnalysis {
   name: string;
@@ -51,29 +41,10 @@ interface TeamWeaknessEntry {
   members: string[];
 }
 
-interface PartyAnalysisOutput {
+export interface PartyAnalysisOutput {
   members: MemberAnalysis[];
   teamWeaknesses: Record<string, TeamWeaknessEntry>;
   uncoveredTypes: string[];
-}
-
-/**
- * ポケモン名を英語に解決する。
- */
-function resolvePokemonName(name: string): string {
-  const englishName = pokemonNameResolver.toEnglish(name);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (pokemonNameResolver.hasEnglishName(name)) {
-    return name;
-  }
-
-  const suggestions = pokemonNameResolver.suggestSimilar(name);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`ポケモン「${name}」が見つかりません。${suggestionMessage}`);
 }
 
 /**
@@ -93,42 +64,18 @@ function resolveOptionalName(
 
 /**
  * パーティ全体の攻撃範囲でカバーされていないタイプを判定する。
- * あるタイプに対して、パーティのどのメンバーのタイプからも等倍以上の攻撃が出せない場合、
+ * あるタイプに対して、パーティのどのメンバーのタイプからも抜群を取れない場合、
  * そのタイプは uncovered とみなす。
  */
-function findUncoveredTypes(
-  memberTypes: string[][],
-  gen: ReturnType<typeof Generations.get>,
-): string[] {
-  const uncovered: string[] = [];
-
-  for (const targetType of gen.types) {
-    if (targetType.name === UNKNOWN_TYPE_NAME) {
-      continue;
-    }
-
-    let isCovered = false;
-    for (const types of memberTypes) {
-      for (const memberType of types) {
-        const effectiveness = calculateTypeEffectiveness(
-          gen,
-          memberType as TypeName,
-          [targetType.name],
-        );
-        if (effectiveness >= WEAKNESS_THRESHOLD) {
-          isCovered = true;
-          break;
-        }
-      }
-      if (isCovered) break;
-    }
-
-    if (!isCovered) {
-      uncovered.push(targetType.name);
-    }
-  }
-
-  return uncovered;
+function findUncoveredTypes(memberTypes: readonly (readonly string[])[]): string[] {
+  return typeChart.attackTypes.filter(
+    (targetType) =>
+      !memberTypes.some((types) =>
+        types.some(
+          (memberType) => typeChart.effectiveness(memberType, [targetType]) >= WEAKNESS_THRESHOLD,
+        ),
+      ),
+  );
 }
 
 export function registerPartyAnalysisTool(server: McpServer): void {
@@ -138,7 +85,6 @@ export function registerPartyAnalysisTool(server: McpServer): void {
     partyAnalysisInputSchema,
     async (args) => {
       try {
-        const gen = Generations.get(CHAMPIONS_GEN_NUM);
         const members: MemberAnalysis[] = [];
         const teamWeaknesses: Record<string, TeamWeaknessEntry> = {};
         const memberTypesList: string[][] = [];
@@ -187,7 +133,7 @@ export function registerPartyAnalysisTool(server: McpServer): void {
         }
 
         // 攻撃範囲の穴を分析
-        const uncoveredTypes = findUncoveredTypes(memberTypesList, gen);
+        const uncoveredTypes = findUncoveredTypes(memberTypesList);
 
         const output: PartyAnalysisOutput = {
           members,
