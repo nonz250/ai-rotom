@@ -15,7 +15,6 @@ export * from "./schemas/party";
 export type {
   BaseStats,
   PokemonEntry,
-  LearnsetProvider,
 } from "./types/pokemon.js";
 export type { Party, PartyMember, PartiesFile } from "./types/party.js";
 
