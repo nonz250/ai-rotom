@@ -256,6 +256,10 @@ describe("calculate_damage_single の計算できない入力", () => {
 });
 
 describe("calculate_damage_all_moves のダメージと確定数", () => {
+  // レベル 50・個体値 31・無振りのメタグロスは HP 155 で、さめはだのガブリアスのじしんは 116 - 138。
+  const EARTHQUAKE_MIN_PERCENT = 74.8;
+  const EARTHQUAKE_MAX_PERCENT = 89;
+
   async function allMoves(args: unknown) {
     const res = await captureHandler("calculate_damage_all_moves")(args);
     return { isError: res.isError, output: JSON.parse(res.content[0].text) };
@@ -270,7 +274,11 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
     expect(output.attacker).toBe("Garchomp");
     expect(output.defender).toBe("Metagross");
     expect(output.results.map((r: { move: string }) => r.move)).toEqual(["Earthquake", "Outrage"]);
-    expect(output.results[0]).toMatchObject({ minPercent: 74.8, maxPercent: 89, koChance: "確定 2 発" });
+    expect(output.results[0]).toMatchObject({
+      minPercent: EARTHQUAKE_MIN_PERCENT,
+      maxPercent: EARTHQUAKE_MAX_PERCENT,
+      koChance: "確定 2 発",
+    });
     expect(output.results[0].description).toBe(
       "ガブリアス の じしん → メタグロス: 116 - 138 (74.8% - 89%) 確定 2 発",
     );
@@ -305,7 +313,7 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
     expect(output.results.map((r: { move: string }) => r.move)).toEqual(["Double-Edge"]);
   });
 
-  it("技構成を省略すると、威力 0 の固定ダメージの技は候補にしない", async () => {
+  it("技構成を省略すると、固定ダメージと受けたダメージで決まる技は候補にしない", async () => {
     const { output } = await allMoves({
       attacker: { name: "カイリキー" },
       defender: { name: "カビゴン" },
@@ -314,6 +322,19 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
 
     expect(moves).toContain("Close Combat");
     expect(moves).not.toContain("Seismic Toss");
+    expect(moves).not.toContain("Counter");
+  });
+
+  it("技構成を省略しても、けたぐりのように相手の重さで威力が決まる技は候補にする", async () => {
+    // カビゴンは 200 kg 以上なので、けたぐりの威力は 120 になり、ばくれつパンチ（威力 100）より大きい。
+    const { output } = await allMoves({
+      attacker: { name: "カイリキー" },
+      defender: { name: "カビゴン" },
+    });
+    const moves = output.results.map((r: { move: string }) => r.move);
+
+    expect(moves).toContain("Low Kick");
+    expect(moves.indexOf("Low Kick")).toBeLessThan(moves.indexOf("Dynamic Punch"));
   });
 
   it("技構成に指定すれば、威力 0 の固定ダメージの技も計算する", async () => {

@@ -1,3 +1,4 @@
+import { getMoves } from "@nonz250/pokemon-damage-calculator";
 import { UserFacingError } from "@ai-rotom/shared";
 import type { AllMovesCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import { learnsetProvider, movesById, toDataId } from "../data-store.js";
@@ -19,9 +20,26 @@ function resolveSpecifiedMoveNames(moves: readonly string[]): string[] {
   return [...new Set(names)];
 }
 
-function isDamagingMove(move: MoveEntry | undefined): move is MoveEntry {
-  // 威力 0 の技は、固定ダメージや一撃必殺など威力で比べられない技なので、技構成の指定がなければ候補にしない。
-  return move !== undefined && move.category !== "Status" && move.basePower > NO_DAMAGE;
+const STOCKPILE_HIT_POWER = "stockpile-count";
+
+/**
+ * 技構成の指定がないときに候補にする技か。固定ダメージ・一撃必殺・受けたダメージで決まる技と、
+ * たくわえた回数で決まる技は、威力で比べられないか計算できないので外す。
+ */
+function isComparableMove(move: MoveEntry | undefined): move is MoveEntry {
+  if (move === undefined || move.category === "Status") return false;
+  let calculatorMove;
+  try {
+    calculatorMove = getMoves(resolveMove(move.name).id);
+  } catch (error: unknown) {
+    if (error instanceof UserFacingError) return false;
+    throw error;
+  }
+  return (
+    calculatorMove !== undefined &&
+    calculatorMove.fixedDamage === undefined &&
+    calculatorMove.hitPowerFormula !== STOCKPILE_HIT_POWER
+  );
 }
 
 function learnableMoveNames(attackerName: string): string[] {
@@ -31,7 +49,7 @@ function learnableMoveNames(attackerName: string): string[] {
     learnableIds.size > 0
       ? [...learnableIds].map((id) => movesById.get(id))
       : [...movesById.values()];
-  return entries.filter(isDamagingMove).map((move) => move.name);
+  return entries.filter(isComparableMove).map((move) => move.name);
 }
 
 /**
