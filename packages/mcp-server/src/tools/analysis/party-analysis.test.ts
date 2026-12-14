@@ -70,17 +70,22 @@ describe("analyze_party_weakness", () => {
       expect(charizard.immunities).toEqual(["Ground"]);
     });
 
-    it("ふゆうを指定したフーディンは、じめんを無効にする", async () => {
-      const [alakazam] = (await analyze([{ name: "Alakazam", ability: "ふゆう" }])).members;
+    it("フーディンは、ふゆうを指定したときだけじめんを無効にする", async () => {
+      const [withoutAbility] = (await analyze([{ name: "Alakazam" }])).members;
+      const [withLevitate] = (await analyze([{ name: "Alakazam", ability: "ふゆう" }])).members;
 
-      expect(alakazam.immunities).toContain("Ground");
+      expect(withoutAbility.immunities).not.toContain("Ground");
+      expect(withLevitate.immunities).toContain("Ground");
     });
 
-    it("もらいびを指定したガオガエンは、ほのおを半減ではなく無効にする", async () => {
-      const [incineroar] = (await analyze([{ name: "Incineroar", ability: "Flash Fire" }])).members;
+    it("ガオガエンは、もらいびを指定するとほのおを半減ではなく無効にする", async () => {
+      const [withoutAbility] = (await analyze([{ name: "Incineroar" }])).members;
+      const [withFlashFire] = (await analyze([{ name: "Incineroar", ability: "Flash Fire" }])).members;
 
-      expect(incineroar.immunities).toContain("Fire");
-      expect(incineroar.resistances.map((r) => r.type)).not.toContain("Fire");
+      expect(withoutAbility.resistances.map((r) => r.type)).toContain("Fire");
+      expect(withoutAbility.immunities).not.toContain("Fire");
+      expect(withFlashFire.immunities).toContain("Fire");
+      expect(withFlashFire.resistances.map((r) => r.type)).not.toContain("Fire");
     });
 
     it("フィルターを指定したバンギラスは、かくとう 4 倍の弱点が 3 倍になる", async () => {
