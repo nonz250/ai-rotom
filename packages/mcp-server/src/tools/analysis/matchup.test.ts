@@ -84,6 +84,12 @@ describe("analyze_matchup の素早さ", () => {
 
     expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
   });
+
+  it("ツールの説明に、素早さはスロースタートで変わる前の実数値で比べると書く", () => {
+    expect(captureDescription()).toContain(
+      "speed と pokemon1Faster は、持ち物・ランク・まひ・スロースタートで変わる前の素早さの実数値で比べる。",
+    );
+  });
 });
 
 describe("analyze_matchup のダメージ", () => {
