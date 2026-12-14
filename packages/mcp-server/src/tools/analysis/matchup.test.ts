@@ -203,6 +203,20 @@ describe("analyze_matchup の先制技", () => {
     }
     expect(output.pokemon2PriorityMoves).toEqual([]);
   });
+
+  it("技構成を指定すると、その中の先制技だけを返し、新しい計算機が計算できる技はエラーにしない", async () => {
+    const SHADOW_SNEAK_PRIORITY = 1;
+
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ミミッキュ", moves: ["はたく", "かげうち"] },
+      pokemon2: { name: "ギャラドス" },
+    });
+
+    expect(moveNames(output.pokemon1Attacks)).toEqual(expect.arrayContaining(["Pound", "Shadow Sneak"]));
+    expect(output.pokemon1PriorityMoves).toEqual([
+      { move: "Shadow Sneak", moveJa: "かげうち", priority: SHADOW_SNEAK_PRIORITY, category: "Physical" },
+    ]);
+  });
 });
 
 describe("analyze_matchup のタイプ相性の要約", () => {

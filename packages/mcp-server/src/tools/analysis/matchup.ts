@@ -12,15 +12,14 @@ import type {
   MoveInfoForPriority,
   PriorityMoveInfo,
 } from "@ai-rotom/shared";
-import { movesById } from "../../data-store.js";
+import { learnsetProvider, movesById, toDataId } from "../../data-store.js";
 import { pokemonNameResolver, moveNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
-import { resolvePokemon } from "../../calc/damage-input.js";
-import { candidateMoveIds } from "../../calc/candidate-moves.js";
+import { resolveMoveName, resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -85,7 +84,10 @@ function priorityMovesFor(
   moves: readonly string[] | undefined,
 ): PriorityMoveInfo[] {
   return extractPriorityMoves({
-    learnsetMoveIds: candidateMoveIds(resolvedName, moves),
+    learnsetMoveIds:
+      moves !== undefined && moves.length > 0
+        ? moves.map((move) => toDataId(resolveMoveName(move)))
+        : [...learnsetProvider.getMoveIds(resolvedName)],
     resolveMove: resolveMoveForPriority,
     toJapanese: moveToJapanese,
   });
