@@ -142,15 +142,15 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
       const resistsTypeEn
         = args.resistsType !== undefined
-          ? resolveTypeNameEn(args.resistsType)
+          ? toTypeId(resolveTypeNameEn(args.resistsType))
           : null;
       const immuneToTypeEn
         = args.immuneToType !== undefined
-          ? resolveTypeNameEn(args.immuneToType)
+          ? toTypeId(resolveTypeNameEn(args.immuneToType))
           : null;
       const weakToTypeEn
         = args.weakToType !== undefined
-          ? resolveTypeNameEn(args.weakToType)
+          ? toTypeId(resolveTypeNameEn(args.weakToType))
           : null;
       const hasAttackingTypeEn
         = args.hasAttackingType !== undefined
@@ -164,14 +164,14 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // resistsType: 0.5 倍以下で受ける
         if (resistsTypeEn !== null) {
-          const m = calcDefensiveMultiplier(toTypeId(resistsTypeEn), entry.types);
+          const m = calcDefensiveMultiplier(resistsTypeEn, entry.types);
           if (m > RESIST_THRESHOLD) continue;
           matchedEffectiveness = m;
         }
 
         // immuneToType: 完全無効
         if (immuneToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(toTypeId(immuneToTypeEn), entry.types);
+          const m = calcDefensiveMultiplier(immuneToTypeEn, entry.types);
           if (m !== IMMUNITY_MULTIPLIER) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;
@@ -180,7 +180,7 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // weakToType: 2 倍以上で受ける
         if (weakToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(toTypeId(weakToTypeEn), entry.types);
+          const m = calcDefensiveMultiplier(weakToTypeEn, entry.types);
           if (m < WEAKNESS_THRESHOLD) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;
