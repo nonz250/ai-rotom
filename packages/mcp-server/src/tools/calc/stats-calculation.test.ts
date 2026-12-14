@@ -1,136 +1,165 @@
 import { describe, it, expect } from "vitest";
-import { Generations, Pokemon } from "@smogon/calc";
-import { MAX_STAT_POINT_TOTAL } from "@ai-rotom/shared";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
-  pokemonNameResolver,
-  natureNameResolver,
-} from "../../name-resolvers";
-import { pokemonById, toDataId } from "../../data-store";
+  calculateStatValue,
+  MAX_STAT_POINT_PER_STAT,
+  MAX_STAT_POINT_TOTAL,
+  type StatId,
+} from "@ai-rotom/shared";
+import { championsPokemon } from "../../data-store";
+import { registerStatsCalculationTool, type StatsOutput } from "./stats-calculation";
 
-const CHAMPIONS_GEN_NUM = 0;
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
 
-/**
- * pokemon.json ベースで overrides を使った Pokemon 生成のためのヘルパー。
- * calculate_stats ツールと同じロジックを共有する。
- */
-function createChampionsPokemon(
-  nameEn: string,
-  options: { nature?: string; evs?: Partial<Record<string, number>> } = {},
-): Pokemon {
-  const gen = Generations.get(CHAMPIONS_GEN_NUM);
-  const entry = pokemonById.get(toDataId(nameEn))!;
+const STAT_IDS: readonly StatId[] = ["hp", "atk", "def", "spa", "spd", "spe"];
 
-  return new Pokemon(gen, entry.name, {
-    nature: options.nature ?? "Serious",
-    evs: options.evs,
-    overrides: {
-      types: entry.types,
-      baseStats: entry.baseStats,
-    } as NonNullable<ConstructorParameters<typeof Pokemon>[2]>["overrides"],
-  });
+/** 新しい計算機が持たないポケモン。種族値は同じでも重さが違うので、別のフォルムに読み替えない。 */
+const POKEMON_NOT_IN_CALCULATOR: ReadonlySet<string> = new Set(["Maushold-Four"]);
+
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerStatsCalculationTool(mockServer);
+  if (handler === undefined) {
+    throw new Error("calculate_stats handler was not registered.");
+  }
+  return handler;
 }
 
-describe("calculate_stats logic", () => {
-  describe("正常系", () => {
-    it("日本語名でステータス計算ができる", () => {
-      const nameEn = pokemonNameResolver.toEnglish("リザードン");
-      expect(nameEn).toBe("Charizard");
+const handler = captureHandler();
 
-      const pokemon = createChampionsPokemon(nameEn!);
+async function callTool(args: unknown): Promise<{ isError: boolean; text: string }> {
+  const res = await handler(args);
+  return { isError: res.isError === true, text: res.content[0].text };
+}
 
-      expect(pokemon.stats.hp).toBeGreaterThan(0);
-      expect(pokemon.stats.atk).toBeGreaterThan(0);
-      expect(pokemon.stats.def).toBeGreaterThan(0);
-      expect(pokemon.stats.spa).toBeGreaterThan(0);
-      expect(pokemon.stats.spd).toBeGreaterThan(0);
-      expect(pokemon.stats.spe).toBeGreaterThan(0);
+async function calculateStats(args: unknown): Promise<StatsOutput> {
+  const res = await callTool(args);
+  if (res.isError) {
+    throw new Error(res.text);
+  }
+  return JSON.parse(res.text);
+}
+
+describe("calculate_stats", () => {
+  describe("実数値", () => {
+    it("無補正の性格で能力ポイントを振らないリザードンは、Lv50・個体値 31 の式どおりの実数値になる", async () => {
+      // 種族値 78/84/78/109/85/100。HP は floor((種族値*2+31)*50/100)+60、それ以外は +5。
+      const EXPECTED = { hp: 153, atk: 104, def: 98, spa: 129, spd: 105, spe: 120 };
+
+      const result = await calculateStats({ name: "リザードン" });
+
+      expect(result.actualStats).toEqual(EXPECTED);
+      expect(result.nature).toBe("Serious");
+      expect(result.natureJa).toBe("まじめ");
     });
 
-    it("性格の日本語名が英語名に変換できる", () => {
-      const natureEn = natureNameResolver.toEnglish("ひかえめ");
-      expect(natureEn).toBe("Modest");
-    });
+    it("能力ポイントは 1 につき実数値に 1 足され、性格の補正はそのあとに掛かる", async () => {
+      // ひかえめは特攻 1.1 倍・攻撃 0.9 倍。特攻 floor((124+5+32)*1.1)=177、攻撃 floor(104*0.9)=93。
+      const EXPECTED = { hp: 153, atk: 93, def: 98, spa: 177, spd: 105, spe: 152 };
 
-    it("性格によるステータス補正が反映される", () => {
-      const serious = createChampionsPokemon("Charizard", {
-        nature: "Serious",
-      });
-      const modest = createChampionsPokemon("Charizard", {
-        nature: "Modest",
-      });
-
-      // ひかえめ: 特攻↑ 攻撃↓
-      expect(modest.stats.spa).toBeGreaterThan(serious.stats.spa);
-      expect(modest.stats.atk).toBeLessThan(serious.stats.atk);
-    });
-
-    it("能力ポイントによるステータス上昇が反映される", () => {
-      const noEvs = createChampionsPokemon("Charizard", { nature: "Serious" });
-      const withEvs = createChampionsPokemon("Charizard", {
-        nature: "Serious",
-        evs: { spa: 32, spe: 32 },
+      const result = await calculateStats({
+        name: "Charizard",
+        nature: "ひかえめ",
+        evs: { spa: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT },
       });
 
-      expect(withEvs.stats.spa).toBeGreaterThan(noEvs.stats.spa);
-      expect(withEvs.stats.spe).toBeGreaterThan(noEvs.stats.spe);
-      // 振っていないステータスは同じ
-      expect(withEvs.stats.hp).toBe(noEvs.stats.hp);
+      expect(result.actualStats).toEqual(EXPECTED);
+      expect(result.nature).toBe("Modest");
+      expect(result.natureJa).toBe("ひかえめ");
     });
 
-    it("能力ポイントの残りが正しく計算される", () => {
-      const EVS_SPA = 32;
-      const EVS_SPE = 32;
-      const used = EVS_SPA + EVS_SPE;
-      const remaining = MAX_STAT_POINT_TOTAL - used;
+    it("使った能力ポイントと残りを、合計の上限から出す", async () => {
+      const USED_HP = 10;
+      const USED_DEF = 20;
 
-      const EXPECTED_REMAINING = 2;
-      expect(remaining).toBe(EXPECTED_REMAINING);
-    });
+      const result = await calculateStats({
+        name: "Charizard",
+        evs: { hp: USED_HP, def: USED_DEF },
+      });
 
-    it("種族値が pokemon.json と一致する", () => {
-      const entry = pokemonById.get(toDataId("Charizard"))!;
-
-      const CHARIZARD_BASE_HP = 78;
-      const CHARIZARD_BASE_ATK = 84;
-      const CHARIZARD_BASE_DEF = 78;
-      const CHARIZARD_BASE_SPA = 109;
-      const CHARIZARD_BASE_SPD = 85;
-      const CHARIZARD_BASE_SPE = 100;
-
-      expect(entry.baseStats.hp).toBe(CHARIZARD_BASE_HP);
-      expect(entry.baseStats.atk).toBe(CHARIZARD_BASE_ATK);
-      expect(entry.baseStats.def).toBe(CHARIZARD_BASE_DEF);
-      expect(entry.baseStats.spa).toBe(CHARIZARD_BASE_SPA);
-      expect(entry.baseStats.spd).toBe(CHARIZARD_BASE_SPD);
-      expect(entry.baseStats.spe).toBe(CHARIZARD_BASE_SPE);
-    });
-
-    it("メガスターミーの atk は override 経由・非経由で同値（pokemon.json 修正値と upstream が一致）", () => {
-      // pokemon.json の修正値を保持していることをデータ整合性として確認する。
-      // upstream @smogon/calc 側も 0.11.0 リリース後の master 更新で同値に
-      // 揃ったため、override 経由と非経由の両者は同じ実数値になる。
-      // upstream が将来再び乖離した場合、後段の equality アサーションで検知する。
-      const STARMIE_MEGA_BASE_ATK = 100;
-      const entry = pokemonById.get(toDataId("Starmie-Mega"))!;
-      expect(entry.baseStats.atk).toBe(STARMIE_MEGA_BASE_ATK);
-
-      const gen = Generations.get(CHAMPIONS_GEN_NUM);
-      const withOverride = createChampionsPokemon("Starmie-Mega");
-      const withoutOverride = new Pokemon(gen, "Starmie-Mega");
-
-      expect(withOverride.stats.atk).toBe(withoutOverride.stats.atk);
+      expect(result.statPoints).toEqual({
+        used: USED_HP + USED_DEF,
+        remaining: MAX_STAT_POINT_TOTAL - USED_HP - USED_DEF,
+      });
+      expect(result.evs).toEqual({ hp: USED_HP, atk: 0, def: USED_DEF, spa: 0, spd: 0, spe: 0 });
     });
   });
 
-  describe("エラー系", () => {
-    it("存在しないポケモン名はundefinedを返す", () => {
-      const result = pokemonNameResolver.toEnglish("ソニック");
-      expect(result).toBeUndefined();
+  describe("pokemon.json の種族値", () => {
+    const LEFTOVER_STAT_POINTS = MAX_STAT_POINT_TOTAL - MAX_STAT_POINT_PER_STAT * 2;
+    const CONDITIONS = [
+      { label: "無補正の性格・能力ポイントなし", nature: "Serious", evs: {} },
+      {
+        label: "攻撃が上がり特攻が下がる性格・能力ポイントあり",
+        nature: "Adamant",
+        evs: { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT, spe: LEFTOVER_STAT_POINTS },
+      },
+    ] as const;
+    const ADAMANT_PLUS: StatId = "atk";
+    const ADAMANT_MINUS: StatId = "spa";
+
+    for (const condition of CONDITIONS) {
+      it(`新しい計算機が持つ全ポケモンで、${condition.label}の実数値が pokemon.json の種族値から出した値になる`, async () => {
+        const isNeutral = condition.nature === "Serious";
+        const mismatches: string[] = [];
+        for (const entry of championsPokemon) {
+          if (POKEMON_NOT_IN_CALCULATOR.has(entry.name)) continue;
+          const result = await calculateStats({
+            name: entry.name,
+            nature: condition.nature,
+            evs: condition.evs,
+          });
+          expect(result.baseStats).toEqual(entry.baseStats);
+          for (const stat of STAT_IDS) {
+            const sp = (condition.evs as Partial<Record<StatId, number>>)[stat] ?? 0;
+            const expected = calculateStatValue(
+              stat,
+              entry.baseStats[stat],
+              sp,
+              isNeutral ? null : ADAMANT_PLUS,
+              isNeutral ? null : ADAMANT_MINUS,
+            );
+            if (result.actualStats[stat] !== expected) {
+              mismatches.push(`${entry.name} ${stat}: ${result.actualStats[stat]} != ${expected}`);
+            }
+          }
+        }
+        expect(mismatches).toEqual([]);
+      });
+    }
+  });
+
+  describe("エラー", () => {
+    it("新しい計算機が持たないポケモンは、実数値を出さずに未対応のエラーにする", async () => {
+      for (const name of POKEMON_NOT_IN_CALCULATOR) {
+        const res = await callTool({ name });
+
+        expect(res.isError).toBe(true);
+        expect(res.text).toContain("未対応");
+      }
     });
 
-    it("存在しない性格名はundefinedを返す", () => {
-      const result = natureNameResolver.toEnglish("でたらめ");
-      expect(result).toBeUndefined();
+    it("データにないポケモン名はエラーにする", async () => {
+      const res = await callTool({ name: "ソニック" });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("ポケモン「ソニック」が見つかりません");
+    });
+
+    it("データにない性格名はエラーにする", async () => {
+      const res = await callTool({ name: "リザードン", nature: "でたらめ" });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("性格「でたらめ」が見つかりません");
     });
   });
 });
