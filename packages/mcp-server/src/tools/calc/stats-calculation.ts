@@ -1,20 +1,14 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { Generations, Pokemon } from "@smogon/calc";
 import {
   nameInputSchema,
   MAX_STAT_POINT_TOTAL,
   evsSchema,
   UserFacingError,
 } from "@ai-rotom/shared";
-import {
-  pokemonNameResolver,
-  natureNameResolver,
-} from "../../name-resolvers.js";
+import { natureNameResolver } from "../../name-resolvers.js";
 import { pokemonById, toDataId, type BaseStats } from "../../data-store.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-
-const CHAMPIONS_GEN_NUM = 0;
-const DEFAULT_NATURE_EN = "Serious";
 
 const TOOL_NAME = "calculate_stats";
 const TOOL_DESCRIPTION =
@@ -32,7 +26,7 @@ const statsCalcInputSchema = {
     .describe("能力ポイント(SP)。各ステ 0-32、合計 0-66。省略時は全 0 (無振り)。"),
 };
 
-interface StatsOutput {
+export interface StatsOutput {
   name: string;
   nameJa: string;
   nature: string;
@@ -46,48 +40,6 @@ interface StatsOutput {
   };
 }
 
-/**
- * ポケモン名を英語に解決する。
- */
-function resolvePokemonName(name: string): string {
-  const englishName = pokemonNameResolver.toEnglish(name);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (pokemonNameResolver.hasEnglishName(name)) {
-    return name;
-  }
-
-  const suggestions = pokemonNameResolver.suggestSimilar(name);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`ポケモン「${name}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
- * 性格名を英語に解決する。
- */
-function resolveNatureName(nature: string | undefined): string {
-  if (nature === undefined) {
-    return DEFAULT_NATURE_EN;
-  }
-
-  const englishName = natureNameResolver.toEnglish(nature);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (natureNameResolver.hasEnglishName(nature)) {
-    return nature;
-  }
-
-  const suggestions = natureNameResolver.suggestSimilar(nature);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`性格「${nature}」が見つかりません。${suggestionMessage}`);
-}
-
 export function registerStatsCalculationTool(server: McpServer): void {
   server.tool(
     TOOL_NAME,
@@ -95,22 +47,6 @@ export function registerStatsCalculationTool(server: McpServer): void {
     statsCalcInputSchema,
     async (args) => {
       try {
-        const gen = Generations.get(CHAMPIONS_GEN_NUM);
-
-        const nameEn = resolvePokemonName(args.name);
-        const entry = pokemonById.get(toDataId(nameEn));
-
-        if (entry === undefined) {
-          throw new UserFacingError(
-            `ポケモン「${args.name}」のデータが見つかりません。`,
-          );
-        }
-
-        const natureEn = resolveNatureName(args.nature);
-        const nameJa = entry.nameJa ?? entry.name;
-        const natureJa =
-          natureNameResolver.toJapanese(natureEn) ?? natureEn;
-
         const evs = {
           hp: args.evs?.hp ?? 0,
           atk: args.evs?.atk ?? 0,
@@ -120,16 +56,20 @@ export function registerStatsCalculationTool(server: McpServer): void {
           spe: args.evs?.spe ?? 0,
         };
 
-        const pokemon = new Pokemon(gen, entry.name, {
-          nature: natureEn,
-          evs,
-          // @smogon/calc の Specie.types は文字列 union のタプル型。
-          // pokemon.json では string[] で保持しているため、overrides の型要件に合わせてキャストする。
-          overrides: {
-            types: entry.types,
-            baseStats: entry.baseStats,
-          } as NonNullable<ConstructorParameters<typeof Pokemon>[2]>["overrides"],
-        });
+        const resolved = resolvePokemon({ name: args.name, nature: args.nature, evs });
+        const entry = pokemonById.get(toDataId(resolved.englishName));
+
+        if (entry === undefined) {
+          throw new UserFacingError(
+            `ポケモン「${args.name}」のデータが見つかりません。`,
+          );
+        }
+
+        const natureEn = resolved.natureEnglishName;
+        const nameJa = entry.nameJa ?? entry.name;
+        const natureJa =
+          natureNameResolver.toJapanese(natureEn) ?? natureEn;
+        const { realStats } = resolved.pokemon;
 
         const used =
           evs.hp + evs.atk + evs.def + evs.spa + evs.spd + evs.spe;
@@ -142,12 +82,12 @@ export function registerStatsCalculationTool(server: McpServer): void {
           baseStats: { ...entry.baseStats },
           evs,
           actualStats: {
-            hp: pokemon.stats.hp,
-            atk: pokemon.stats.atk,
-            def: pokemon.stats.def,
-            spa: pokemon.stats.spa,
-            spd: pokemon.stats.spd,
-            spe: pokemon.stats.spe,
+            hp: realStats.h,
+            atk: realStats.a,
+            def: realStats.b,
+            spa: realStats.c,
+            spd: realStats.d,
+            spe: realStats.s,
           },
           statPoints: {
             used,

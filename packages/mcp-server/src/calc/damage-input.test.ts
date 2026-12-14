@@ -43,6 +43,12 @@ describe("resolvePokemon", () => {
     expect(pokemon.currentHp).toBeUndefined();
   });
 
+  it("性格を ai-rotom のデータの英語名に解決し、省略したときはまじめにする", () => {
+    expect(resolvePokemon({ name: "ガブリアス", nature: "ひかえめ" }).natureEnglishName).toBe("Modest");
+    expect(resolvePokemon({ name: "ガブリアス", nature: "Adamant" }).natureEnglishName).toBe("Adamant");
+    expect(resolvePokemon({ name: "ガブリアス" }).natureEnglishName).toBe("Serious");
+  });
+
   it("evs と boosts を計算エンジンの能力の並びに移す", () => {
     const { build, pokemon } = resolvePokemon({
       name: "ガブリアス",
