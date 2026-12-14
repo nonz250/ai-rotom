@@ -71,9 +71,9 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 `data/champions/*.json` は `@smogon/calc` Gen 0 (Champions) から抽出し、名前・PP・効果・メガシンカの特性と種族値を攻略サイトの公開情報で訂正している。
 
-実行時のダメ計は `@smogon/calc` Gen 0 を使うが、内蔵の値は古い。`DamageCalculatorAdapter` が `PokemonEntryProvider` 経由で pokemon.json の値を `overrides` として注入し、内蔵の値を上書きする。
+ダメ計のツールは、すべてチャンピオンズ向けに作った計算機 `@nonz250/pokemon-damage-calculator` で計算する。計算機が持つデータで計算するので、pokemon.json の訂正はダメ計に効かない。名前の解決にだけ ai-rotom のデータを使う。
 
-ダメ計は、チャンピオンズ向けに作った計算機 `@nonz250/pokemon-damage-calculator` へツールごとに置き換えている。置き換えたツールは計算機が持つデータで計算し、pokemon.json の訂正は効かない。名前の解決にだけ ai-rotom のデータを使う。
+実数値やタイプ相性を出すダメ計以外のツールは `@smogon/calc` Gen 0 を使うが、内蔵の値は古い。pokemon.json の値を `overrides` として渡し、内蔵の値を上書きする。
 
 ## テスト
 
