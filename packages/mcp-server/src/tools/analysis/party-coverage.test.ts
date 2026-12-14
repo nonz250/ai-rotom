@@ -200,7 +200,6 @@ describe("analyze_party_coverage logic", () => {
   });
 
   describe("moves パラメータの技名解決（日本語・英語両対応）", () => {
-
     it("日本語技名（じしん）でも attackingTypes に Ground が含まれる", () => {
       const out = analyzePartyCoverage({
         myParty: [{ name: "ガブリアス" }],
