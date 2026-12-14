@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { nameInputSchema, MAX_STAT_POINT_PER_STAT, UserFacingError } from "@ai-rotom/shared";
+import { nameInputSchema, MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { championsPokemon, type PokemonEntry } from "../../data-store.js";
-import { resolvePokemon } from "../../calc/damage-input.js";
+import { hasEnginePokemon, resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** デフォルト素早さ計算に使う無補正性格の英名 */
@@ -63,21 +63,12 @@ function calculateSpeedStat(name: string, natureEn: string, speStatPoint: number
   return resolvePokemon({ name, nature: natureEn, evs: { spe: speStatPoint } }).pokemon.realStats.s;
 }
 
-/** 素早さの 3 列。計算機が持たないポケモンは undefined にする。 */
-function toSpeedTierEntry(entry: PokemonEntry): SpeedTierEntry | undefined {
-  let finalSpeed: number;
-  try {
-    finalSpeed = calculateSpeedStat(entry.name, NEUTRAL_NATURE_EN, NO_STAT_POINT);
-  } catch (error: unknown) {
-    // 名前・性格・能力ポイントはデータと定数なので、ここで出るのは計算機が持たないことだけになる。
-    if (error instanceof UserFacingError) return undefined;
-    throw error;
-  }
+function toSpeedTierEntry(entry: PokemonEntry): SpeedTierEntry {
   return {
     pokemon: entry.name,
     pokemonJa: entry.nameJa ?? entry.name,
     baseSpeed: entry.baseStats.spe,
-    finalSpeed,
+    finalSpeed: calculateSpeedStat(entry.name, NEUTRAL_NATURE_EN, NO_STAT_POINT),
     withJollyMax: calculateSpeedStat(entry.name, JOLLY_NATURE_EN, MAX_STAT_POINT_PER_STAT),
     withNeutralMax: calculateSpeedStat(entry.name, NEUTRAL_NATURE_EN, MAX_STAT_POINT_PER_STAT),
   };
@@ -87,8 +78,8 @@ export function registerSpeedTiersTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
       const allEntries = championsPokemon
-        .map(toSpeedTierEntry)
-        .filter((entry): entry is SpeedTierEntry => entry !== undefined);
+        .filter((entry) => hasEnginePokemon(entry.name))
+        .map(toSpeedTierEntry);
 
       let filtered = allEntries;
 
