@@ -36,7 +36,7 @@ export function maxTypeMultiplier(
   );
 }
 
-/** shared の分析に渡す、新しい計算機の相性の表。攻撃タイプは types.json の並びで回す。 */
+/** 新しい計算機はタイプの一覧を持たないので、攻撃タイプは types.json の並びで回す。 */
 export const typeChart: TypeChart = {
   attackTypes: championsTypes.map((type) => type.name),
   effectiveness: (attackType, defenderTypes) =>
