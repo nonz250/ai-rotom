@@ -154,6 +154,9 @@ describe("dist bundle integrity", () => {
     bundleSource = await readFile(DIST_PATH, "utf8");
   });
 
+  // 同じ一覧を scripts/verify-dist-bundle.sh と scripts/pack-and-install-smoke.sh にも持つ。
+  // packages/mcp-server/package.json の dependencies から作らないのは、宣言が抜けると一覧も
+  // 一緒に抜け、tsdown が黙って bundle しても検査が通ってしまうため。依存を足したら 3 か所とも手で足す。
   const EXTERNAL_PACKAGES = [
     "@modelcontextprotocol/sdk",
     "@nonz250/pokemon-damage-calculator",

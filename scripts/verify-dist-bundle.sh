@@ -21,6 +21,9 @@ readonly DIST_FILE="${REPO_ROOT}/packages/mcp-server/dist/index.mjs"
 
 # publish 物の dependencies に宣言され、dist では import として残るべきパッケージ。
 # inline されてしまうと利用者環境で重複したコードを抱え、版の固定も効かなくなる。
+# 同じ一覧を scripts/pack-and-install-smoke.sh と packages/mcp-server/tests/dist/dist-smoke.test.ts にも持つ。
+# packages/mcp-server/package.json の dependencies から作らないのは、宣言が抜けると一覧も一緒に抜け、
+# tsdown が黙って bundle しても検査が通ってしまうため。依存を足したら 3 か所とも手で足す。
 readonly EXTERNAL_PACKAGES=(
   "@modelcontextprotocol/sdk"
   "@nonz250/pokemon-damage-calculator"
