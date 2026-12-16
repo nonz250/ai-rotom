@@ -17,5 +17,5 @@ JSON は `data-store.ts` だけが import し、型と id から引く Map を�
 ## 配布物の検証
 
 - `npm run test:dist` は repo の `node_modules` から dist を起動するので、利用者の環境で依存が解決できるかは確かめられない。それを確かめているのは `scripts/pack-and-install-smoke.sh` だけなので、CI から外さない
-- `dependencies` を足したり外したりしたら、実行時の依存の一覧を持つ `scripts/verify-dist-bundle.sh`、`scripts/pack-and-install-smoke.sh`、`tests/dist/dist-smoke.test.ts` の 3 か所も手で直す。一覧を package.json から作らないのは、宣言が抜けたときに一覧も一緒に抜け、検査が抜けを見つけられなくなるため
+- `dependencies` を足したり外したりしたら、実行時の依存の一覧を持つ `scripts/verify-dist-bundle.sh`、`scripts/pack-and-install-smoke.sh`、`packages/mcp-server/tests/dist/dist-smoke.test.ts` の 3 か所も手で直す。一覧を package.json から作らないのは、宣言が抜けたときに一覧も一緒に抜け、検査が抜けを見つけられなくなるため
 - 意図した版上げ以外で `package-lock.json` の integrity が変わったら、サプライチェーンの事故として扱い、原因がわかるまでマージしない
