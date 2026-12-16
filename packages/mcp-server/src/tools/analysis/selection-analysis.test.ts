@@ -182,7 +182,9 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[0].damageEstimate).toBeNull();
   });
 
-  it("前の計算エンジンだけが持たないはたくを技構成に指定しても計算し、先制技も技構成にそろう", async () => {
+  it("myParty の moves と moves のどちらで技構成を指定しても、覚えない技でエラーにせず、先制技と damageEstimate を技構成の技から出す", async () => {
+    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
+
     for (const args of [
       { myParty: [{ name: "ミミッキュ", moves: ["はたく", "かげうち"] }] },
       { myParty: [{ name: "ミミッキュ" }], moves: { ミミッキュ: ["はたく", "かげうち"] } },
