@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
 import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import { registerMatchupTool } from "./matchup";
 
@@ -253,8 +254,9 @@ describe("analyze_matchup の先制技", () => {
     expect(output.pokemon2PriorityMoves).toEqual([]);
   });
 
-  it("技構成を指定すると、その中の先制技だけを返し、新しい計算機が計算できる技はエラーにしない", async () => {
+  it("技構成を指定すると、その中の先制技だけを返し、覚えない技も攻撃の結果に含める", async () => {
     const SHADOW_SNEAK_PRIORITY = 1;
+    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
 
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "ミミッキュ", moves: ["はたく", "かげうち"] },
