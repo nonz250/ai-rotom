@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { getLearnsetMoveIdSet, toDataId } from "../data-store";
 import { candidateMoveIds } from "./candidate-moves";
 
 describe("candidateMoveIds", () => {
@@ -21,7 +22,9 @@ describe("candidateMoveIds", () => {
     expect(candidateMoveIds("Scizor-Mega", undefined)).toContain("bulletpunch");
   });
 
-  it("技構成の技は ai-rotom のデータで解決し、前の計算エンジンだけが持たない技もエラーにしない", () => {
+  it("技構成に覚えない技があっても、覚える技で絞らずに指定した技の ID を返す", () => {
+    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
+
     expect(candidateMoveIds("Mimikyu", ["はたく", "かげうち"])).toEqual(["pound", "shadowsneak"]);
   });
 
