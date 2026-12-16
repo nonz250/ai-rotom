@@ -31,6 +31,7 @@ readonly EXTRACTED_PACKAGE_SUBDIR='package'
 # packages/mcp-server/package.json の dependencies を正として手で追随する。
 readonly EXPECTED_RUNTIME_DEPENDENCIES=(
   '@modelcontextprotocol/sdk'
+  '@nonz250/pokemon-damage-calculator'
   '@pokesol/pokesol-text-parser-ts'
   'zod'
 )
