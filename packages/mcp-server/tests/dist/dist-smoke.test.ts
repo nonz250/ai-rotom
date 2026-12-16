@@ -156,6 +156,7 @@ describe("dist bundle integrity", () => {
 
   const EXTERNAL_PACKAGES = [
     "@modelcontextprotocol/sdk",
+    "@nonz250/pokemon-damage-calculator",
     "@pokesol/pokesol-text-parser-ts",
     "zod",
   ] as const;
