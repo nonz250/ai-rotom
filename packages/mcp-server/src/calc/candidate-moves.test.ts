@@ -23,7 +23,9 @@ describe("candidateMoveIds", () => {
   });
 
   it("技構成に覚えない技があっても、覚える技で絞らずに指定した技の ID を返す", () => {
-    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
+    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
+    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
+    expect(mimikyuMoveIds.has("pound")).toBe(false);
 
     expect(candidateMoveIds("Mimikyu", ["はたく", "かげうち"])).toEqual(["pound", "shadowsneak"]);
   });

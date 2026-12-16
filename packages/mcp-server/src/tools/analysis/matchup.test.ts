@@ -256,7 +256,9 @@ describe("analyze_matchup の先制技", () => {
 
   it("技構成を指定すると、その中の先制技だけを返し、覚えない技も攻撃の結果に含める", async () => {
     const SHADOW_SNEAK_PRIORITY = 1;
-    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
+    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
+    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
+    expect(mimikyuMoveIds.has("pound")).toBe(false);
 
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "ミミッキュ", moves: ["はたく", "かげうち"] },

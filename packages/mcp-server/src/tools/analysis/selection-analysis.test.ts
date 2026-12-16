@@ -183,7 +183,9 @@ describe("analyze_selection のマトリクス", () => {
   });
 
   it("myParty の moves と moves のどちらで技構成を指定しても、覚えない技でエラーにせず、先制技と damageEstimate を技構成の技から出す", async () => {
-    expect(getLearnsetMoveIdSet(toDataId("Mimikyu")).has("pound")).toBe(false);
+    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
+    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
+    expect(mimikyuMoveIds.has("pound")).toBe(false);
 
     for (const args of [
       { myParty: [{ name: "ミミッキュ", moves: ["はたく", "かげうち"] }] },
