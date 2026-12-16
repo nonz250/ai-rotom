@@ -30,7 +30,7 @@ readonly EXTRACTED_PACKAGE_SUBDIR='package'
 # publish 物の package.json が宣言していなければならないランタイム依存。
 # 同じ一覧を scripts/verify-dist-bundle.sh と packages/mcp-server/tests/dist/dist-smoke.test.ts にも持つ。
 # packages/mcp-server/package.json の dependencies から作らないのは、宣言が抜けると
-# 一覧からも一緒に抜け、宣言の抜けをこの検査で見つけられなくなるため。依存を足したら 3 か所とも手で足す。
+# 一覧からも一緒に抜け、宣言の抜けをこの検査で見つけられなくなるため。依存を足したり外したりしたら 3 か所とも手で直す。
 readonly EXPECTED_RUNTIME_DEPENDENCIES=(
   '@modelcontextprotocol/sdk'
   '@nonz250/pokemon-damage-calculator'
