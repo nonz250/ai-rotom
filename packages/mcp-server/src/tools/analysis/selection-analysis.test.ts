@@ -212,6 +212,14 @@ describe("analyze_selection のマトリクス", () => {
     expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。");
   });
 
+  it("ツールの説明に、includeResidualDamage を conditions ではなく battleFormat と同じ直下で受けると書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain(
+      "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。",
+    );
+  });
+
   it("ツールの説明に、analyze_matchup と同じく slowStartEnded の指定を素早さに含めないと書く", () => {
     const { description } = captureTool();
 
