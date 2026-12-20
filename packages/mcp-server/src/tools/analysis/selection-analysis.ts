@@ -39,7 +39,7 @@ const TOOL_NAME = "analyze_selection";
 const TOOL_DESCRIPTION =
   "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
-  + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。"
+  + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
 

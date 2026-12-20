@@ -211,6 +211,14 @@ describe("analyze_selection のマトリクス", () => {
     expect(description).toContain("以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。");
     expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。");
   });
+
+  it("ツールの説明に、analyze_matchup と同じく slowStartEnded の指定を素早さに含めないと書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain(
+      "ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。",
+    );
+  });
 });
 
 describe("analyze_selection のエラー", () => {
