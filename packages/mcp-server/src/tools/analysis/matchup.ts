@@ -40,17 +40,20 @@ const TOOL_DESCRIPTION =
 const MATCHUP_POKEMON_KEYS = ["pokemon1", "pokemon2"] as const;
 type MatchupPokemonKey = (typeof MATCHUP_POKEMON_KEYS)[number];
 
-const matchupTurnOrderSchema = z.object({
-  laterPokemon: z
-    .enum(MATCHUP_POKEMON_KEYS)
-    .describe("相手より後に動くポケモン。もう一方は先に動く前提にする。"),
-  isLaterPokemonMovingLast: z
-    .boolean()
-    .optional()
-    .describe(
-      "後に動くポケモンが、そのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルなら後に動くほうは最後に動くので true にする。ダブルでほかのポケモンがさらに後に動くなら false にする。省略時は false。",
-    ),
-});
+// ほかのツールの行動順と形が違うので、取り違えた項目を黙って取り除かず strict で拒否する。
+const matchupTurnOrderSchema = z
+  .object({
+    laterPokemon: z
+      .enum(MATCHUP_POKEMON_KEYS)
+      .describe("相手より後に動くポケモン。もう一方は先に動く前提にする。"),
+    isLaterPokemonMovingLast: z
+      .boolean()
+      .optional()
+      .describe(
+        "後に動くポケモンが、そのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルなら後に動くほうは最後に動くので true にする。ダブルでほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+      ),
+  })
+  .strict();
 
 type MatchupTurnOrderInput = z.infer<typeof matchupTurnOrderSchema>;
 

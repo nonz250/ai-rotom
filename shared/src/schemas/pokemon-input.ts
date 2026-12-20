@@ -143,19 +143,22 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
 
 /**
  * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
+ * analyze_matchup の行動順と形が違うので、取り違えた項目を黙って取り除かず strict で拒否する。
  */
-export const turnOrderSchema: z.ZodType<TurnOrderInput> = z.object({
-  isAttackerMovingAfterDefender: z
-    .boolean()
-    .optional()
-    .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
-  isAttackerMovingLast: z
-    .boolean()
-    .optional()
-    .describe(
-      "攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
-    ),
-});
+export const turnOrderSchema: z.ZodType<TurnOrderInput> = z
+  .object({
+    isAttackerMovingAfterDefender: z
+      .boolean()
+      .optional()
+      .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
+    isAttackerMovingLast: z
+      .boolean()
+      .optional()
+      .describe(
+        "攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+      ),
+  })
+  .strict();
 
 /**
  * 確定数にターンの経過での HP の増減を含めるかの入力スキーマ。条件をまとめて受けないツールでも同じ説明で受ける。

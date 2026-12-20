@@ -504,6 +504,29 @@ describe("createCoreServer の行動順", () => {
     expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
   });
 
+  it("analyze_matchup はほかのツールの形の行動順を、黙って取り除かずに入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { laterPokemon: "pokemon1", ...MOVING_AFTER },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("calculate_damage_single は analyze_matchup の形の行動順を、黙って取り除かずに入力検証で拒否する", async () => {
+    const outcome = await callTool("calculate_damage_single", {
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      turnOrder: { laterPokemon: "pokemon1" },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
   it("analyze_matchup は pokemon1 と pokemon2 のどちらでもない後に動くポケモンを、入力検証で拒否する", async () => {
     const outcome = await callTool("analyze_matchup", {
       pokemon1: PAYBACK_ATTACKER,
