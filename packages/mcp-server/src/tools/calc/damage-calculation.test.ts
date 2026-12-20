@@ -29,6 +29,27 @@ function captureHandler(toolName: string): ToolHandler {
   return handler;
 }
 
+function captureDescriptions(): Map<string, string> {
+  const descriptions = new Map<string, string>();
+  const mockServer = {
+    tool: (name: string, description: string) => {
+      descriptions.set(name, description);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  return descriptions;
+}
+
+// 補正のないさめはだのガブリアスのじしんは、クリアボディのメタグロスに 116 - 138。
+const METAGROSS_EARTHQUAKE_RANGE = [116, 138];
+
+const DAMAGE_TOOL_NAMES = [
+  "calculate_damage_single",
+  "calculate_damage_all_moves",
+  "calculate_damage_party_matchup",
+];
+
 describe("calculate_damage_party_matchup の出力", () => {
   it("技構成がすべて無効な相手も、ダメージなしとして結果に残す", async () => {
     const res = await captureHandler("calculate_damage_party_matchup")({
@@ -505,5 +526,356 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain(message);
+  });
+});
+
+describe("スロースタートの解除", () => {
+  // レベル 50・個体値 31・無振り・補正なしの実数値は、レジギガスがこうげき 180・とくこう 100・ぼうぎょ 130・素早さ 120・HP 185、
+  // カビゴンがぼうぎょ 85・とくぼう 130・素早さ 50・HP 235、ガブリアスがこうげき 150・素早さ 122。
+  // レジギガスのタイプ一致ののしかかりは威力 85 で、こうげきが半分の 90 なら 51 - 61、180 なら 102 - 121。
+  const BODY_SLAM_HALVED = [51, 52, 52, 54, 54, 54, 55, 55, 57, 57, 57, 58, 58, 60, 60, 61];
+  const BODY_SLAM_FULL = [102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120, 121];
+  // エレキボールの威力は素早さの比で決まり、半分の 60 ÷ 50 なら 60、120 ÷ 50 なら 80 になる。
+  const ELECTRO_BALL_HALVED = [18, 18, 19, 19, 19, 19, 20, 20, 20, 20, 20, 21, 21, 21, 21, 22];
+  const ELECTRO_BALL_FULL = [24, 24, 25, 25, 25, 26, 26, 26, 26, 27, 27, 27, 28, 28, 28, 29];
+  // ジャイロボールの威力は 25 × 相手の素早さ ÷ 自分の素早さ + 1 で、相手が半分の 60 なら 13、120 なら 25 になる。
+  const GYRO_BALL_VS_HALVED = [6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8];
+  const GYRO_BALL_VS_FULL = [11, 12, 12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 14];
+  const BODY_SLAM_HALVED_MAX_PERCENT = 26;
+  const BODY_SLAM_FULL_MAX_PERCENT = 51.5;
+  // HP 185 のレジギガスへのジャイロボールの最大 14 は 7.6%。
+  const GYRO_BALL_VS_FULL_MAX_PERCENT = 7.6;
+
+  async function single(args: unknown) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("省略すると、スロースタートの攻撃側はこうげきが半分のダメージになる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス" },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_HALVED);
+  });
+
+  it("攻撃側のスロースタートが解けていると指定すると、こうげきの半減がなくなる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス", slowStartEnded: true },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_FULL);
+  });
+
+  it("解けていないと false で指定すると、省略したときと同じ半減したダメージになる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス", slowStartEnded: false },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_HALVED);
+  });
+
+  it("攻撃側のスロースタートが解けていると、自分の素早さで威力が決まるエレキボールも素早さの半減がなくなる", async () => {
+    const halved = await single({
+      attacker: { name: "レジギガス" },
+      defender: { name: "カビゴン" },
+      moveName: "エレキボール",
+    });
+    const ended = await single({
+      attacker: { name: "レジギガス", slowStartEnded: true },
+      defender: { name: "カビゴン" },
+      moveName: "エレキボール",
+    });
+
+    expect(halved.damage).toEqual(ELECTRO_BALL_HALVED);
+    expect(ended.damage).toEqual(ELECTRO_BALL_FULL);
+  });
+
+  it("防御側のスロースタートが解けていると、相手の素早さで威力が決まるジャイロボールも素早さの半減がなくなる", async () => {
+    const halved = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "レジギガス" },
+      moveName: "ジャイロボール",
+    });
+    const ended = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "レジギガス", slowStartEnded: true },
+      moveName: "ジャイロボール",
+    });
+
+    expect(halved.damage).toEqual(GYRO_BALL_VS_HALVED);
+    expect(ended.damage).toEqual(GYRO_BALL_VS_FULL);
+  });
+
+  it("スロースタートでないポケモンに解除を指定しても、エラーにせず結果は変わらない", async () => {
+    const output = await single({
+      attacker: { name: "ガブリアス", ability: "さめはだ", slowStartEnded: true },
+      defender: { name: "メタグロス", ability: "クリアボディ", slowStartEnded: true },
+      moveName: "じしん",
+    });
+
+    expect([output.min, output.max]).toEqual(METAGROSS_EARTHQUAKE_RANGE);
+  });
+
+  it("calculate_damage_all_moves も、攻撃側のスロースタートの解除をダメージに反映する", async () => {
+    const allMoves = async (slowStartEnded?: boolean) => {
+      const res = await captureHandler("calculate_damage_all_moves")({
+        attacker: { name: "レジギガス", moves: ["のしかかり"], slowStartEnded },
+        defender: { name: "カビゴン" },
+      });
+      return JSON.parse(res.content[0].text).results[0];
+    };
+
+    expect((await allMoves()).maxPercent).toBe(BODY_SLAM_HALVED_MAX_PERCENT);
+    expect((await allMoves(true)).maxPercent).toBe(BODY_SLAM_FULL_MAX_PERCENT);
+  });
+
+  it("calculate_damage_party_matchup は、自分と相手のポケモンごとのスロースタートの解除をダメージに反映する", async () => {
+    const res = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [
+        { name: "レジギガス", moves: ["のしかかり"] },
+        { name: "レジギガス", moves: ["のしかかり"], slowStartEnded: true },
+        { name: "ガブリアス", moves: ["ジャイロボール"] },
+      ],
+      opponentParty: [{ name: "カビゴン" }, { name: "レジギガス", slowStartEnded: true }],
+    });
+    const { matchups } = JSON.parse(res.content[0].text);
+
+    expect(matchups[0].results[0].maxDamagePercent).toBe(BODY_SLAM_HALVED_MAX_PERCENT);
+    expect(matchups[1].results[0].maxDamagePercent).toBe(BODY_SLAM_FULL_MAX_PERCENT);
+    expect(matchups[2].results[1].maxDamagePercent).toBe(GYRO_BALL_VS_FULL_MAX_PERCENT);
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、スロースタートの解除の指定と、スロースタートでないポケモンへの指定の扱いを書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。特性がスロースタートでないポケモンに slowStartEnded を指定しても結果は変わらない。",
+    );
+  });
+});
+
+describe("ターン経過の増減", () => {
+  // こうげきに 26 振ったガブリアスのじしんは、HP 235 のカビゴンに 118 - 139 で、2 回で必ず倒せる。
+  // たべのこしで 1 回目のあとに 235 ÷ 16 の切り捨ての 14 を回復すると、2 回の合計が 249 以上の 256 通り中 196 通りでしか倒せない。
+  const EARTHQUAKE_ROLLS = [118, 118, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138, 139];
+  const KO_WITHOUT_RESIDUAL = "確定 2 発";
+  const KO_WITH_LEFTOVERS = "確定 3 発 / 乱数 2 発 (76.6%)";
+  const ATTACK_STAT_POINT = 26;
+  const attacker = { name: "ガブリアス", evs: { atk: ATTACK_STAT_POINT } };
+  const defender = { name: "カビゴン", item: "たべのこし" };
+
+  async function single(conditions?: unknown) {
+    const res = await captureHandler("calculate_damage_single")({ attacker, defender, moveName: "じしん", conditions });
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("省略すると、たべのこしの回復を確定数に含めない", async () => {
+    const output = await single();
+
+    expect(output.damage).toEqual(EARTHQUAKE_ROLLS);
+    expect(output.koChance).toBe(KO_WITHOUT_RESIDUAL);
+  });
+
+  it("含めないと false で指定すると、省略したときと同じ確定数になる", async () => {
+    const output = await single({ includeResidualDamage: false });
+
+    expect(output.koChance).toBe(KO_WITHOUT_RESIDUAL);
+  });
+
+  it("含めると指定すると、たべのこしの回復で倒しきれなくなる確定数に変わり、乱数の 16 個は変わらない", async () => {
+    const output = await single({ includeResidualDamage: true });
+
+    expect(output.damage).toEqual(EARTHQUAKE_ROLLS);
+    expect(output.koChance).toBe(KO_WITH_LEFTOVERS);
+  });
+
+  it("calculate_damage_all_moves と calculate_damage_party_matchup も、ターン経過の増減を確定数に含める", async () => {
+    const conditions = { includeResidualDamage: true };
+    const allMovesRes = await captureHandler("calculate_damage_all_moves")({
+      attacker: { ...attacker, moves: ["じしん"] },
+      defender,
+      conditions,
+    });
+    const partyRes = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ ...attacker, moves: ["じしん"] }],
+      opponentParty: [defender],
+      conditions,
+    });
+
+    expect(JSON.parse(allMovesRes.content[0].text).results[0].koChance).toBe(KO_WITH_LEFTOVERS);
+    expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].koChance).toBe(KO_WITH_LEFTOVERS);
+  });
+
+  describe("確定数を探す回数の上限の前後", () => {
+    // 補正のないピカチュウのでんこうせっかは、HP 235 のカビゴンに最小 15、最大 18。こうげき -1 なら 10 - 12。
+    // たべのこしは使用のあいだに 235 ÷ 16 の切り捨ての 14 を回復する。
+    const LEFTOVERS_HEAL = 14;
+    const MIN_DAMAGE = 15;
+    const ATTACK_STAT_POINT_FOR_MIN_DAMAGE = 3;
+    const WEAKENED_ATTACK_RANK = -1;
+    // 最小乱数を引き続けると、使用と回復の 1 回ごとに差し引き 1 減り、n 回目で倒れるのは残り HP が n + 14 以下のとき。
+    const HP_KNOCKED_OUT_BEFORE_LIMIT = 113;
+    const HP_KNOCKED_OUT_AT_LIMIT = 114;
+
+    async function quickAttack(attackerInput: unknown, currentHp: number | undefined, conditions?: unknown) {
+      const res = await captureHandler("calculate_damage_single")({
+        attacker: attackerInput,
+        defender: { name: "カビゴン", item: "たべのこし", currentHp },
+        moveName: "でんこうせっか",
+        conditions,
+      });
+      return JSON.parse(res.content[0].text);
+    }
+
+    const pikachu = { name: "ピカチュウ", evs: { atk: ATTACK_STAT_POINT_FOR_MIN_DAMAGE } };
+    const weakenedPikachu = { name: "ピカチュウ", boosts: { atk: WEAKENED_ATTACK_RANK } };
+
+    it("回復が最大乱数以上で倒しきれないときは、ターン経過の増減を含めると確定数を空にする", async () => {
+      const output = await quickAttack(weakenedPikachu, undefined, { includeResidualDamage: true });
+
+      expect(Math.max(...output.damage)).toBeLessThanOrEqual(LEFTOVERS_HEAL);
+      expect(output.koChance).toBe("");
+    });
+
+    it("回復が最大乱数以上の組み合わせでも、増減を省略すると回復を含めない確定数を出す", async () => {
+      // 235 ÷ 10 の切り上げで確定 24 発、235 ÷ 12 の切り上げで乱数 20 発。20 回とも最大近くを引く確率は 0.1% に届かない。
+      const output = await quickAttack(weakenedPikachu, undefined);
+
+      expect(output.koChance).toBe("確定 24 発 / 乱数 20 発 (0.1% 未満)");
+    });
+
+    it("上限の手前の 99 回で倒しきれるときは、確定 99 発を出す", async () => {
+      // 最大乱数 18 を引き続けると差し引き 4 ずつ減り、残り HP 113 は 25 回目で倒れる。25 回とも最大近くを引く確率は 0.1% に届かない。
+      const output = await quickAttack(pikachu, HP_KNOCKED_OUT_BEFORE_LIMIT, { includeResidualDamage: true });
+
+      expect(Math.min(...output.damage)).toBe(MIN_DAMAGE);
+      expect(output.koChance).toBe("確定 99 発 / 乱数 25 発 (0.1% 未満)");
+    });
+
+    it("上限の 100 回ちょうどで倒しきれるときも、確定 100 発を出す", async () => {
+      const output = await quickAttack(pikachu, HP_KNOCKED_OUT_AT_LIMIT, { includeResidualDamage: true });
+
+      expect(output.koChance).toBe("確定 100 発 / 乱数 25 発 (0.1% 未満)");
+    });
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ターン経過の増減を確定数に含める指定を書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含め、回復で倒しきれないときは koChance を空にする。",
+    );
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、防御側が攻撃したときの増減は確定数に含めないと書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
+    );
+  });
+});
+
+describe("行動順", () => {
+  // ガブリアスのこうげき 150、カビゴンのぼうぎょ 85 で、タイプ不一致のしっぺがえしは威力 50 なら 34 - 40、2 倍の 100 なら 67 - 79。
+  const PAYBACK_FIRST = [34, 34, 34, 35, 35, 36, 36, 36, 37, 37, 38, 38, 38, 39, 39, 40];
+  const PAYBACK_DOUBLED = [67, 67, 68, 69, 70, 71, 71, 72, 73, 74, 75, 75, 76, 77, 78, 79];
+  // ポリゴン Z のとくこう 155、カビゴンのとくぼう 130 で、タイプ一致のトライアタックは威力 80 なら 54 - 64、
+  // アナライズで 80 × 5325 / 4096 を丸めた 104 なら 70 - 84。
+  const TRI_ATTACK_PLAIN = [54, 54, 55, 55, 57, 57, 58, 58, 58, 60, 60, 61, 61, 63, 63, 64];
+  const TRI_ATTACK_ANALYTIC = [70, 72, 72, 73, 73, 75, 75, 76, 78, 78, 79, 79, 81, 81, 82, 84];
+
+  async function single(args: Record<string, unknown>) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  const payback = (turnOrder?: unknown) =>
+    single({ attacker: { name: "ガブリアス" }, defender: { name: "カビゴン" }, moveName: "しっぺがえし", turnOrder });
+  const analytic = (turnOrder?: unknown, battleFormat?: string) =>
+    single({
+      attacker: { name: "ポリゴンZ", ability: "アナライズ" },
+      defender: { name: "カビゴン" },
+      moveName: "トライアタック",
+      conditions: battleFormat === undefined ? undefined : { battleFormat },
+      turnOrder,
+    });
+
+  it("省略すると、攻撃側が先に動く前提でしっぺがえしの威力を上げない", async () => {
+    expect((await payback()).damage).toEqual(PAYBACK_FIRST);
+  });
+
+  it("相手より後に動くと指定すると、しっぺがえしは威力が 2 倍のダメージになる", async () => {
+    expect((await payback({ isAttackerMovingAfterDefender: true })).damage).toEqual(PAYBACK_DOUBLED);
+  });
+
+  it("相手より後に動かないと false で指定すると、省略したときと同じダメージになる", async () => {
+    expect((await payback({ isAttackerMovingAfterDefender: false })).damage).toEqual(PAYBACK_FIRST);
+  });
+
+  it("行動順に関係しないじしんは、後に動き場で最後に動くと指定してもダメージが変わらない", async () => {
+    const output = await single({
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
+      turnOrder: { isAttackerMovingAfterDefender: true, isAttackerMovingLast: true },
+    });
+
+    expect([output.min, output.max]).toEqual(METAGROSS_EARTHQUAKE_RANGE);
+  });
+
+  it("省略すると、アナライズは威力を上げない", async () => {
+    expect((await analytic()).damage).toEqual(TRI_ATTACK_PLAIN);
+  });
+
+  it("場で最後に動くと指定すると、アナライズは威力が 1.3 倍のダメージになる", async () => {
+    const output = await analytic({ isAttackerMovingAfterDefender: true, isAttackerMovingLast: true });
+
+    expect(output.damage).toEqual(TRI_ATTACK_ANALYTIC);
+  });
+
+  it("ダブルで相手より後に動くが場で最後ではないと指定すると、アナライズの威力は上がらない", async () => {
+    const output = await analytic(
+      { isAttackerMovingAfterDefender: true, isAttackerMovingLast: false },
+      "doubles",
+    );
+
+    expect(output.damage).toEqual(TRI_ATTACK_PLAIN);
+  });
+
+  it("calculate_damage_all_moves と calculate_damage_party_matchup も、攻撃側の行動順をダメージに反映する", async () => {
+    // HP 235 のカビゴンに 79 は 33.6%、40 は 17%。
+    const PAYBACK_DOUBLED_MAX_PERCENT = 33.6;
+    const PAYBACK_FIRST_MAX_PERCENT = 17;
+    const turnOrder = { isAttackerMovingAfterDefender: true };
+    const allMoves = async (order?: unknown) => {
+      const res = await captureHandler("calculate_damage_all_moves")({
+        attacker: { name: "ガブリアス", moves: ["しっぺがえし"] },
+        defender: { name: "カビゴン" },
+        turnOrder: order,
+      });
+      return JSON.parse(res.content[0].text).results[0].maxPercent;
+    };
+    const partyRes = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ name: "ガブリアス", moves: ["しっぺがえし"] }],
+      opponentParty: [{ name: "カビゴン" }],
+      turnOrder,
+    });
+
+    expect(await allMoves()).toBe(PAYBACK_FIRST_MAX_PERCENT);
+    expect(await allMoves(turnOrder)).toBe(PAYBACK_DOUBLED_MAX_PERCENT);
+    expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].maxDamagePercent).toBe(
+      PAYBACK_DOUBLED_MAX_PERCENT,
+    );
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、行動順の指定と、省略したときの前提を書く", (name) => {
+    const description = captureDescriptions().get(name);
+
+    expect(description).toContain(
+      "しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になる。",
+    );
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
   });
 });

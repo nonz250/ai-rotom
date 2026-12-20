@@ -20,6 +20,7 @@ export type PokemonInput = {
   status?: string;
   currentHp?: number;
   moves?: string[];
+  slowStartEnded?: boolean;
 };
 
 /**
@@ -33,6 +34,12 @@ export type ConditionsInput = {
   isLightScreen?: boolean;
   isAuroraVeil?: boolean;
   isCriticalHit?: boolean;
+  includeResidualDamage?: boolean;
+};
+
+export type TurnOrderInput = {
+  isAttackerMovingAfterDefender?: boolean;
+  isAttackerMovingLast?: boolean;
 };
 
 /**
@@ -94,23 +101,71 @@ const pokemonFields = {
     .describe("残り HP の実数値。省略時は満タン。最大 HP を超えるとエラーになる。"),
 };
 
+/** ダメージの計算にだけ効く、対戦中のポケモンの状態。 */
+const damageStateFields = {
+  slowStartEnded: z
+    .boolean()
+    .optional()
+    .describe(
+      "スロースタートの 5 ターンが過ぎて、こうげきと素早さの半減が解けているか。省略時は半減したまま計算する。特性がスロースタートでないポケモンに true を指定してもエラーにせず、結果は変わらない。",
+    ),
+};
+
 /**
- * 技構成を使わないツール向けのポケモン入力スキーマ。
- * moves を受け付けると AI が指定を反映されたものと誤解するため、項目自体を持たない。
+ * ダメージを計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
+ * moves と、ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
  */
 export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
+
+/**
+ * ダメージを計算するツールで、技構成を使わないポケモンの入力スキーマ。
+ */
+export const damagePokemonSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  ...damageStateFields,
+});
 
 /**
  * 攻撃側として全技ダメ計を行うツール向けのポケモン入力スキーマ。
  */
 export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
   ...pokemonFields,
+  ...damageStateFields,
   moves: movesInputSchema
     .optional()
     .describe(
       "技構成（日本語 or 英語、最大 4）。攻撃側として全技計算するときは指定した技だけを計算する。省略時は習得技すべてで計算する。",
     ),
 });
+
+/**
+ * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
+ * analyze_matchup の行動順と形が違うので、取り違えた項目を黙って取り除かず strict で拒否する。
+ */
+export const turnOrderSchema: z.ZodType<TurnOrderInput> = z
+  .object({
+    isAttackerMovingAfterDefender: z
+      .boolean()
+      .optional()
+      .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
+    isAttackerMovingLast: z
+      .boolean()
+      .optional()
+      .describe(
+        "シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+      ),
+  })
+  .strict();
+
+/**
+ * 確定数にターンの経過での HP の増減を含めるかの入力スキーマ。条件をまとめて受けないツールでも同じ説明で受ける。
+ */
+export const includeResidualDamageSchema = z
+  .boolean()
+  .optional()
+  .describe(
+    "確定数に、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を含めるか。省略時は含めない。いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。ダメージの乱数は変わらない。",
+  );
 
 export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
   weather: nameInputSchema.optional().describe("天候（Sun, Rain, Sand, Snow）"),
@@ -125,4 +180,5 @@ export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
   isLightScreen: z.boolean().optional().describe("ひかりのかべ"),
   isAuroraVeil: z.boolean().optional().describe("オーロラベール"),
   isCriticalHit: z.boolean().optional().describe("急所"),
+  includeResidualDamage: includeResidualDamageSchema,
 });

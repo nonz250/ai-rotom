@@ -104,6 +104,15 @@ describe("analyze_matchup の素早さ", () => {
     expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
   });
 
+  it("スロースタートの解除を指定しても、素早さは同じ静的な実数値を返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "レジギガス", slowStartEnded: true },
+      pokemon2: { name: "カビゴン" },
+    });
+
+    expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
+  });
+
   it.each([
     ["こだわりスカーフ", { item: "こだわりスカーフ" }],
     ["素早さのランク +1", { boosts: { spe: ONE_RANK_UP } }],
@@ -121,6 +130,9 @@ describe("analyze_matchup の素早さ", () => {
   it("ツールの説明に、素早さは天候やフィールドで働く特性なども含めて対戦中の補正を掛ける前の実数値で比べると書く", () => {
     expect(captureDescription()).toContain(
       "speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。",
+    );
+    expect(captureDescription()).toContain(
+      "ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。",
     );
   });
 });
@@ -227,8 +239,77 @@ describe("analyze_matchup のダメージ", () => {
     const description = captureDescription();
 
     expect(description).toContain("当たる回数が変わる連続技は、ダメージ割合と koChance を最小の回数が当たる前提で出し");
-    expect(description).toContain("しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。");
     expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
+  });
+});
+
+describe("analyze_matchup の行動順", () => {
+  // しっぺがえしは、ガブリアスからカビゴンへは威力 50 で最大 40、2 倍の 100 で最大 79 になり、HP 235 の 17% と 33.6%。
+  // カビゴンからガブリアスへは、こうげき 130 とぼうぎょ 115 で威力 50 なら最大 26、100 なら最大 51 になり、HP 183 の 14.2% と 27.9%。
+  // カビゴンからポリゴン Z へは、ぼうぎょ 90 で威力 100 なら最大 65 になり、HP 160 の 40.6%。
+  const GARCHOMP_PAYBACK_FIRST_PERCENT = 17;
+  const GARCHOMP_PAYBACK_DOUBLED_PERCENT = 33.6;
+  const SNORLAX_PAYBACK_FIRST_PERCENT = 14.2;
+  const SNORLAX_PAYBACK_DOUBLED_PERCENT = 27.9;
+  const SNORLAX_PAYBACK_DOUBLED_TO_PORYGON_Z_PERCENT = 40.6;
+  // ポリゴン Z のアナライズのトライアタックは、カビゴンに最大 64、1.3 倍で最大 84 になり、HP 235 の 27.2% と 35.7%。
+  const TRI_ATTACK_PLAIN_PERCENT = 27.2;
+  const TRI_ATTACK_ANALYTIC_PERCENT = 35.7;
+
+  const paybackMatchup = (turnOrder?: unknown) =>
+    analyzeMatchupOutput({
+      pokemon1: { name: "ガブリアス", moves: ["しっぺがえし"] },
+      pokemon2: { name: "カビゴン", moves: ["しっぺがえし"] },
+      turnOrder,
+    });
+  const analyticMatchup = (turnOrder?: unknown) =>
+    analyzeMatchupOutput({
+      pokemon1: { name: "ポリゴンZ", ability: "アナライズ", moves: ["トライアタック"] },
+      pokemon2: { name: "カビゴン", moves: ["しっぺがえし"] },
+      turnOrder,
+    });
+
+  it("省略すると、双方とも先に動く前提でしっぺがえしの威力を上げない", async () => {
+    const output = await paybackMatchup();
+
+    expect(output.pokemon1Attacks[0].maxPercent).toBe(GARCHOMP_PAYBACK_FIRST_PERCENT);
+    expect(output.pokemon2Attacks[0].maxPercent).toBe(SNORLAX_PAYBACK_FIRST_PERCENT);
+  });
+
+  it("pokemon1 が後に動くと指定すると、pokemon1 のしっぺがえしだけが 2 倍になり、pokemon2 は先に動く前提で出す", async () => {
+    const output = await paybackMatchup({ laterPokemon: "pokemon1" });
+
+    expect(output.pokemon1Attacks[0].maxPercent).toBe(GARCHOMP_PAYBACK_DOUBLED_PERCENT);
+    expect(output.pokemon2Attacks[0].maxPercent).toBe(SNORLAX_PAYBACK_FIRST_PERCENT);
+  });
+
+  it("pokemon2 が後に動くと指定すると、pokemon2 のしっぺがえしだけが 2 倍になる", async () => {
+    const output = await paybackMatchup({ laterPokemon: "pokemon2" });
+
+    expect(output.pokemon1Attacks[0].maxPercent).toBe(GARCHOMP_PAYBACK_FIRST_PERCENT);
+    expect(output.pokemon2Attacks[0].maxPercent).toBe(SNORLAX_PAYBACK_DOUBLED_PERCENT);
+  });
+
+  it("後に動くほうが場で最後に動くと指定したときだけ、アナライズの威力が上がる", async () => {
+    const later = await analyticMatchup({ laterPokemon: "pokemon1" });
+    const last = await analyticMatchup({ laterPokemon: "pokemon1", isLaterPokemonMovingLast: true });
+
+    expect(later.pokemon1Attacks[0].maxPercent).toBe(TRI_ATTACK_PLAIN_PERCENT);
+    expect(last.pokemon1Attacks[0].maxPercent).toBe(TRI_ATTACK_ANALYTIC_PERCENT);
+  });
+
+  it("先に動くほうは、場で最後に動くと指定しても先に動く前提で出す", async () => {
+    const output = await analyticMatchup({ laterPokemon: "pokemon2", isLaterPokemonMovingLast: true });
+
+    expect(output.pokemon1Attacks[0].maxPercent).toBe(TRI_ATTACK_PLAIN_PERCENT);
+    expect(output.pokemon2Attacks[0].maxPercent).toBe(SNORLAX_PAYBACK_DOUBLED_TO_PORYGON_Z_PERCENT);
+  });
+
+  it("ツールの説明に、後に動くほうの指定と、省略したときの前提を書く", () => {
+    expect(captureDescription()).toContain(
+      "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。",
+    );
   });
 });
 

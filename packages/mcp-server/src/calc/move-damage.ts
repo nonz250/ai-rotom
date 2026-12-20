@@ -124,8 +124,13 @@ function summarizeKnockOut(
   }
 
   const knockOut = calculateKnockOut(damage, hp);
+  // 確定数の回数で倒せる組み合わせが 1 つもなければ、倒しきれないと決まっている。
+  // 回復がダメージを上回ると確定数は探す回数の上限まで回るので、同じ回数を数え直さない。
+  const cannotKnockOut =
+    knockOut.possibleHits === knockOut.guaranteedHits && knockOut.possibleHitsProbability === NEVER;
   // 確定数は探す回数の上限で打ち切られ、そのときも上限の値が入るので、本当に倒しきれるかを確かめる。
   const isGuaranteed =
+    !cannotKnockOut &&
     calculateKnockOutProbability(damage, hp, knockOut.guaranteedHits) === CERTAIN;
   const nHitKo = isGuaranteed ? knockOut.guaranteedHits : NO_KNOCK_OUT;
   const guaranteedText = isGuaranteed ? `確定 ${knockOut.guaranteedHits} 発` : "";
@@ -250,6 +255,8 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     attacker: attacker.pokemon,
     defender: defender.pokemon,
     isDefenderDisguiseBroken: defender.isDisguiseBroken,
+    isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,
+    isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
   };
   const rolls = calculateDamage(input);
   const maxDamage = Math.max(...rolls);

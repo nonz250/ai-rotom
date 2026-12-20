@@ -214,6 +214,7 @@ function fullBuild(name: string, ability: string): Record<string, unknown> {
     item: "いのちのたま",
     boosts: NEUTRAL_BOOSTS,
     status: "",
+    slowStartEnded: false,
   };
 }
 
@@ -230,6 +231,8 @@ describe("createCoreServer の引数の要素数", () => {
       opponentParty: FULL_BUILD_MEMBERS.map(([name, ability]) => fullBuild(name, ability)),
       battleFormat: "singles",
       moves: Object.fromEntries(FULL_BUILD_MEMBERS.map(([name, , moves]) => [name, moves])),
+      includeResidualDamage: true,
+      turnOrder: { isAttackerMovingAfterDefender: true, isAttackerMovingLast: true },
     });
     expect(outcome.isError).toBe(false);
   });
@@ -243,5 +246,295 @@ describe("createCoreServer の引数の要素数", () => {
     const outcome = await callTool("get_type_info", paddedTypeInfoArgs(MAX_TOOL_INPUT_ELEMENTS + 1));
     expect(outcome.isError).toBe(true);
     expect(outcome.text).toContain(`more than the maximum of ${MAX_TOOL_INPUT_ELEMENTS} elements`);
+  });
+});
+
+const REGIGIGAS = { name: "レジギガス", moves: ["のしかかり"] };
+const SNORLAX = { name: "カビゴン" };
+// レジギガスのタイプ一致ののしかかりは、こうげきが半分の 90 なら最大 61、180 なら最大 121 で、HP 235 のカビゴンの 26% と 51.5%。
+const BODY_SLAM_HALVED_MAX = 61;
+const BODY_SLAM_FULL_MAX = 121;
+const BODY_SLAM_HALVED_MAX_PERCENT = 26;
+const BODY_SLAM_FULL_MAX_PERCENT = 51.5;
+
+type MaxDamageOf = (output: any) => number;
+
+const DAMAGE_TOOL_ARGUMENTS: [string, (attacker: Record<string, unknown>) => Record<string, unknown>, MaxDamageOf, number, number][] = [
+  [
+    "calculate_damage_single",
+    (attacker) => ({ attacker, defender: SNORLAX, moveName: "のしかかり" }),
+    (output) => output.max,
+    BODY_SLAM_HALVED_MAX,
+    BODY_SLAM_FULL_MAX,
+  ],
+  [
+    "analyze_damage_range",
+    (attacker) => ({ attacker, defender: SNORLAX, moveName: "のしかかり" }),
+    (output) => output.damage.max,
+    BODY_SLAM_HALVED_MAX,
+    BODY_SLAM_FULL_MAX,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (attacker) => ({ attacker, defender: SNORLAX }),
+    (output) => output.results[0].maxPercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (attacker) => ({ myParty: [attacker], opponentParty: [SNORLAX] }),
+    (output) => output.matchups[0].results[0].maxDamagePercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "analyze_matchup",
+    (attacker) => ({ pokemon1: attacker, pokemon2: SNORLAX }),
+    (output) => output.pokemon1Attacks[0].maxPercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "analyze_selection",
+    (attacker) => ({ myParty: [attacker], opponentParty: [SNORLAX], battleFormat: "singles" }),
+    (output) => output.matchupMatrix[0].damageEstimate.max,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+];
+
+describe("createCoreServer のダメージ計算のポケモンの状態", () => {
+  it.each(DAMAGE_TOOL_ARGUMENTS)(
+    "%s はスロースタートの解除を入力検証で落とさず計算に渡す",
+    async (tool, argsOf, maxDamageOf, halved, full) => {
+      const withoutEnded = await callTool(tool, argsOf(REGIGIGAS));
+      const withEnded = await callTool(tool, argsOf({ ...REGIGIGAS, slowStartEnded: true }));
+
+      expect(maxDamageOf(JSON.parse(withoutEnded.text))).toBe(halved);
+      expect(maxDamageOf(JSON.parse(withEnded.text))).toBe(full);
+    },
+  );
+});
+
+const EARTHQUAKE_ATTACK_STAT_POINT = 26;
+const EARTHQUAKE_ATTACKER = { name: "ガブリアス", evs: { atk: EARTHQUAKE_ATTACK_STAT_POINT }, moves: ["じしん"] };
+const LEFTOVERS_SNORLAX = { name: "カビゴン", item: "たべのこし" };
+// こうげきに 26 振ったガブリアスのじしんは HP 235 のカビゴンを 2 回で必ず倒せるが、たべのこしの回復を含めると 3 回になる。
+const KO_WITHOUT_RESIDUAL = "確定 2 発";
+const KO_WITH_LEFTOVERS = "確定 3 発 / 乱数 2 発 (76.6%)";
+const RESIDUAL_CONDITIONS = { includeResidualDamage: true };
+
+type KoChanceOf = (output: any) => string;
+
+const RESIDUAL_TOOL_ARGUMENTS: [string, (includes: boolean) => Record<string, unknown>, KoChanceOf][] = [
+  [
+    "calculate_damage_single",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      moveName: "じしん",
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.koChance,
+  ],
+  [
+    "analyze_damage_range",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      moveName: "じしん",
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.baseResult.koChance,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.results[0].koChance,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (includes) => ({
+      myParty: [EARTHQUAKE_ATTACKER],
+      opponentParty: [LEFTOVERS_SNORLAX],
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.matchups[0].results[0].koChance,
+  ],
+  [
+    "analyze_matchup",
+    (includes) => ({
+      pokemon1: EARTHQUAKE_ATTACKER,
+      pokemon2: LEFTOVERS_SNORLAX,
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.pokemon1Attacks[0].koChance,
+  ],
+  [
+    "analyze_selection",
+    (includes) => ({
+      myParty: [EARTHQUAKE_ATTACKER],
+      opponentParty: [LEFTOVERS_SNORLAX],
+      battleFormat: "singles",
+      ...(includes ? RESIDUAL_CONDITIONS : {}),
+    }),
+    (output) => output.matchupMatrix[0].damageEstimate.ohkoChance,
+  ],
+];
+
+describe("createCoreServer のターン経過の増減", () => {
+  it.each(RESIDUAL_TOOL_ARGUMENTS)(
+    "%s はターン経過の増減を含める指定を入力検証で落とさず確定数に渡す",
+    async (tool, argsOf, koChanceOf) => {
+      const without = await callTool(tool, argsOf(false));
+      const withResidual = await callTool(tool, argsOf(true));
+
+      expect(koChanceOf(JSON.parse(without.text))).toBe(KO_WITHOUT_RESIDUAL);
+      expect(koChanceOf(JSON.parse(withResidual.text))).toBe(KO_WITH_LEFTOVERS);
+    },
+  );
+});
+
+const PAYBACK_ATTACKER = { name: "ガブリアス", moves: ["しっぺがえし"] };
+const PAYBACK_DEFENDER = { name: "カビゴン" };
+const MOVING_AFTER = { isAttackerMovingAfterDefender: true };
+// ガブリアスのしっぺがえしは、HP 235 のカビゴンに威力 50 なら最大 40 の 17%、2 倍の 100 なら最大 79 の 33.6%。
+const PAYBACK_FIRST_MAX = 40;
+const PAYBACK_DOUBLED_MAX = 79;
+const PAYBACK_FIRST_MAX_PERCENT = 17;
+const PAYBACK_DOUBLED_MAX_PERCENT = 33.6;
+
+const TURN_ORDER_TOOL_ARGUMENTS: [string, (isAfter: boolean) => Record<string, unknown>, MaxDamageOf, number, number][] = [
+  [
+    "calculate_damage_single",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.max,
+    PAYBACK_FIRST_MAX,
+    PAYBACK_DOUBLED_MAX,
+  ],
+  [
+    "analyze_damage_range",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.damage.max,
+    PAYBACK_FIRST_MAX,
+    PAYBACK_DOUBLED_MAX,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.results[0].maxPercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (isAfter) => ({
+      myParty: [PAYBACK_ATTACKER],
+      opponentParty: [PAYBACK_DEFENDER],
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.matchups[0].results[0].maxDamagePercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "analyze_matchup",
+    (isAfter) => ({
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      ...(isAfter ? { turnOrder: { laterPokemon: "pokemon1" } } : {}),
+    }),
+    (output) => output.pokemon1Attacks[0].maxPercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "analyze_selection",
+    (isAfter) => ({
+      myParty: [PAYBACK_ATTACKER],
+      opponentParty: [PAYBACK_DEFENDER],
+      battleFormat: "singles",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.matchupMatrix[0].damageEstimate.max,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+];
+
+describe("createCoreServer の行動順", () => {
+  it.each(TURN_ORDER_TOOL_ARGUMENTS)(
+    "%s は相手より後に動く指定を入力検証で落とさず計算に渡す",
+    async (tool, argsOf, maxDamageOf, first, doubled) => {
+      const withoutOrder = await callTool(tool, argsOf(false));
+      const movingAfter = await callTool(tool, argsOf(true));
+
+      expect(maxDamageOf(JSON.parse(withoutOrder.text))).toBe(first);
+      expect(maxDamageOf(JSON.parse(movingAfter.text))).toBe(doubled);
+    },
+  );
+
+  it("analyze_matchup は後に動くポケモンを指定せずに場で最後に動くとだけ指定すると、入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { isLaterPokemonMovingLast: true },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("analyze_matchup はほかのツールの形の行動順を、黙って取り除かずに入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { laterPokemon: "pokemon1", ...MOVING_AFTER },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("calculate_damage_single は analyze_matchup の形の行動順を、黙って取り除かずに入力検証で拒否する", async () => {
+    const outcome = await callTool("calculate_damage_single", {
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      turnOrder: { laterPokemon: "pokemon1" },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("analyze_matchup は pokemon1 と pokemon2 のどちらでもない後に動くポケモンを、入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { laterPokemon: "pokemon3" },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
   });
 });

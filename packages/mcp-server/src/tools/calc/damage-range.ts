@@ -1,9 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { calculateSurvivalStatPoints, getMoves } from "@nonz250/pokemon-damage-calculator";
 import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
-import { nameInputSchema, conditionsSchema, pokemonSchema } from "@ai-rotom/shared";
+import {
+  nameInputSchema,
+  conditionsSchema,
+  damagePokemonSchema,
+  turnOrderSchema,
+} from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
+import { describeDamageAssumptions } from "../../calc/damage-assumptions.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
@@ -23,20 +29,20 @@ const TOOL_DESCRIPTION =
   + "`damage` には min/max ダメージと % を、`nHitKo` には確定 X 発の数を、"
   + "`survivalSpConfig` には確定耐えに必要な最小 SP 配分を返す。"
   + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
-  + "当たる回数が変わる連続技は、damage・nHitKo・ohkoChance・koChance を最小の回数で、survivalSpConfig を最大の回数が当たる前提で出す。"
-  + "攻撃側がスキルリンクなら、どれも最大の回数で出す。"
-  + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレスは 2 発目のダメージが変わり、なげつけるは使うと持ち物がなくなるので、nHitKo は 1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。koChance も 1 発で倒せるときの確定 1 発か乱数 1 発だけを出す。"
-  + "ふくろだたきは手持ちを使用者 1 匹とみなしてダメージと確定数を出し、何発当たるか決められないので survivalSpConfig は null にする。"
-  + "ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなしてダメージと確定数を出し、"
-  + "威力を決められないので survivalSpConfig は null にする。"
+  + "survivalSpConfig は、当たる回数が変わる連続技なら最大の回数が当たる前提で探す。"
+  + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
+  + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
+  + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
-  + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
+  + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + describeDamageAssumptions("damage・nHitKo・ohkoChance ");
 
 const inputSchema = {
-  attacker: pokemonSchema.describe("攻撃側ポケモン"),
-  defender: pokemonSchema.describe("防御側ポケモン"),
+  attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
+  defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 };
 
 interface DamageInfo {

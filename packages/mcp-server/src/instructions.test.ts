@@ -56,6 +56,11 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("必要なら boosts や status を指定");
   });
 
+  it("documents that HP changes over turns can be included in KO chance", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("たべのこし");
+    expect(SERVER_INSTRUCTIONS).toContain("includeResidualDamage");
+  });
+
   it("documents that some pokemon have unmaintained learnset data", () => {
     // learnset 欠落を「技を覚えない」と誤読させない意図の注記を固定化する。
     expect(SERVER_INSTRUCTIONS).toContain("未整備");

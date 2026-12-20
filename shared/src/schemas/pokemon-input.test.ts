@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest";
 import { MAX_MOVES_PER_MEMBER, MAX_NAME_LENGTH, MAX_PARTY_MEMBERS } from "./party";
 import {
   conditionsSchema,
+  damagePokemonSchema,
+  includeResidualDamageSchema,
   MIN_CURRENT_HP,
   movesByPokemonSchema,
   pokemonSchema,
   pokemonWithMovesSchema,
+  turnOrderSchema,
 } from "./pokemon-input";
 
 const MOVE_NAMES = ["じしん", "げきりん", "ストーンエッジ", "つるぎのまい", "ほのおのキバ"];
@@ -42,6 +45,35 @@ describe("pokemonSchema", () => {
     const parsed = pokemonSchema.parse({ name: "ガブリアス", moves: ["じしん"] });
     expect(parsed).not.toHaveProperty("moves");
   });
+
+  it("ダメージを計算しないツールに反映されたと誤解させないよう、スロースタートの解除を取り除く", () => {
+    const parsed = pokemonSchema.parse({ name: "レジギガス", slowStartEnded: true });
+    expect(parsed).not.toHaveProperty("slowStartEnded");
+  });
+});
+
+describe("damagePokemonSchema", () => {
+  it("技構成を扱わないので moves を取り除く", () => {
+    const parsed = damagePokemonSchema.parse({ name: "ガブリアス", moves: ["じしん"] });
+    expect(parsed).not.toHaveProperty("moves");
+  });
+});
+
+describe.each([
+  ["damagePokemonSchema", damagePokemonSchema],
+  ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+])("%s.slowStartEnded", (_label, schema) => {
+  it.each([true, false])("%s を受け付ける", (slowStartEnded) => {
+    expect(schema.parse({ name: "レジギガス", slowStartEnded })).toMatchObject({ slowStartEnded });
+  });
+
+  it("省略できる", () => {
+    expect(schema.safeParse({ name: "レジギガス" }).success).toBe(true);
+  });
+
+  it("真偽値でなければ拒否する", () => {
+    expect(schema.safeParse({ name: "レジギガス", slowStartEnded: "true" }).success).toBe(false);
+  });
 });
 
 const NAME_AT_LIMIT = "あ".repeat(MAX_NAME_LENGTH);
@@ -51,6 +83,7 @@ const CONDITIONS_STRING_FIELDS = ["weather", "terrain"] as const;
 
 describe.each([
   ["pokemonSchema", pokemonSchema],
+  ["damagePokemonSchema", damagePokemonSchema],
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
 ])("%s の文字列項目", (_label, schema) => {
   it.each(POKEMON_STRING_FIELDS)("%s は最大文字数まで受け付ける", (field) => {
@@ -71,6 +104,40 @@ describe("conditionsSchema の文字列項目", () => {
 
   it.each(CONDITIONS_STRING_FIELDS)("%s は最大文字数を超えると拒否する", (field) => {
     expect(conditionsSchema.safeParse({ [field]: NAME_OVER_LIMIT }).success).toBe(false);
+  });
+});
+
+describe("conditionsSchema.includeResidualDamage", () => {
+  it.each([true, false])("%s を受け付ける", (includeResidualDamage) => {
+    expect(conditionsSchema.parse({ includeResidualDamage })).toEqual({ includeResidualDamage });
+  });
+
+  it("真偽値でなければ拒否する", () => {
+    expect(conditionsSchema.safeParse({ includeResidualDamage: "true" }).success).toBe(false);
+  });
+
+  it("説明に、防御側が攻撃したときの増減は確定数に含めないと書く", () => {
+    expect(includeResidualDamageSchema.description).toContain(
+      "いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。",
+    );
+  });
+});
+
+describe("turnOrderSchema", () => {
+  it("相手より後に動くかと場で最後に動くかを、それぞれ省略して受け付ける", () => {
+    expect(turnOrderSchema.parse({})).toEqual({});
+    expect(turnOrderSchema.parse({ isAttackerMovingAfterDefender: true })).toEqual({
+      isAttackerMovingAfterDefender: true,
+    });
+    expect(turnOrderSchema.parse({ isAttackerMovingLast: true })).toEqual({ isAttackerMovingLast: true });
+  });
+
+  it("analyze_matchup の形の laterPokemon を、黙って取り除かずに拒否する", () => {
+    expect(turnOrderSchema.safeParse({ laterPokemon: "pokemon1" }).success).toBe(false);
+  });
+
+  it.each(["isAttackerMovingAfterDefender", "isAttackerMovingLast"])("%s が真偽値でなければ拒否する", (field) => {
+    expect(turnOrderSchema.safeParse({ [field]: "true" }).success).toBe(false);
   });
 });
 

@@ -32,6 +32,18 @@ function captureSingleHandler(): ToolHandler {
   return handlers.get("calculate_damage_single")!;
 }
 
+function captureDescription(): string {
+  let description = "";
+  const mockServer = {
+    tool: (_name: string, d: string) => {
+      description = d;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageRangeTool(mockServer);
+  return description;
+}
+
 async function analyze(args: unknown) {
   const res = await captureHandler()(args);
   return { isError: res.isError, output: JSON.parse(res.content[0].text) };
@@ -606,5 +618,46 @@ describe("analyze_damage_range の 2 発目のダメージが変わる技", () =
     expect(output.ohkoChance).toBe(0);
     expect(output.nHitKo).toBe(0);
     expect(output.baseResult.koChance).toBe("");
+  });
+});
+
+describe("analyze_damage_range のターン経過の増減", () => {
+  // こうげきに 26 振ったガブリアスのじしんは、HP 235 のカビゴンに 118 - 139 で、2 回で必ず倒せる。
+  // たべのこしで 1 回目のあとに 14 を回復すると、2 回では倒しきれないことがあり、3 回で必ず倒せる。
+  const ATTACK_STAT_POINT = 26;
+  const HITS_WITHOUT_RESIDUAL = 2;
+  const HITS_WITH_LEFTOVERS = 3;
+  const args = {
+    attacker: { name: "ガブリアス", evs: { atk: ATTACK_STAT_POINT } },
+    defender: { name: "カビゴン", item: "たべのこし" },
+    moveName: "じしん",
+  };
+
+  it("含めると指定すると、たべのこしの回復で確定数が増え、ダメージと耐久の SP 配分は変わらない", async () => {
+    const { output: without } = await analyze(args);
+    const { output: withResidual } = await analyze({ ...args, conditions: { includeResidualDamage: true } });
+
+    expect(without.nHitKo).toBe(HITS_WITHOUT_RESIDUAL);
+    expect(withResidual.nHitKo).toBe(HITS_WITH_LEFTOVERS);
+    expect(withResidual.baseResult.koChance).toBe("確定 3 発 / 乱数 2 発 (76.6%)");
+    expect(withResidual.damage).toEqual(without.damage);
+    expect(withResidual.survivalSpConfig).toEqual(without.survivalSpConfig);
+  });
+
+  it("ツールの説明に、ターン経過の増減を含めると確定数だけが変わり、耐久の SP 配分は変わらないと書く", () => {
+    expect(captureDescription()).toContain(
+      "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。",
+    );
+  });
+
+  it("ツールの説明に、ほかのダメージ計算のツールと同じ行動順・スロースタート・ターン経過の増減の前提を書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain("slowStartEnded を true にしたポケモンは半減を解いて出す。");
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
+    expect(description).toContain("もうどくは 1 回目の使用のあとに 1 ターン目のダメージを受け、ターンごとに増える前提で数える。");
+    expect(description).toContain(
+      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
+    );
   });
 });

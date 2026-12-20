@@ -1,16 +1,18 @@
-import type { ConditionsInput, PokemonInput } from "../schemas/pokemon-input.js";
+import type { ConditionsInput, PokemonInput, TurnOrderInput } from "../schemas/pokemon-input.js";
 
 export interface DamageCalcInput {
   attacker: PokemonInput;
   defender: PokemonInput;
   moveName: string;
   conditions?: ConditionsInput;
+  turnOrder?: TurnOrderInput;
 }
 
 export interface AllMovesCalcInput {
   attacker: PokemonInput;
   defender: PokemonInput;
   conditions?: ConditionsInput;
+  turnOrder?: TurnOrderInput;
 }
 
 export interface DamageCalcResult {

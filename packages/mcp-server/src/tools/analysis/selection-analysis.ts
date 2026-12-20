@@ -6,7 +6,10 @@ import {
   movesByPokemonSchema,
   compareSpeed,
   extractPriorityMoves,
-  pokemonSchema,
+  damagePokemonSchema,
+  includeResidualDamageSchema,
+  turnOrderSchema,
+  type TurnOrderInput,
   pokemonWithMovesSchema,
   type BaseStats,
   type ConditionsInput,
@@ -36,7 +39,8 @@ const TOOL_NAME = "analyze_selection";
 const TOOL_DESCRIPTION =
   "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
-  + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。"
+  + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
+  + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
 
@@ -49,13 +53,17 @@ const inputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("自分のパーティ"),
   opponentParty: z
-    .array(pokemonSchema)
+    .array(damagePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),
   battleFormat: z
     .enum(battleFormatValues)
     .describe("対戦形式（シングル: singles / ダブル: doubles）"),
+  includeResidualDamage: includeResidualDamageSchema,
+  turnOrder: turnOrderSchema
+    .optional()
+    .describe("自分のパーティのポケモンを攻撃側とした行動順。すべての対面に同じ指定を使う。"),
   moves: movesByPokemonSchema
     .optional()
     .describe(
@@ -183,11 +191,13 @@ export function calculateDamageForMatchup(
   attackerId: string,
   movesMap: Map<string, string[]>,
   conditions?: ConditionsInput,
+  turnOrder?: TurnOrderInput,
 ): DamageCalcResult[] {
   return calculateAllMoveDamages({
     attacker: { ...attacker, moves: explicitMovesFor(attackerId, movesMap) ?? attacker.moves },
     defender,
     conditions,
+    turnOrder,
   });
 }
 
@@ -203,6 +213,7 @@ export function registerSelectionAnalysisTool(
       // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。
       const damageConditions: ConditionsInput = {
         battleFormat: args.battleFormat,
+        includeResidualDamage: args.includeResidualDamage,
       };
 
       // プロフィール作成
@@ -288,6 +299,7 @@ export function registerSelectionAnalysisTool(
               mine.entryId,
               movesMap,
               damageConditions,
+              args.turnOrder,
             ),
             (enName) => moveNameResolver.toJapanese(enName),
           );
