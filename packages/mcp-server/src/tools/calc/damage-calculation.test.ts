@@ -711,6 +711,59 @@ describe("ターン経過の増減", () => {
     expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].koChance).toBe(KO_WITH_LEFTOVERS);
   });
 
+  describe("確定数を探す回数の上限の前後", () => {
+    // 補正のないピカチュウのでんこうせっかは、HP 235 のカビゴンに最小 15、最大 18。こうげき -1 なら 10 - 12。
+    // たべのこしは使用のあいだに 235 ÷ 16 の切り捨ての 14 を回復する。
+    const LEFTOVERS_HEAL = 14;
+    const MIN_DAMAGE = 15;
+    const ATTACK_STAT_POINT_FOR_MIN_DAMAGE = 3;
+    const WEAKENED_ATTACK_RANK = -1;
+    // 最小乱数を引き続けると、使用と回復の 1 回ごとに差し引き 1 減り、n 回目で倒れるのは残り HP が n + 14 以下のとき。
+    const HP_KNOCKED_OUT_BEFORE_LIMIT = 113;
+    const HP_KNOCKED_OUT_AT_LIMIT = 114;
+
+    async function quickAttack(attackerInput: unknown, currentHp: number | undefined, conditions?: unknown) {
+      const res = await captureHandler("calculate_damage_single")({
+        attacker: attackerInput,
+        defender: { name: "カビゴン", item: "たべのこし", currentHp },
+        moveName: "でんこうせっか",
+        conditions,
+      });
+      return JSON.parse(res.content[0].text);
+    }
+
+    const pikachu = { name: "ピカチュウ", evs: { atk: ATTACK_STAT_POINT_FOR_MIN_DAMAGE } };
+    const weakenedPikachu = { name: "ピカチュウ", boosts: { atk: WEAKENED_ATTACK_RANK } };
+
+    it("回復が最大乱数以上で倒しきれないときは、ターン経過の増減を含めると確定数を空にする", async () => {
+      const output = await quickAttack(weakenedPikachu, undefined, { includeResidualDamage: true });
+
+      expect(Math.max(...output.damage)).toBeLessThanOrEqual(LEFTOVERS_HEAL);
+      expect(output.koChance).toBe("");
+    });
+
+    it("回復が最大乱数以上の組み合わせでも、増減を省略すると回復を含めない確定数を出す", async () => {
+      // 235 ÷ 10 の切り上げで確定 24 発、235 ÷ 12 の切り上げで乱数 20 発。20 回とも最大近くを引く確率は 0.1% に届かない。
+      const output = await quickAttack(weakenedPikachu, undefined);
+
+      expect(output.koChance).toBe("確定 24 発 / 乱数 20 発 (0.1% 未満)");
+    });
+
+    it("上限の手前の 99 回で倒しきれるときは、確定 99 発を出す", async () => {
+      // 最大乱数 18 を引き続けると差し引き 4 ずつ減り、残り HP 113 は 25 回目で倒れる。25 回とも最大近くを引く確率は 0.1% に届かない。
+      const output = await quickAttack(pikachu, HP_KNOCKED_OUT_BEFORE_LIMIT, { includeResidualDamage: true });
+
+      expect(Math.min(...output.damage)).toBe(MIN_DAMAGE);
+      expect(output.koChance).toBe("確定 99 発 / 乱数 25 発 (0.1% 未満)");
+    });
+
+    it("上限の 100 回ちょうどで倒しきれるときも、確定 100 発を出す", async () => {
+      const output = await quickAttack(pikachu, HP_KNOCKED_OUT_AT_LIMIT, { includeResidualDamage: true });
+
+      expect(output.koChance).toBe("確定 100 発 / 乱数 25 発 (0.1% 未満)");
+    });
+  });
+
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ターン経過の増減を確定数に含める指定を書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
       "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。",
