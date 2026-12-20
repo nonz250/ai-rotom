@@ -3,6 +3,7 @@ import { MAX_MOVES_PER_MEMBER, MAX_NAME_LENGTH, MAX_PARTY_MEMBERS } from "./part
 import {
   conditionsSchema,
   damagePokemonSchema,
+  includeResidualDamageSchema,
   MIN_CURRENT_HP,
   movesByPokemonSchema,
   pokemonSchema,
@@ -113,6 +114,12 @@ describe("conditionsSchema.includeResidualDamage", () => {
 
   it("真偽値でなければ拒否する", () => {
     expect(conditionsSchema.safeParse({ includeResidualDamage: "true" }).success).toBe(false);
+  });
+
+  it("説明に、防御側が攻撃したときの増減は確定数に含めないと書く", () => {
+    expect(includeResidualDamageSchema.description).toContain(
+      "いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。",
+    );
   });
 });
 

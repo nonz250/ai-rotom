@@ -769,6 +769,12 @@ describe("ターン経過の増減", () => {
       "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。",
     );
   });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、防御側が攻撃したときの増減は確定数に含めないと書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
+    );
+  });
 });
 
 describe("行動順", () => {

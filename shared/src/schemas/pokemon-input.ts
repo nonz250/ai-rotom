@@ -164,7 +164,7 @@ export const includeResidualDamageSchema = z
   .boolean()
   .optional()
   .describe(
-    "確定数に、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を含めるか。省略時は含めない。ダメージの乱数は変わらない。",
+    "確定数に、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を含めるか。省略時は含めない。いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。ダメージの乱数は変わらない。",
   );
 
 export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
