@@ -152,7 +152,7 @@ export const turnOrderSchema: z.ZodType<TurnOrderInput> = z
       .boolean()
       .optional()
       .describe(
-        "攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+        "シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
       ),
   })
   .strict();
