@@ -232,6 +232,7 @@ describe("createCoreServer の引数の要素数", () => {
       battleFormat: "singles",
       moves: Object.fromEntries(FULL_BUILD_MEMBERS.map(([name, , moves]) => [name, moves])),
       includeResidualDamage: true,
+      turnOrder: { isAttackerMovingAfterDefender: true, isAttackerMovingLast: true },
     });
     expect(outcome.isError).toBe(false);
   });
@@ -397,4 +398,120 @@ describe("createCoreServer のターン経過の増減", () => {
       expect(koChanceOf(JSON.parse(withResidual.text))).toBe(KO_WITH_LEFTOVERS);
     },
   );
+});
+
+const PAYBACK_ATTACKER = { name: "ガブリアス", moves: ["しっぺがえし"] };
+const PAYBACK_DEFENDER = { name: "カビゴン" };
+const MOVING_AFTER = { isAttackerMovingAfterDefender: true };
+// ガブリアスのしっぺがえしは、HP 235 のカビゴンに威力 50 なら最大 40 の 17%、2 倍の 100 なら最大 79 の 33.6%。
+const PAYBACK_FIRST_MAX = 40;
+const PAYBACK_DOUBLED_MAX = 79;
+const PAYBACK_FIRST_MAX_PERCENT = 17;
+const PAYBACK_DOUBLED_MAX_PERCENT = 33.6;
+
+const TURN_ORDER_TOOL_ARGUMENTS: [string, (isAfter: boolean) => Record<string, unknown>, MaxDamageOf, number, number][] = [
+  [
+    "calculate_damage_single",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.max,
+    PAYBACK_FIRST_MAX,
+    PAYBACK_DOUBLED_MAX,
+  ],
+  [
+    "analyze_damage_range",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      moveName: "しっぺがえし",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.damage.max,
+    PAYBACK_FIRST_MAX,
+    PAYBACK_DOUBLED_MAX,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (isAfter) => ({
+      attacker: PAYBACK_ATTACKER,
+      defender: PAYBACK_DEFENDER,
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.results[0].maxPercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (isAfter) => ({
+      myParty: [PAYBACK_ATTACKER],
+      opponentParty: [PAYBACK_DEFENDER],
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.matchups[0].results[0].maxDamagePercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "analyze_matchup",
+    (isAfter) => ({
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      ...(isAfter ? { turnOrder: { laterPokemon: "pokemon1" } } : {}),
+    }),
+    (output) => output.pokemon1Attacks[0].maxPercent,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+  [
+    "analyze_selection",
+    (isAfter) => ({
+      myParty: [PAYBACK_ATTACKER],
+      opponentParty: [PAYBACK_DEFENDER],
+      battleFormat: "singles",
+      ...(isAfter ? { turnOrder: MOVING_AFTER } : {}),
+    }),
+    (output) => output.matchupMatrix[0].damageEstimate.max,
+    PAYBACK_FIRST_MAX_PERCENT,
+    PAYBACK_DOUBLED_MAX_PERCENT,
+  ],
+];
+
+describe("createCoreServer の行動順", () => {
+  it.each(TURN_ORDER_TOOL_ARGUMENTS)(
+    "%s は相手より後に動く指定を入力検証で落とさず計算に渡す",
+    async (tool, argsOf, maxDamageOf, first, doubled) => {
+      const withoutOrder = await callTool(tool, argsOf(false));
+      const movingAfter = await callTool(tool, argsOf(true));
+
+      expect(maxDamageOf(JSON.parse(withoutOrder.text))).toBe(first);
+      expect(maxDamageOf(JSON.parse(movingAfter.text))).toBe(doubled);
+    },
+  );
+
+  it("analyze_matchup は後に動くポケモンを指定せずに場で最後に動くとだけ指定すると、入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { isLaterPokemonMovingLast: true },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("analyze_matchup は pokemon1 と pokemon2 のどちらでもない後に動くポケモンを、入力検証で拒否する", async () => {
+    const outcome = await callTool("analyze_matchup", {
+      pokemon1: PAYBACK_ATTACKER,
+      pokemon2: PAYBACK_DEFENDER,
+      turnOrder: { laterPokemon: "pokemon3" },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
 });

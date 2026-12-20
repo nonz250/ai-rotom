@@ -715,3 +715,107 @@ describe("ターン経過の増減", () => {
     );
   });
 });
+
+describe("行動順", () => {
+  // ガブリアスのこうげき 150、カビゴンのぼうぎょ 85 で、タイプ不一致のしっぺがえしは威力 50 なら 34 - 40、2 倍の 100 なら 67 - 79。
+  const PAYBACK_FIRST = [34, 34, 34, 35, 35, 36, 36, 36, 37, 37, 38, 38, 38, 39, 39, 40];
+  const PAYBACK_DOUBLED = [67, 67, 68, 69, 70, 71, 71, 72, 73, 74, 75, 75, 76, 77, 78, 79];
+  // ポリゴン Z のとくこう 155、カビゴンのとくぼう 130 で、タイプ一致のトライアタックは威力 80 なら 54 - 64、
+  // アナライズで 80 × 5325 / 4096 を丸めた 104 なら 70 - 84。
+  const TRI_ATTACK_PLAIN = [54, 54, 55, 55, 57, 57, 58, 58, 58, 60, 60, 61, 61, 63, 63, 64];
+  const TRI_ATTACK_ANALYTIC = [70, 72, 72, 73, 73, 75, 75, 76, 78, 78, 79, 79, 81, 81, 82, 84];
+
+  async function single(args: Record<string, unknown>) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  const payback = (turnOrder?: unknown) =>
+    single({ attacker: { name: "ガブリアス" }, defender: { name: "カビゴン" }, moveName: "しっぺがえし", turnOrder });
+  const analytic = (turnOrder?: unknown, battleFormat?: string) =>
+    single({
+      attacker: { name: "ポリゴンZ", ability: "アナライズ" },
+      defender: { name: "カビゴン" },
+      moveName: "トライアタック",
+      conditions: battleFormat === undefined ? undefined : { battleFormat },
+      turnOrder,
+    });
+
+  it("省略すると、攻撃側が先に動く前提でしっぺがえしの威力を上げない", async () => {
+    expect((await payback()).damage).toEqual(PAYBACK_FIRST);
+  });
+
+  it("相手より後に動くと指定すると、しっぺがえしは威力が 2 倍のダメージになる", async () => {
+    expect((await payback({ isAttackerMovingAfterDefender: true })).damage).toEqual(PAYBACK_DOUBLED);
+  });
+
+  it("相手より後に動かないと false で指定すると、省略したときと同じダメージになる", async () => {
+    expect((await payback({ isAttackerMovingAfterDefender: false })).damage).toEqual(PAYBACK_FIRST);
+  });
+
+  it("行動順に関係しないじしんは、後に動き場で最後に動くと指定してもダメージが変わらない", async () => {
+    const output = await single({
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メタグロス", ability: "クリアボディ" },
+      moveName: "じしん",
+      turnOrder: { isAttackerMovingAfterDefender: true, isAttackerMovingLast: true },
+    });
+
+    // 指定しないときと同じ、メタグロスへのじしんの 116 - 138。
+    expect([output.min, output.max]).toEqual([116, 138]);
+  });
+
+  it("省略すると、アナライズは威力を上げない", async () => {
+    expect((await analytic()).damage).toEqual(TRI_ATTACK_PLAIN);
+  });
+
+  it("場で最後に動くと指定すると、アナライズは威力が 1.3 倍のダメージになる", async () => {
+    const output = await analytic({ isAttackerMovingAfterDefender: true, isAttackerMovingLast: true });
+
+    expect(output.damage).toEqual(TRI_ATTACK_ANALYTIC);
+  });
+
+  it("ダブルで相手より後に動くが場で最後ではないと指定すると、アナライズの威力は上がらない", async () => {
+    const output = await analytic(
+      { isAttackerMovingAfterDefender: true, isAttackerMovingLast: false },
+      "doubles",
+    );
+
+    expect(output.damage).toEqual(TRI_ATTACK_PLAIN);
+  });
+
+  it("calculate_damage_all_moves と calculate_damage_party_matchup も、攻撃側の行動順をダメージに反映する", async () => {
+    // HP 235 のカビゴンに 79 は 33.6%、40 は 17%。
+    const PAYBACK_DOUBLED_MAX_PERCENT = 33.6;
+    const PAYBACK_FIRST_MAX_PERCENT = 17;
+    const turnOrder = { isAttackerMovingAfterDefender: true };
+    const allMoves = async (order?: unknown) => {
+      const res = await captureHandler("calculate_damage_all_moves")({
+        attacker: { name: "ガブリアス", moves: ["しっぺがえし"] },
+        defender: { name: "カビゴン" },
+        turnOrder: order,
+      });
+      return JSON.parse(res.content[0].text).results[0].maxPercent;
+    };
+    const partyRes = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ name: "ガブリアス", moves: ["しっぺがえし"] }],
+      opponentParty: [{ name: "カビゴン" }],
+      turnOrder,
+    });
+
+    expect(await allMoves()).toBe(PAYBACK_FIRST_MAX_PERCENT);
+    expect(await allMoves(turnOrder)).toBe(PAYBACK_DOUBLED_MAX_PERCENT);
+    expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].maxDamagePercent).toBe(
+      PAYBACK_DOUBLED_MAX_PERCENT,
+    );
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、行動順の指定と、省略したときの前提を書く", (name) => {
+    const description = captureDescriptions().get(name);
+
+    expect(description).toContain(
+      "しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になる。",
+    );
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
+  });
+});

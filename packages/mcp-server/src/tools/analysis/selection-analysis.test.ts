@@ -205,7 +205,7 @@ describe("analyze_selection のマトリクス", () => {
     const { description } = captureTool();
 
     expect(description).toContain("当たる回数が変わる連続技は、damageEstimate の min・max と koChance を最小の回数が当たる前提で出し");
-    expect(description).toContain("しっぺがえしとアナライズは、攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。");
     expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
     expect(description).toContain("技は確定数ではなく 1 回のダメージで選ぶ。");
     expect(description).toContain("以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。");

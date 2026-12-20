@@ -8,6 +8,7 @@ import {
   damagePokemonSchema,
   pokemonWithMovesSchema,
   summarizeMoveDamages,
+  turnOrderSchema,
 } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
@@ -33,6 +34,7 @@ const damageCalcInputSchema = {
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 };
 
 const SINGLE_TOOL_NAME = "calculate_damage_single";
@@ -51,6 +53,7 @@ const allMovesInputSchema = {
   attacker: pokemonWithMovesSchema.describe("攻撃側ポケモン"),
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 };
 
 const PARTY_MATCHUP_TOOL_NAME = "calculate_damage_party_matchup";
@@ -72,6 +75,9 @@ const partyMatchupInputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: turnOrderSchema
+    .optional()
+    .describe("自分のパーティのポケモンを攻撃側とした行動順。すべての対面に同じ指定を使う。"),
 };
 
 /** ダメージを与えられる技がない対面の最大ダメージ割合。 */
@@ -223,6 +229,7 @@ export function registerDamageCalculationTools(
               attacker,
               defender,
               conditions: args.conditions,
+              turnOrder: args.turnOrder,
             });
             attackerEntry.results.push(
               extractBestMove(results, opponentNamesEn[index], moveNameResolver),

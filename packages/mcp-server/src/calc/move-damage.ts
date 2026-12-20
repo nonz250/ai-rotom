@@ -250,6 +250,8 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     attacker: attacker.pokemon,
     defender: defender.pokemon,
     isDefenderDisguiseBroken: defender.isDisguiseBroken,
+    isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,
+    isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
   };
   const rolls = calculateDamage(input);
   const maxDamage = Math.max(...rolls);

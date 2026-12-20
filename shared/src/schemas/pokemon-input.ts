@@ -38,6 +38,14 @@ export type ConditionsInput = {
 };
 
 /**
+ * 攻撃側の行動順の入力型。
+ */
+export type TurnOrderInput = {
+  isAttackerMovingAfterDefender?: boolean;
+  isAttackerMovingLast?: boolean;
+};
+
+/**
  * ポケモン名・技名・タイプ名などの名前の入力スキーマ。
  */
 export const nameInputSchema = z.string().max(MAX_NAME_LENGTH);
@@ -130,6 +138,22 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
     .optional()
     .describe(
       "技構成（日本語 or 英語、最大 4）。攻撃側として全技計算するときは指定した技だけを計算する。省略時は習得技すべてで計算する。",
+    ),
+});
+
+/**
+ * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
+ */
+export const turnOrderSchema: z.ZodType<TurnOrderInput> = z.object({
+  isAttackerMovingAfterDefender: z
+    .boolean()
+    .optional()
+    .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
+  isAttackerMovingLast: z
+    .boolean()
+    .optional()
+    .describe(
+      "攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
     ),
 });
 

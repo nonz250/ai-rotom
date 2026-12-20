@@ -1,7 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { calculateSurvivalStatPoints, getMoves } from "@nonz250/pokemon-damage-calculator";
 import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
-import { nameInputSchema, conditionsSchema, damagePokemonSchema } from "@ai-rotom/shared";
+import {
+  nameInputSchema,
+  conditionsSchema,
+  damagePokemonSchema,
+  turnOrderSchema,
+} from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
@@ -29,6 +34,7 @@ const TOOL_DESCRIPTION =
   + "ふくろだたきは手持ちを使用者 1 匹とみなしてダメージと確定数を出し、何発当たるか決められないので survivalSpConfig は null にする。"
   + "ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなしてダメージと確定数を出し、"
   + "威力を決められないので survivalSpConfig は null にする。"
+  + "turnOrder で攻撃側が相手より後に動くと指定するとしっぺがえしの威力が 2 倍に、場で最後に動くと指定するとアナライズの威力が 1.3 倍になる。省略すると攻撃側が先に動く前提で出す。"
   + "conditions の includeResidualDamage を true にすると、nHitKo と koChance にターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
@@ -38,6 +44,7 @@ const inputSchema = {
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 };
 
 interface DamageInfo {

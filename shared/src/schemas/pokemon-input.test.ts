@@ -7,6 +7,7 @@ import {
   movesByPokemonSchema,
   pokemonSchema,
   pokemonWithMovesSchema,
+  turnOrderSchema,
 } from "./pokemon-input";
 
 const MOVE_NAMES = ["じしん", "げきりん", "ストーンエッジ", "つるぎのまい", "ほのおのキバ"];
@@ -112,6 +113,20 @@ describe("conditionsSchema.includeResidualDamage", () => {
 
   it("真偽値でなければ拒否する", () => {
     expect(conditionsSchema.safeParse({ includeResidualDamage: "true" }).success).toBe(false);
+  });
+});
+
+describe("turnOrderSchema", () => {
+  it("相手より後に動くかと場で最後に動くかを、それぞれ省略して受け付ける", () => {
+    expect(turnOrderSchema.parse({})).toEqual({});
+    expect(turnOrderSchema.parse({ isAttackerMovingAfterDefender: true })).toEqual({
+      isAttackerMovingAfterDefender: true,
+    });
+    expect(turnOrderSchema.parse({ isAttackerMovingLast: true })).toEqual({ isAttackerMovingLast: true });
+  });
+
+  it.each(["isAttackerMovingAfterDefender", "isAttackerMovingLast"])("%s が真偽値でなければ拒否する", (field) => {
+    expect(turnOrderSchema.safeParse({ [field]: "true" }).success).toBe(false);
   });
 });
 

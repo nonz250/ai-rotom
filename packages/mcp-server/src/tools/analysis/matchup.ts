@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import {
   compareSpeed,
   conditionsSchema,
@@ -7,6 +8,7 @@ import {
   summarizeMoveDamages,
 } from "@ai-rotom/shared";
 import type {
+  TurnOrderInput,
   MoveDamageSummary,
   MoveInfoForPriority,
   PriorityMoveInfo,
@@ -31,14 +33,48 @@ import {
 const TOOL_NAME = "analyze_matchup";
 const TOOL_DESCRIPTION =
   "ポケモン2体の対面を分析する。双方向のダメージ計算と素早さ比較を行い、どちらが有利かを判断するためのデータを提供する。ポケモン対戦の対面判断に使用する。技ごとの結果はタイプ・相性・ダメージ割合・確定数の要約で、乱数の内訳は含まない。計算条件の説明文は最大打点の技にだけ付く。1 技の詳しい結果は calculate_damage_single で確認する。speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。素早さ負けでも先制技で逆転できる判断は pokemon{1,2}PriorityMoves を併用すること。正確な計算のため双方の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
+  + "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。"
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("ダメージ割合");
+
+const MATCHUP_POKEMON_KEYS = ["pokemon1", "pokemon2"] as const;
+type MatchupPokemonKey = (typeof MATCHUP_POKEMON_KEYS)[number];
+
+const matchupTurnOrderSchema = z.object({
+  laterPokemon: z
+    .enum(MATCHUP_POKEMON_KEYS)
+    .describe("相手より後に動くポケモン。もう一方は先に動く前提にする。"),
+  isLaterPokemonMovingLast: z
+    .boolean()
+    .optional()
+    .describe(
+      "後に動くポケモンが、そのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。シングルなら後に動くほうは最後に動くので true にする。ダブルでほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+    ),
+});
+
+type MatchupTurnOrderInput = z.infer<typeof matchupTurnOrderSchema>;
 
 const matchupInputSchema = {
   pokemon1: pokemonWithMovesSchema.describe("ポケモン1"),
   pokemon2: pokemonWithMovesSchema.describe("ポケモン2"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
+  turnOrder: matchupTurnOrderSchema
+    .optional()
+    .describe("行動順。省略すると、双方とも先に動く前提で出す。"),
 };
+
+/** 対面の行動順を、attacker を攻撃側とした計算の行動順に変える。 */
+function turnOrderOf(
+  attacker: MatchupPokemonKey,
+  turnOrder: MatchupTurnOrderInput | undefined,
+): TurnOrderInput | undefined {
+  if (turnOrder === undefined) return undefined;
+  const isLater = turnOrder.laterPokemon === attacker;
+  return {
+    isAttackerMovingAfterDefender: isLater,
+    isAttackerMovingLast: isLater && turnOrder.isLaterPokemonMovingLast === true,
+  };
+}
 
 interface MatchupPokemonInfo {
   name: string;
@@ -116,12 +152,14 @@ export function registerMatchupTool(
           attacker: args.pokemon1,
           defender: args.pokemon2,
           conditions: args.conditions,
+          turnOrder: turnOrderOf("pokemon1", args.turnOrder),
         });
 
         const pokemon2Attacks = calculateAllMoveDamages({
           attacker: args.pokemon2,
           defender: args.pokemon1,
           conditions: args.conditions,
+          turnOrder: turnOrderOf("pokemon2", args.turnOrder),
         });
 
         const typeSummary: MatchupTypeSummary = {

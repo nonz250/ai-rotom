@@ -8,6 +8,8 @@ import {
   extractPriorityMoves,
   damagePokemonSchema,
   includeResidualDamageSchema,
+  turnOrderSchema,
+  type TurnOrderInput,
   pokemonWithMovesSchema,
   type BaseStats,
   type ConditionsInput,
@@ -58,6 +60,9 @@ const inputSchema = {
     .enum(battleFormatValues)
     .describe("対戦形式（シングル: singles / ダブル: doubles）"),
   includeResidualDamage: includeResidualDamageSchema,
+  turnOrder: turnOrderSchema
+    .optional()
+    .describe("自分のパーティのポケモンを攻撃側とした行動順。すべての対面に同じ指定を使う。"),
   moves: movesByPokemonSchema
     .optional()
     .describe(
@@ -185,11 +190,13 @@ export function calculateDamageForMatchup(
   attackerId: string,
   movesMap: Map<string, string[]>,
   conditions?: ConditionsInput,
+  turnOrder?: TurnOrderInput,
 ): DamageCalcResult[] {
   return calculateAllMoveDamages({
     attacker: { ...attacker, moves: explicitMovesFor(attackerId, movesMap) ?? attacker.moves },
     defender,
     conditions,
+    turnOrder,
   });
 }
 
@@ -291,6 +298,7 @@ export function registerSelectionAnalysisTool(
               mine.entryId,
               movesMap,
               damageConditions,
+              args.turnOrder,
             ),
             (enName) => moveNameResolver.toJapanese(enName),
           );
