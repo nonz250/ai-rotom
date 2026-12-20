@@ -231,6 +231,7 @@ describe("createCoreServer の引数の要素数", () => {
       opponentParty: FULL_BUILD_MEMBERS.map(([name, ability]) => fullBuild(name, ability)),
       battleFormat: "singles",
       moves: Object.fromEntries(FULL_BUILD_MEMBERS.map(([name, , moves]) => [name, moves])),
+      includeResidualDamage: true,
     });
     expect(outcome.isError).toBe(false);
   });
@@ -311,6 +312,89 @@ describe("createCoreServer のダメージ計算のポケモンの状態", () =>
 
       expect(maxDamageOf(JSON.parse(withoutEnded.text))).toBe(halved);
       expect(maxDamageOf(JSON.parse(withEnded.text))).toBe(full);
+    },
+  );
+});
+
+const EARTHQUAKE_ATTACK_STAT_POINT = 26;
+const EARTHQUAKE_ATTACKER = { name: "ガブリアス", evs: { atk: EARTHQUAKE_ATTACK_STAT_POINT }, moves: ["じしん"] };
+const LEFTOVERS_SNORLAX = { name: "カビゴン", item: "たべのこし" };
+// こうげきに 26 振ったガブリアスのじしんは HP 235 のカビゴンを 2 回で必ず倒せるが、たべのこしの回復を含めると 3 回になる。
+const KO_WITHOUT_RESIDUAL = "確定 2 発";
+const KO_WITH_LEFTOVERS = "確定 3 発 / 乱数 2 発 (76.6%)";
+const RESIDUAL_CONDITIONS = { includeResidualDamage: true };
+
+type KoChanceOf = (output: any) => string;
+
+const RESIDUAL_TOOL_ARGUMENTS: [string, (includes: boolean) => Record<string, unknown>, KoChanceOf][] = [
+  [
+    "calculate_damage_single",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      moveName: "じしん",
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.koChance,
+  ],
+  [
+    "analyze_damage_range",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      moveName: "じしん",
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.baseResult.koChance,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (includes) => ({
+      attacker: EARTHQUAKE_ATTACKER,
+      defender: LEFTOVERS_SNORLAX,
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.results[0].koChance,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (includes) => ({
+      myParty: [EARTHQUAKE_ATTACKER],
+      opponentParty: [LEFTOVERS_SNORLAX],
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.matchups[0].results[0].koChance,
+  ],
+  [
+    "analyze_matchup",
+    (includes) => ({
+      pokemon1: EARTHQUAKE_ATTACKER,
+      pokemon2: LEFTOVERS_SNORLAX,
+      ...(includes ? { conditions: RESIDUAL_CONDITIONS } : {}),
+    }),
+    (output) => output.pokemon1Attacks[0].koChance,
+  ],
+  [
+    "analyze_selection",
+    (includes) => ({
+      myParty: [EARTHQUAKE_ATTACKER],
+      opponentParty: [LEFTOVERS_SNORLAX],
+      battleFormat: "singles",
+      ...(includes ? RESIDUAL_CONDITIONS : {}),
+    }),
+    (output) => output.matchupMatrix[0].damageEstimate.ohkoChance,
+  ],
+];
+
+describe("createCoreServer のターン経過の増減", () => {
+  it.each(RESIDUAL_TOOL_ARGUMENTS)(
+    "%s はターン経過の増減を含める指定を入力検証で落とさず確定数に渡す",
+    async (tool, argsOf, koChanceOf) => {
+      const without = await callTool(tool, argsOf(false));
+      const withResidual = await callTool(tool, argsOf(true));
+
+      expect(koChanceOf(JSON.parse(without.text))).toBe(KO_WITHOUT_RESIDUAL);
+      expect(koChanceOf(JSON.parse(withResidual.text))).toBe(KO_WITH_LEFTOVERS);
     },
   );
 });

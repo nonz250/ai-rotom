@@ -29,6 +29,7 @@ const TOOL_DESCRIPTION =
   + "ふくろだたきは手持ちを使用者 1 匹とみなしてダメージと確定数を出し、何発当たるか決められないので survivalSpConfig は null にする。"
   + "ふんどのこぶしは攻撃を受けた回数を、おはかまいりは倒れた味方の数を 0 とみなしてダメージと確定数を出し、"
   + "威力を決められないので survivalSpConfig は null にする。"
+  + "conditions の includeResidualDamage を true にすると、nHitKo と koChance にターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
 

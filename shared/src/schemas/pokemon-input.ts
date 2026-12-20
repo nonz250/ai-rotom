@@ -34,6 +34,7 @@ export type ConditionsInput = {
   isLightScreen?: boolean;
   isAuroraVeil?: boolean;
   isCriticalHit?: boolean;
+  includeResidualDamage?: boolean;
 };
 
 /**
@@ -132,6 +133,16 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
     ),
 });
 
+/**
+ * 確定数にターンの経過での HP の増減を含めるかの入力スキーマ。条件をまとめて受けないツールでも同じ説明で受ける。
+ */
+export const includeResidualDamageSchema = z
+  .boolean()
+  .optional()
+  .describe(
+    "確定数に、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を含めるか。省略時は含めない。ダメージの乱数は変わらない。",
+  );
+
 export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
   weather: nameInputSchema.optional().describe("天候（Sun, Rain, Sand, Snow）"),
   terrain: nameInputSchema.optional().describe("フィールド（Electric, Grassy, Misty, Psychic）"),
@@ -145,4 +156,5 @@ export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
   isLightScreen: z.boolean().optional().describe("ひかりのかべ"),
   isAuroraVeil: z.boolean().optional().describe("オーロラベール"),
   isCriticalHit: z.boolean().optional().describe("急所"),
+  includeResidualDamage: includeResidualDamageSchema,
 });

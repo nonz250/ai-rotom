@@ -105,6 +105,16 @@ describe("conditionsSchema の文字列項目", () => {
   });
 });
 
+describe("conditionsSchema.includeResidualDamage", () => {
+  it.each([true, false])("%s を受け付ける", (includeResidualDamage) => {
+    expect(conditionsSchema.parse({ includeResidualDamage })).toEqual({ includeResidualDamage });
+  });
+
+  it("真偽値でなければ拒否する", () => {
+    expect(conditionsSchema.safeParse({ includeResidualDamage: "true" }).success).toBe(false);
+  });
+});
+
 function movesForPokemonCount(count: number): Record<string, string[]> {
   return Object.fromEntries(Array.from({ length: count }, (_, index) => [`ポケモン${index}`, ["じしん"]]));
 }

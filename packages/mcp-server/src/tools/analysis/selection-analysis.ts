@@ -7,6 +7,7 @@ import {
   compareSpeed,
   extractPriorityMoves,
   damagePokemonSchema,
+  includeResidualDamageSchema,
   pokemonWithMovesSchema,
   type BaseStats,
   type ConditionsInput,
@@ -56,6 +57,7 @@ const inputSchema = {
   battleFormat: z
     .enum(battleFormatValues)
     .describe("対戦形式（シングル: singles / ダブル: doubles）"),
+  includeResidualDamage: includeResidualDamageSchema,
   moves: movesByPokemonSchema
     .optional()
     .describe(
@@ -203,6 +205,7 @@ export function registerSelectionAnalysisTool(
       // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。
       const damageConditions: ConditionsInput = {
         battleFormat: args.battleFormat,
+        includeResidualDamage: args.includeResidualDamage,
       };
 
       // プロフィール作成

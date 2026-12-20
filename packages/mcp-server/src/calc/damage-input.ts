@@ -392,5 +392,7 @@ export function resolveConditions(
       isAuroraVeil: conditions?.isAuroraVeil ?? false,
     },
     isCritical: conditions?.isCriticalHit ?? false,
+    // 計算機は residualDamage を渡したときだけ天候や持ち物などの増減も確定数に入れるので、含めないときは項目ごと渡さない。
+    ...(conditions?.includeResidualDamage === true ? { residualDamage: {} } : {}),
   };
 }

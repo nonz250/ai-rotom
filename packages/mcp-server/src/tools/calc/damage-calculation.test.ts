@@ -656,3 +656,62 @@ describe("スロースタートの解除", () => {
     );
   });
 });
+
+describe("ターン経過の増減", () => {
+  // こうげきに 26 振ったガブリアスのじしんは、HP 235 のカビゴンに 118 - 139 で、2 回で必ず倒せる。
+  // たべのこしで 1 回目のあとに 235 ÷ 16 の切り捨ての 14 を回復すると、2 回の合計が 249 以上の 256 通り中 196 通りでしか倒せない。
+  const EARTHQUAKE_ROLLS = [118, 118, 120, 121, 123, 124, 126, 127, 129, 130, 132, 133, 135, 136, 138, 139];
+  const KO_WITHOUT_RESIDUAL = "確定 2 発";
+  const KO_WITH_LEFTOVERS = "確定 3 発 / 乱数 2 発 (76.6%)";
+  const ATTACK_STAT_POINT = 26;
+  const attacker = { name: "ガブリアス", evs: { atk: ATTACK_STAT_POINT } };
+  const defender = { name: "カビゴン", item: "たべのこし" };
+
+  async function single(conditions?: unknown) {
+    const res = await captureHandler("calculate_damage_single")({ attacker, defender, moveName: "じしん", conditions });
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("省略すると、たべのこしの回復を確定数に含めない", async () => {
+    const output = await single();
+
+    expect(output.damage).toEqual(EARTHQUAKE_ROLLS);
+    expect(output.koChance).toBe(KO_WITHOUT_RESIDUAL);
+  });
+
+  it("含めないと false で指定すると、省略したときと同じ確定数になる", async () => {
+    const output = await single({ includeResidualDamage: false });
+
+    expect(output.koChance).toBe(KO_WITHOUT_RESIDUAL);
+  });
+
+  it("含めると指定すると、たべのこしの回復で倒しきれなくなる確定数に変わり、乱数の 16 個は変わらない", async () => {
+    const output = await single({ includeResidualDamage: true });
+
+    expect(output.damage).toEqual(EARTHQUAKE_ROLLS);
+    expect(output.koChance).toBe(KO_WITH_LEFTOVERS);
+  });
+
+  it("calculate_damage_all_moves と calculate_damage_party_matchup も、ターン経過の増減を確定数に含める", async () => {
+    const conditions = { includeResidualDamage: true };
+    const allMovesRes = await captureHandler("calculate_damage_all_moves")({
+      attacker: { ...attacker, moves: ["じしん"] },
+      defender,
+      conditions,
+    });
+    const partyRes = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ ...attacker, moves: ["じしん"] }],
+      opponentParty: [defender],
+      conditions,
+    });
+
+    expect(JSON.parse(allMovesRes.content[0].text).results[0].koChance).toBe(KO_WITH_LEFTOVERS);
+    expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].koChance).toBe(KO_WITH_LEFTOVERS);
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ターン経過の増減を確定数に含める指定を書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。",
+    );
+  });
+});
