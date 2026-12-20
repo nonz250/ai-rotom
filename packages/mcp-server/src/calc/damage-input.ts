@@ -325,6 +325,7 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
       currentHp: input.currentHp,
       status: resolveStatus(input.status),
       ranks: toRanks(input.boosts),
+      slowStartEnded: input.slowStartEnded,
     },
     isDisguiseBroken: species.englishName === DISGUISE_BROKEN_FORM,
   };

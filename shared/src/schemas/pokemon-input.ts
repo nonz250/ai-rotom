@@ -20,6 +20,7 @@ export type PokemonInput = {
   status?: string;
   currentHp?: number;
   moves?: string[];
+  slowStartEnded?: boolean;
 };
 
 /**
@@ -94,17 +95,36 @@ const pokemonFields = {
     .describe("残り HP の実数値。省略時は満タン。最大 HP を超えるとエラーになる。"),
 };
 
+/** ダメージの計算にだけ効く、対戦中のポケモンの状態。 */
+const damageStateFields = {
+  slowStartEnded: z
+    .boolean()
+    .optional()
+    .describe(
+      "スロースタートの 5 ターンが過ぎて、こうげきと素早さの半減が解けているか。省略時は半減したまま計算する。特性がスロースタートでないポケモンに true を指定してもエラーにせず、結果は変わらない。",
+    ),
+};
+
 /**
- * 技構成を使わないツール向けのポケモン入力スキーマ。
- * moves を受け付けると AI が指定を反映されたものと誤解するため、項目自体を持たない。
+ * ダメージを計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
+ * moves と、ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
  */
 export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
+
+/**
+ * ダメージを計算するツールで、技構成を使わないポケモンの入力スキーマ。
+ */
+export const damagePokemonSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  ...damageStateFields,
+});
 
 /**
  * 攻撃側として全技ダメ計を行うツール向けのポケモン入力スキーマ。
  */
 export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
   ...pokemonFields,
+  ...damageStateFields,
   moves: movesInputSchema
     .optional()
     .describe(

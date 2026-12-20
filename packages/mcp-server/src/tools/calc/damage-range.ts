@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { calculateSurvivalStatPoints, getMoves } from "@nonz250/pokemon-damage-calculator";
 import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
-import { nameInputSchema, conditionsSchema, pokemonSchema } from "@ai-rotom/shared";
+import { nameInputSchema, conditionsSchema, damagePokemonSchema } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
@@ -33,8 +33,8 @@ const TOOL_DESCRIPTION =
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。";
 
 const inputSchema = {
-  attacker: pokemonSchema.describe("攻撃側ポケモン"),
-  defender: pokemonSchema.describe("防御側ポケモン"),
+  attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
+  defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
 };

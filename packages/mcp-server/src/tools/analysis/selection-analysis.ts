@@ -6,7 +6,7 @@ import {
   movesByPokemonSchema,
   compareSpeed,
   extractPriorityMoves,
-  pokemonSchema,
+  damagePokemonSchema,
   pokemonWithMovesSchema,
   type BaseStats,
   type ConditionsInput,
@@ -49,7 +49,7 @@ const inputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("自分のパーティ"),
   opponentParty: z
-    .array(pokemonSchema)
+    .array(damagePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),

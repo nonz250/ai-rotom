@@ -214,6 +214,7 @@ function fullBuild(name: string, ability: string): Record<string, unknown> {
     item: "いのちのたま",
     boosts: NEUTRAL_BOOSTS,
     status: "",
+    slowStartEnded: false,
   };
 }
 
@@ -244,4 +245,72 @@ describe("createCoreServer の引数の要素数", () => {
     expect(outcome.isError).toBe(true);
     expect(outcome.text).toContain(`more than the maximum of ${MAX_TOOL_INPUT_ELEMENTS} elements`);
   });
+});
+
+const REGIGIGAS = { name: "レジギガス", moves: ["のしかかり"] };
+const SNORLAX = { name: "カビゴン" };
+// レジギガスのタイプ一致ののしかかりは、こうげきが半分の 90 なら最大 61、180 なら最大 121 で、HP 235 のカビゴンの 26% と 51.5%。
+const BODY_SLAM_HALVED_MAX = 61;
+const BODY_SLAM_FULL_MAX = 121;
+const BODY_SLAM_HALVED_MAX_PERCENT = 26;
+const BODY_SLAM_FULL_MAX_PERCENT = 51.5;
+
+type MaxDamageOf = (output: any) => number;
+
+const DAMAGE_TOOL_ARGUMENTS: [string, (attacker: Record<string, unknown>) => Record<string, unknown>, MaxDamageOf, number, number][] = [
+  [
+    "calculate_damage_single",
+    (attacker) => ({ attacker, defender: SNORLAX, moveName: "のしかかり" }),
+    (output) => output.max,
+    BODY_SLAM_HALVED_MAX,
+    BODY_SLAM_FULL_MAX,
+  ],
+  [
+    "analyze_damage_range",
+    (attacker) => ({ attacker, defender: SNORLAX, moveName: "のしかかり" }),
+    (output) => output.damage.max,
+    BODY_SLAM_HALVED_MAX,
+    BODY_SLAM_FULL_MAX,
+  ],
+  [
+    "calculate_damage_all_moves",
+    (attacker) => ({ attacker, defender: SNORLAX }),
+    (output) => output.results[0].maxPercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    (attacker) => ({ myParty: [attacker], opponentParty: [SNORLAX] }),
+    (output) => output.matchups[0].results[0].maxDamagePercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "analyze_matchup",
+    (attacker) => ({ pokemon1: attacker, pokemon2: SNORLAX }),
+    (output) => output.pokemon1Attacks[0].maxPercent,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+  [
+    "analyze_selection",
+    (attacker) => ({ myParty: [attacker], opponentParty: [SNORLAX], battleFormat: "singles" }),
+    (output) => output.matchupMatrix[0].damageEstimate.max,
+    BODY_SLAM_HALVED_MAX_PERCENT,
+    BODY_SLAM_FULL_MAX_PERCENT,
+  ],
+];
+
+describe("createCoreServer のダメージ計算のポケモンの状態", () => {
+  it.each(DAMAGE_TOOL_ARGUMENTS)(
+    "%s はスロースタートの解除を入力検証で落とさず計算に渡す",
+    async (tool, argsOf, maxDamageOf, halved, full) => {
+      const withoutEnded = await callTool(tool, argsOf(REGIGIGAS));
+      const withEnded = await callTool(tool, argsOf({ ...REGIGIGAS, slowStartEnded: true }));
+
+      expect(maxDamageOf(JSON.parse(withoutEnded.text))).toBe(halved);
+      expect(maxDamageOf(JSON.parse(withEnded.text))).toBe(full);
+    },
+  );
 });

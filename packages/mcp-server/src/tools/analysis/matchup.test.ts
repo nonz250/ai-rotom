@@ -104,6 +104,15 @@ describe("analyze_matchup の素早さ", () => {
     expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
   });
 
+  it("スロースタートの解除を指定しても、素早さは同じ静的な実数値を返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "レジギガス", slowStartEnded: true },
+      pokemon2: { name: "カビゴン" },
+    });
+
+    expect(output.pokemon1.speed).toBe(REGIGIGAS_SPEED);
+  });
+
   it.each([
     ["こだわりスカーフ", { item: "こだわりスカーフ" }],
     ["素早さのランク +1", { boosts: { spe: ONE_RANK_UP } }],
@@ -121,6 +130,9 @@ describe("analyze_matchup の素早さ", () => {
   it("ツールの説明に、素早さは天候やフィールドで働く特性なども含めて対戦中の補正を掛ける前の実数値で比べると書く", () => {
     expect(captureDescription()).toContain(
       "speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。",
+    );
+    expect(captureDescription()).toContain(
+      "ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。",
     );
   });
 });

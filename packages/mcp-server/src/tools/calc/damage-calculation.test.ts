@@ -29,6 +29,24 @@ function captureHandler(toolName: string): ToolHandler {
   return handler;
 }
 
+function captureDescriptions(): Map<string, string> {
+  const descriptions = new Map<string, string>();
+  const mockServer = {
+    tool: (name: string, description: string) => {
+      descriptions.set(name, description);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerDamageCalculationTools(mockServer);
+  return descriptions;
+}
+
+const DAMAGE_TOOL_NAMES = [
+  "calculate_damage_single",
+  "calculate_damage_all_moves",
+  "calculate_damage_party_matchup",
+];
+
 describe("calculate_damage_party_matchup の出力", () => {
   it("技構成がすべて無効な相手も、ダメージなしとして結果に残す", async () => {
     const res = await captureHandler("calculate_damage_party_matchup")({
@@ -505,5 +523,136 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain(message);
+  });
+});
+
+describe("スロースタートの解除", () => {
+  // レベル 50・個体値 31・無振り・補正なしの実数値は、レジギガスがこうげき 180・とくこう 100・ぼうぎょ 130・素早さ 120・HP 185、
+  // カビゴンがぼうぎょ 85・とくぼう 130・素早さ 50・HP 235、ガブリアスがこうげき 150・素早さ 122。
+  // レジギガスのタイプ一致ののしかかりは威力 85 で、こうげきが半分の 90 なら 51 - 61、180 なら 102 - 121。
+  const BODY_SLAM_HALVED = [51, 52, 52, 54, 54, 54, 55, 55, 57, 57, 57, 58, 58, 60, 60, 61];
+  const BODY_SLAM_FULL = [102, 103, 105, 106, 108, 108, 109, 111, 112, 114, 114, 115, 117, 118, 120, 121];
+  // エレキボールの威力は素早さの比で決まり、半分の 60 ÷ 50 なら 60、120 ÷ 50 なら 80 になる。
+  const ELECTRO_BALL_HALVED = [18, 18, 19, 19, 19, 19, 20, 20, 20, 20, 20, 21, 21, 21, 21, 22];
+  const ELECTRO_BALL_FULL = [24, 24, 25, 25, 25, 26, 26, 26, 26, 27, 27, 27, 28, 28, 28, 29];
+  // ジャイロボールの威力は 25 × 相手の素早さ ÷ 自分の素早さ + 1 で、相手が半分の 60 なら 13、120 なら 25 になる。
+  const GYRO_BALL_VS_HALVED = [6, 6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8];
+  const GYRO_BALL_VS_FULL = [11, 12, 12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13, 13, 13, 14];
+  const BODY_SLAM_HALVED_MAX_PERCENT = 26;
+  const BODY_SLAM_FULL_MAX_PERCENT = 51.5;
+  // HP 185 のレジギガスへのジャイロボールの最大 14 は 7.6%。
+  const GYRO_BALL_VS_FULL_MAX_PERCENT = 7.6;
+
+  async function single(args: unknown) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    return JSON.parse(res.content[0].text);
+  }
+
+  it("省略すると、スロースタートの攻撃側はこうげきが半分のダメージになる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス" },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_HALVED);
+  });
+
+  it("攻撃側のスロースタートが解けていると指定すると、こうげきの半減がなくなる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス", slowStartEnded: true },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_FULL);
+  });
+
+  it("解けていないと false で指定すると、省略したときと同じ半減したダメージになる", async () => {
+    const output = await single({
+      attacker: { name: "レジギガス", slowStartEnded: false },
+      defender: { name: "カビゴン" },
+      moveName: "のしかかり",
+    });
+
+    expect(output.damage).toEqual(BODY_SLAM_HALVED);
+  });
+
+  it("攻撃側のスロースタートが解けていると、自分の素早さで威力が決まるエレキボールも素早さの半減がなくなる", async () => {
+    const halved = await single({
+      attacker: { name: "レジギガス" },
+      defender: { name: "カビゴン" },
+      moveName: "エレキボール",
+    });
+    const ended = await single({
+      attacker: { name: "レジギガス", slowStartEnded: true },
+      defender: { name: "カビゴン" },
+      moveName: "エレキボール",
+    });
+
+    expect(halved.damage).toEqual(ELECTRO_BALL_HALVED);
+    expect(ended.damage).toEqual(ELECTRO_BALL_FULL);
+  });
+
+  it("防御側のスロースタートが解けていると、相手の素早さで威力が決まるジャイロボールも素早さの半減がなくなる", async () => {
+    const halved = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "レジギガス" },
+      moveName: "ジャイロボール",
+    });
+    const ended = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "レジギガス", slowStartEnded: true },
+      moveName: "ジャイロボール",
+    });
+
+    expect(halved.damage).toEqual(GYRO_BALL_VS_HALVED);
+    expect(ended.damage).toEqual(GYRO_BALL_VS_FULL);
+  });
+
+  it("スロースタートでないポケモンに解除を指定しても、エラーにせず結果は変わらない", async () => {
+    const output = await single({
+      attacker: { name: "ガブリアス", ability: "さめはだ", slowStartEnded: true },
+      defender: { name: "メタグロス", ability: "クリアボディ", slowStartEnded: true },
+      moveName: "じしん",
+    });
+
+    // 指定しないときと同じ、メタグロスへのじしんの 116 - 138。
+    expect([output.min, output.max]).toEqual([116, 138]);
+  });
+
+  it("calculate_damage_all_moves も、攻撃側のスロースタートの解除をダメージに反映する", async () => {
+    const allMoves = async (slowStartEnded?: boolean) => {
+      const res = await captureHandler("calculate_damage_all_moves")({
+        attacker: { name: "レジギガス", moves: ["のしかかり"], slowStartEnded },
+        defender: { name: "カビゴン" },
+      });
+      return JSON.parse(res.content[0].text).results[0];
+    };
+
+    expect((await allMoves()).maxPercent).toBe(BODY_SLAM_HALVED_MAX_PERCENT);
+    expect((await allMoves(true)).maxPercent).toBe(BODY_SLAM_FULL_MAX_PERCENT);
+  });
+
+  it("calculate_damage_party_matchup は、自分と相手のポケモンごとのスロースタートの解除をダメージに反映する", async () => {
+    const res = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [
+        { name: "レジギガス", moves: ["のしかかり"] },
+        { name: "レジギガス", moves: ["のしかかり"], slowStartEnded: true },
+        { name: "ガブリアス", moves: ["ジャイロボール"] },
+      ],
+      opponentParty: [{ name: "カビゴン" }, { name: "レジギガス", slowStartEnded: true }],
+    });
+    const { matchups } = JSON.parse(res.content[0].text);
+
+    expect(matchups[0].results[0].maxDamagePercent).toBe(BODY_SLAM_HALVED_MAX_PERCENT);
+    expect(matchups[1].results[0].maxDamagePercent).toBe(BODY_SLAM_FULL_MAX_PERCENT);
+    expect(matchups[2].results[1].maxDamagePercent).toBe(GYRO_BALL_VS_FULL_MAX_PERCENT);
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、スロースタートの解除の指定と、スロースタートでないポケモンへの指定の扱いを書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。特性がスロースタートでないポケモンに slowStartEnded を指定しても結果は変わらない。",
+    );
   });
 });

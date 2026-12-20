@@ -5,7 +5,7 @@ import {
   MIN_PARTY_MEMBERS,
   nameInputSchema,
   conditionsSchema,
-  pokemonSchema,
+  damagePokemonSchema,
   pokemonWithMovesSchema,
   summarizeMoveDamages,
 } from "@ai-rotom/shared";
@@ -29,8 +29,8 @@ import {
 } from "../../moves-requirement.js";
 
 const damageCalcInputSchema = {
-  attacker: pokemonSchema.describe("攻撃側ポケモン"),
-  defender: pokemonSchema.describe("防御側ポケモン"),
+  attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
+  defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
 };
@@ -49,7 +49,7 @@ const ALL_MOVES_TOOL_DESCRIPTION =
 
 const allMovesInputSchema = {
   attacker: pokemonWithMovesSchema.describe("攻撃側ポケモン"),
-  defender: pokemonSchema.describe("防御側ポケモン"),
+  defender: damagePokemonSchema.describe("防御側ポケモン"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
 };
 
@@ -67,7 +67,7 @@ const partyMatchupInputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("自分のパーティ"),
   opponentParty: z
-    .array(pokemonSchema)
+    .array(damagePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),
