@@ -66,7 +66,6 @@ const matchupInputSchema = {
     .describe("行動順。省略すると、双方とも先に動く前提で出す。"),
 };
 
-/** 対面の行動順を、attacker を攻撃側とした計算の行動順に変える。 */
 function turnOrderOf(
   attacker: MatchupPokemonKey,
   turnOrder: MatchupTurnOrderInput | undefined,

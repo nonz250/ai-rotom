@@ -37,9 +37,6 @@ export type ConditionsInput = {
   includeResidualDamage?: boolean;
 };
 
-/**
- * 攻撃側の行動順の入力型。
- */
 export type TurnOrderInput = {
   isAttackerMovingAfterDefender?: boolean;
   isAttackerMovingLast?: boolean;

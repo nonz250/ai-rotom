@@ -41,6 +41,9 @@ function captureDescriptions(): Map<string, string> {
   return descriptions;
 }
 
+// 補正のないさめはだのガブリアスのじしんは、クリアボディのメタグロスに 116 - 138。
+const METAGROSS_EARTHQUAKE_RANGE = [116, 138];
+
 const DAMAGE_TOOL_NAMES = [
   "calculate_damage_single",
   "calculate_damage_all_moves",
@@ -617,8 +620,7 @@ describe("スロースタートの解除", () => {
       moveName: "じしん",
     });
 
-    // 指定しないときと同じ、メタグロスへのじしんの 116 - 138。
-    expect([output.min, output.max]).toEqual([116, 138]);
+    expect([output.min, output.max]).toEqual(METAGROSS_EARTHQUAKE_RANGE);
   });
 
   it("calculate_damage_all_moves も、攻撃側のスロースタートの解除をダメージに反映する", async () => {
@@ -761,8 +763,7 @@ describe("行動順", () => {
       turnOrder: { isAttackerMovingAfterDefender: true, isAttackerMovingLast: true },
     });
 
-    // 指定しないときと同じ、メタグロスへのじしんの 116 - 138。
-    expect([output.min, output.max]).toEqual([116, 138]);
+    expect([output.min, output.max]).toEqual(METAGROSS_EARTHQUAKE_RANGE);
   });
 
   it("省略すると、アナライズは威力を上げない", async () => {
