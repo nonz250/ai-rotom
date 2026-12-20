@@ -766,7 +766,7 @@ describe("ターン経過の増減", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ターン経過の増減を確定数に含める指定を書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。",
+      "includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含め、回復で倒しきれないときは koChance を空にする。",
     );
   });
 

@@ -32,7 +32,7 @@ const TOOL_DESCRIPTION =
   + "survivalSpConfig は、当たる回数が変わる連続技なら最大の回数が当たる前提で探す。"
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
   + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
-  + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
+  + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + describeDamageAssumptions("damage・nHitKo・ohkoChance ");

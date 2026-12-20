@@ -646,7 +646,7 @@ describe("analyze_damage_range のターン経過の増減", () => {
 
   it("ツールの説明に、ターン経過の増減を含めると確定数だけが変わり、耐久の SP 配分は変わらないと書く", () => {
     expect(captureDescription()).toContain(
-      "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。",
+      "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。",
     );
   });
 

@@ -209,7 +209,7 @@ describe("analyze_selection のマトリクス", () => {
     expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
     expect(description).toContain("技は確定数ではなく 1 回のダメージで選ぶ。");
     expect(description).toContain("以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。");
-    expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含める。");
+    expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含め、回復で倒しきれないときは koChance を空にする。");
   });
 
   it("ツールの説明に、includeResidualDamage を conditions ではなく battleFormat と同じ直下で受けると書く", () => {
