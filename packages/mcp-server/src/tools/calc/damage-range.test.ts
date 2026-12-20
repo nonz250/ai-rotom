@@ -646,7 +646,18 @@ describe("analyze_damage_range のターン経過の増減", () => {
 
   it("ツールの説明に、ターン経過の増減を含めると確定数だけが変わり、耐久の SP 配分は変わらないと書く", () => {
     expect(captureDescription()).toContain(
-      "conditions の includeResidualDamage を true にすると、nHitKo と koChance にターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。",
+      "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含める。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。",
+    );
+  });
+
+  it("ツールの説明に、ほかのダメージ計算のツールと同じ行動順・スロースタート・ターン経過の増減の前提を書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain("slowStartEnded を true にしたポケモンは半減を解いて出す。");
+    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
+    expect(description).toContain("もうどくは 1 回目の使用のあとに 1 ターン目のダメージを受け、ターンごとに増える前提で数える。");
+    expect(description).toContain(
+      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
     );
   });
 });
