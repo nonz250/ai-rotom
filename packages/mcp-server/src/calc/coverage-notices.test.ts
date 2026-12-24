@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { registerComparePartiesTool } from "../tools/analysis/compare-parties";
+import { registerMatchupTool } from "../tools/analysis/matchup";
 import { registerPartyCoverageTool } from "../tools/analysis/party-coverage";
+import { registerSelectionAnalysisTool } from "../tools/analysis/selection-analysis";
+import { registerDamageCalculationTools } from "../tools/calc/damage-calculation";
 
 const { WITHOUT_LEARNSET } = vi.hoisted(() => ({
   WITHOUT_LEARNSET: new Set(["Garchomp", "Charizard"]),
@@ -23,19 +26,24 @@ type ToolHandler = (args: unknown) => Promise<{
   isError?: boolean;
 }>;
 
-function captureHandler(register: (server: McpServer) => void): ToolHandler {
-  let handler: ToolHandler | undefined;
+function captureHandler(toolName: string, register: (server: McpServer) => void): ToolHandler {
+  const handlers = new Map<string, ToolHandler>();
   register({
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-      handler = h;
+    tool: (name: string, _description: string, _schema: unknown, handler: ToolHandler) => {
+      handlers.set(name, handler);
     },
   } as unknown as McpServer);
-  if (handler === undefined) throw new Error("ツールが登録されていません。");
+  const handler = handlers.get(toolName);
+  if (handler === undefined) throw new Error(`${toolName} が登録されていません。`);
   return handler;
 }
 
-const analyzePartyCoverage = captureHandler(registerPartyCoverageTool);
-const compareParties = captureHandler(registerComparePartiesTool);
+const analyzePartyCoverage = captureHandler("analyze_party_coverage", registerPartyCoverageTool);
+const compareParties = captureHandler("compare_parties", registerComparePartiesTool);
+const calculateAllMoves = captureHandler("calculate_damage_all_moves", registerDamageCalculationTools);
+const calculatePartyMatchup = captureHandler("calculate_damage_party_matchup", registerDamageCalculationTools);
+const analyzeMatchup = captureHandler("analyze_matchup", registerMatchupTool);
+const analyzeSelection = captureHandler("analyze_selection", registerSelectionAnalysisTool);
 
 async function textsAfterResult(handler: ToolHandler, args: unknown): Promise<string[]> {
   const { content, isError } = await handler(args);
@@ -142,5 +150,122 @@ describe("compare_parties の、覚える技のデータがないポケモンの
     expect(
       await textsAfterResult(compareParties, { partyA: [PIKACHU], partyB: [PIKACHU] }),
     ).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+});
+
+function candidateNotice(field: string, nameJa: string): string {
+  return `- ${field} の${nameJa}は覚える技のデータがないため、覚えない技も含めて、すべての攻撃技を候補にダメージを計算しています。結果に出た技を、${nameJa}が覚えるとは限りません。moves に技を指定すると、その技だけで計算します。`;
+}
+
+function priorityNotice(field: string, nameJa: string): string {
+  return `- ${field} の${nameJa}は覚える技のデータがないため、先制技の一覧を空にしています。先制技を覚えないという意味ではありません。`;
+}
+
+function noticeText(...notices: string[]): string[] {
+  return [["注意", ...notices].join("\n"), TOOL_RESPONSE_HINT_TEXT];
+}
+
+const NO_NOTICE = [TOOL_RESPONSE_HINT_TEXT];
+const XATU_WITH_MOVES = { ...XATU, moves: ["サイコキネシス"] };
+const XATU_WITH_EMPTY_MOVES = { ...XATU, moves: [] };
+
+describe("calculate_damage_all_moves の、覚える技のデータがないポケモンの注意書き", () => {
+  it.each([
+    ["技を省略する", XATU],
+    ["技を 0 件で渡す", XATU_WITH_EMPTY_MOVES],
+  ])("攻撃側の%sと、覚えない技も候補にしていることを知らせる", async (_label, attacker) => {
+    expect(await textsAfterResult(calculateAllMoves, { attacker, defender: PIKACHU })).toEqual(
+      noticeText(candidateNotice("attacker", "ネイティオ")),
+    );
+  });
+
+  it.each([
+    ["攻撃側の技を指定する", { attacker: XATU_WITH_MOVES, defender: PIKACHU }],
+    ["防御側だけにいる", { attacker: PIKACHU, defender: XATU }],
+  ])("%sと知らせない", async (_label, args) => {
+    expect(await textsAfterResult(calculateAllMoves, args)).toEqual(NO_NOTICE);
+  });
+
+  it("メガシンカ前の計算の注意書きと一緒に知らせる", async () => {
+    const [notices] = await textsAfterResult(calculateAllMoves, {
+      attacker: { ...CHARIZARD, item: "リザードナイトY" },
+      defender: PIKACHU,
+    });
+
+    expect(notices).toContain("メガシンカ前の能力で計算しています");
+    expect(notices).toContain(candidateNotice("attacker", "リザードン"));
+  });
+});
+
+describe("calculate_damage_party_matchup の、覚える技のデータがないポケモンの注意書き", () => {
+  it("技を指定していない自分のポケモンだけを、全員分知らせる", async () => {
+    expect(
+      await textsAfterResult(calculatePartyMatchup, {
+        myParty: [XATU, PIKACHU, GARCHOMP, { ...CHARIZARD, moves: ["かえんほうしゃ"] }],
+        opponentParty: [PIKACHU],
+      }),
+    ).toEqual(
+      noticeText(candidateNotice("myParty", "ネイティオ"), candidateNotice("myParty", "ガブリアス")),
+    );
+  });
+
+  it("相手のパーティだけにいれば知らせない", async () => {
+    expect(
+      await textsAfterResult(calculatePartyMatchup, { myParty: [PIKACHU], opponentParty: [XATU] }),
+    ).toEqual(NO_NOTICE);
+  });
+});
+
+describe("analyze_matchup の、覚える技のデータがないポケモンの注意書き", () => {
+  it.each([
+    { key: "pokemon1", args: { pokemon1: XATU, pokemon2: PIKACHU } },
+    { key: "pokemon2", args: { pokemon1: PIKACHU, pokemon2: XATU } },
+    { key: "pokemon2", args: { pokemon1: XATU_WITH_MOVES, pokemon2: XATU } },
+  ])("$key の技を省略すると、$key の候補の技と先制技のことを知らせる", async ({ key, args }) => {
+    expect(await textsAfterResult(analyzeMatchup, args)).toEqual(
+      noticeText(candidateNotice(key, "ネイティオ"), priorityNotice(key, "ネイティオ")),
+    );
+  });
+
+  it("両方の技を指定すると知らせない", async () => {
+    expect(
+      await textsAfterResult(analyzeMatchup, { pokemon1: XATU_WITH_MOVES, pokemon2: XATU_WITH_MOVES }),
+    ).toEqual(NO_NOTICE);
+  });
+});
+
+describe("analyze_selection の、覚える技のデータがないポケモンの注意書き", () => {
+  const battleFormat = "singles";
+
+  it("自分のポケモンの技を省略すると、候補の技と先制技のことを知らせる", async () => {
+    expect(
+      await textsAfterResult(analyzeSelection, { myParty: [XATU], opponentParty: [PIKACHU], battleFormat }),
+    ).toEqual(noticeText(candidateNotice("myParty", "ネイティオ"), priorityNotice("myParty", "ネイティオ")));
+  });
+
+  it("相手のポケモンは攻撃しないので、先制技のことだけを知らせる", async () => {
+    expect(
+      await textsAfterResult(analyzeSelection, { myParty: [PIKACHU], opponentParty: [XATU], battleFormat }),
+    ).toEqual(noticeText(priorityNotice("opponentParty", "ネイティオ")));
+  });
+
+  it.each([
+    ["ポケモンの moves", { myParty: [XATU_WITH_MOVES] }],
+    ["引数の直下の moves", { myParty: [XATU], moves: { Xatu: ["サイコキネシス"] } }],
+  ])("%sで技を指定すると知らせない", async (_label, args) => {
+    expect(
+      await textsAfterResult(analyzeSelection, { ...args, opponentParty: [PIKACHU], battleFormat }),
+    ).toEqual(NO_NOTICE);
+  });
+
+  it("引数の直下の moves が 0 件なら、省略したときと同じく知らせる", async () => {
+    const [notices] = await textsAfterResult(analyzeSelection, {
+      myParty: [XATU],
+      moves: { ネイティオ: [] },
+      opponentParty: [PIKACHU],
+      battleFormat,
+    });
+
+    expect(notices).toContain(candidateNotice("myParty", "ネイティオ"));
   });
 });

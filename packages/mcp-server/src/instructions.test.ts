@@ -107,6 +107,19 @@ describe("SERVER_INSTRUCTIONS", () => {
     },
   );
 
+  it.each([
+    "calculate_damage_all_moves",
+    "calculate_damage_party_matchup",
+    "analyze_matchup",
+    "analyze_selection",
+  ])("覚える技のデータがないポケモンは、%s が覚えない技も含めて計算すると案内する", (toolName) => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
+
+    expect(line).toContain(toolName);
+    expect(line).toContain("覚えない技も含めてすべての攻撃技で計算し、注意書きを付けます");
+    expect(line).toContain("覚える技として扱わないでください");
+  });
+
   it("declares the session-wide scope as Pokemon Champions", () => {
     // セッション内のポケモン話題全般をポケチャン仕様として扱わせる
     // スコープ宣言が先頭付近に存在することを保証する。

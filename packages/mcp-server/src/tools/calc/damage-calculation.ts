@@ -13,6 +13,7 @@ import {
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
+import { candidateMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -175,7 +176,10 @@ export function registerDamageCalculationTools(
 
         return withNotices(
           output,
-          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+          [
+            ...damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...candidateMovesNotices("attacker", [args.attacker]),
+          ],
         );
       } catch (error: unknown) {
         return toErrorResponse(error);
@@ -236,7 +240,10 @@ export function registerDamageCalculationTools(
 
         return withNotices(
           output,
-          damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+          [
+            ...damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...candidateMovesNotices("myParty", args.myParty),
+          ],
         );
       } catch (error: unknown) {
         return toErrorResponse(error);

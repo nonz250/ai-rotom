@@ -10,6 +10,30 @@ function namesWithoutLearnset(party: readonly PokemonInput[]): string[] {
     .map((id) => getPokemonEntry(id).nameJa);
 }
 
+function withoutSpecifiedMoves(party: readonly PokemonInput[]): PokemonInput[] {
+  return party.filter(({ moves = [] }) => moves.length === 0);
+}
+
+/**
+ * ダメージを計算する技の候補を、覚える技から決められなかったことを知らせる。
+ * @param field ポケモンを渡した引数の名前。同じポケモンが攻撃側と防御側にいても、どちらのことか分かるようにする。
+ */
+export function candidateMovesNotices(field: string, attackers: readonly PokemonInput[]): string[] {
+  return namesWithoutLearnset(withoutSpecifiedMoves(attackers)).map(
+    (nameJa) =>
+      `${field} の${nameJa}は覚える技のデータがないため、覚えない技も含めて、すべての攻撃技を候補にダメージを計算しています。`
+      + `結果に出た技を、${nameJa}が覚えるとは限りません。moves に技を指定すると、その技だけで計算します。`,
+  );
+}
+
+/** @param field ポケモンを渡した引数の名前 */
+export function priorityMovesNotices(field: string, party: readonly PokemonInput[]): string[] {
+  return namesWithoutLearnset(withoutSpecifiedMoves(party)).map(
+    (nameJa) =>
+      `${field} の${nameJa}は覚える技のデータがないため、先制技の一覧を空にしています。先制技を覚えないという意味ではありません。`,
+  );
+}
+
 export function partyCoverageNotices({
   myParty,
   moves = {},
