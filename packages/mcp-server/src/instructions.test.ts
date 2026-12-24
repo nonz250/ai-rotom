@@ -286,6 +286,15 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("calculate_stats");
   });
 
+  it("list_speed_tiers でスカーフ込みの比較ができるとは案内しない", () => {
+    const lines = SERVER_INSTRUCTIONS.split("\n").filter((line) => line.includes("list_speed_tiers"));
+
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).not.toContain("スカーフ");
+    }
+  });
+
   it("guides the interactive party registration workflow", () => {
     // テキスト貼付できないユーザー向けに、AI が段階的ヒアリングを行う
     // 対話スタイルを instructions で誘導する設計意図を固定化する。
