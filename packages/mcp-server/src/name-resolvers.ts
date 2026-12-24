@@ -1,4 +1,4 @@
-import { NameResolver } from "@ai-rotom/shared";
+import { NameResolver, UserFacingError } from "@ai-rotom/shared";
 import type { NameEntry } from "@ai-rotom/shared";
 import pokemonData from "@data/pokemon.json";
 import naturesData from "@data/natures.json";
@@ -26,3 +26,30 @@ export const natureNameResolver = new NameResolver(toNameEntries(naturesData));
 export const abilityNameResolver = new NameResolver(toNameEntries(abilitiesData));
 export const itemNameResolver = new NameResolver(toNameEntries(itemsData));
 export const moveNameResolver = new NameResolver(toNameEntries(movesData));
+
+export const POKEMON_LABEL = "ポケモン";
+
+function findEnglishName(resolver: NameResolver, name: string): string | undefined {
+  return resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
+}
+
+/** 日本語名か英語名を、データの英語名に解決する。見つからなければ、似た名前を添えてエラーにする。 */
+export function resolveEnglishName(resolver: NameResolver, name: string, label: string): string {
+  const englishName = findEnglishName(resolver, name);
+  if (englishName === undefined) {
+    const suggestions = resolver.suggestSimilar(name);
+    const suggestionMessage =
+      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
+    throw new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
+  }
+  return englishName;
+}
+
+/** 見つからないときの文面をツールが決める場合に使う。 */
+export function findPokemonName(name: string): string | undefined {
+  return findEnglishName(pokemonNameResolver, name);
+}
+
+export function resolvePokemonName(name: string, label: string = POKEMON_LABEL): string {
+  return resolveEnglishName(pokemonNameResolver, name, label);
+}

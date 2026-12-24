@@ -2,8 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { nameInputSchema } from "@ai-rotom/shared";
 import {
-  pokemonNameResolver,
   abilityNameResolver,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import {
   championsLearnsets,
@@ -80,26 +80,6 @@ function resolveTypeName(input: string): string | undefined {
   }
 
   return undefined;
-}
-
-/**
- * ポケモン名を英語に解決する。日本語名・英語名どちらでも受け付ける。
- * 見つからない場合はエラーをスローする。
- */
-function resolvePokemonName(name: string): string {
-  const englishName = pokemonNameResolver.toEnglish(name);
-  if (englishName !== undefined) {
-    return englishName;
-  }
-
-  if (pokemonNameResolver.hasEnglishName(name)) {
-    return name;
-  }
-
-  const suggestions = pokemonNameResolver.suggestSimilar(name);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`ポケモン「${name}」が見つかりません。${suggestionMessage}`);
 }
 
 /**

@@ -16,7 +16,7 @@ import {
   itemNameResolver,
   moveNameResolver,
   natureNameResolver,
-  pokemonNameResolver,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import {
   loadPartiesFile,
@@ -123,7 +123,7 @@ function assertKnownName(
  * 未知名があれば該当ブロックのエラーとして throw。
  */
 function validateMemberNames(member: PartyMember, blockNumber: number): void {
-  assertKnownName(pokemonNameResolver, member.name, "ポケモン名", blockNumber);
+  resolvePokemonName(member.name, `ブロック ${blockNumber}: ポケモン名`);
   if (member.nature !== undefined) {
     assertKnownName(natureNameResolver, member.nature, "性格", blockNumber);
   }

@@ -9,9 +9,8 @@ import {
   UserFacingError,
 } from "@ai-rotom/shared";
 import type { TypeMultiplier } from "@ai-rotom/shared";
-import { abilityNameResolver } from "../../name-resolvers.js";
+import { abilityNameResolver, resolvePokemonName } from "../../name-resolvers.js";
 import { pokemonById, toDataId } from "../../data-store.js";
-import { resolvePokemonName } from "../../calc/damage-input.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 

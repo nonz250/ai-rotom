@@ -19,7 +19,7 @@ import {
   UserFacingError,
 } from "@ai-rotom/shared";
 import { movesById, toDataId } from "../../data-store.js";
-import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
+import { findPokemonName, moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages, resolveSpecifiedMoveNames } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
@@ -164,10 +164,8 @@ function resolveMovesMap(
   const result = new Map<string, string[]>();
   if (moves === undefined) return result;
   for (const [pokemonName, moveList] of Object.entries(moves)) {
-    const englishName =
-      pokemonNameResolver.toEnglish(pokemonName) ??
-      (pokemonNameResolver.hasEnglishName(pokemonName) ? pokemonName : null);
-    if (englishName === null) {
+    const englishName = findPokemonName(pokemonName);
+    if (englishName === undefined) {
       throw new UserFacingError(
         `moves に指定したポケモン「${pokemonName}」が見つかりません。`,
       );

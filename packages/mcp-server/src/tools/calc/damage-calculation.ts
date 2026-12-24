@@ -13,7 +13,6 @@ import {
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
-import { resolvePokemonName } from "../../calc/damage-input.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -22,6 +21,7 @@ import {
 import {
   pokemonNameResolver,
   moveNameResolver,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {

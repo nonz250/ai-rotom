@@ -27,6 +27,7 @@ import {
   abilityNameResolver,
   moveNameResolver,
   pokemonNameResolver,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -223,20 +224,7 @@ function resolveOptionalName(
  * ポケモン名を pokemon.json のエントリに解決する。
  */
 function resolvePokemonEntry(name: string): PokemonEntry {
-  const englishName =
-    pokemonNameResolver.toEnglish(name) ??
-    (pokemonNameResolver.hasEnglishName(name) ? name : null);
-
-  if (englishName === null) {
-    const suggestions = pokemonNameResolver.suggestSimilar(name);
-    const suggestionMessage =
-      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-    throw new UserFacingError(
-      `ポケモン「${name}」が見つかりません。${suggestionMessage}`,
-    );
-  }
-
-  const entry = pokemonById.get(toDataId(englishName));
+  const entry = pokemonById.get(toDataId(resolvePokemonName(name)));
   if (entry === undefined) {
     throw new UserFacingError(`ポケモン「${name}」のデータが見つかりません。`);
   }
