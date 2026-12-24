@@ -26,6 +26,7 @@ import {
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { toPartyTextMoveName } from "../../party-text-errors.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
@@ -114,7 +115,7 @@ function validateMemberNames(member: PartyMember, blockNumber: number): void {
     resolveItemName(member.item, labelOf(ITEM_LABEL));
   }
   for (const move of member.moves ?? []) {
-    resolveMoveName(move, labelOf(MOVE_LABEL));
+    resolveMoveName(move, labelOf(MOVE_LABEL), toPartyTextMoveName);
   }
 }
 

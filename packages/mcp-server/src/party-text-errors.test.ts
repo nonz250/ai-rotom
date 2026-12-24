@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeUnreadPart } from "./party-text-errors.js";
+import { describeUnreadPart, toPartyTextMoveName } from "./party-text-errors.js";
 
 describe("describeUnreadPart", () => {
   it.each([
@@ -81,5 +81,17 @@ describe("describeUnreadPart", () => {
     expect(describeUnreadPart({ kind: "moves", line })).toContain(
       "技名がありません",
     );
+  });
+});
+
+describe("toPartyTextMoveName", () => {
+  it.each([
+    ["10まんボルト", "１０まんボルト"],
+    ["DDラリアット", "ＤＤラリアット"],
+    ["１０まんボルト", "１０まんボルト"],
+    ["じしん", "じしん"],
+    ["", ""],
+  ])("%j の数字と英字だけを全角にして %j にする", (name, expected) => {
+    expect(toPartyTextMoveName(name)).toBe(expected);
   });
 });

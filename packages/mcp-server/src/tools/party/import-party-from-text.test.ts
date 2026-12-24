@@ -914,6 +914,17 @@ describe("読めない部分がある文章", () => {
     },
   );
 
+  it("読めても知らない技には、書き写すとそのまま登録できる表記で候補を出す", async () => {
+    const error = await importError(rotomWith("ハイドロポンプ / １０まんボルド"));
+
+    const suggestion = /もしかして: ([^,]+)/.exec(error)?.[1];
+    expect(suggestion).toBe("１０まんボルト");
+    const { isError } = parseResult(
+      await handler({ text: rotomWith(`ハイドロポンプ / ${suggestion}`), name: "メインパ" }),
+    );
+    expect(isError).toBeFalsy();
+  });
+
   it("ポケモンの間に空行がなければ、登録せずに空行を入れるよう案内する", async () => {
     const error = await importError(
       `${garchompWith("じしん")}\n${READABLE_BLOCK}`,
