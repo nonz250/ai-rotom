@@ -30,7 +30,8 @@ const ITEM_MARK = "@";
 const EMPTY_NATURE_LINE = "能力補正:";
 
 /**
- * 仮名を含む行や技の行の後ろの行は、数字がこの個数以上並ぶときだけ実数値の行とみなす。
+ * 仮名を含む行は、数字がこの個数以上並ぶときだけ実数値の行とみなす。
+ * 技の行の後ろの行はメモのことが多いので、仮名を含まないことも合わせて求める。
  * 実数値の個数の 6 にすると、書き漏らした行を技の誤りとして案内する。
  * 3 まで下げると、日付のメモを実数値の行として案内する。
  */
@@ -50,9 +51,18 @@ const NUMBER_SEQUENCE = new RegExp(
 
 const NUMBER_WITHOUT_KANA = new RegExp(`^[^${KANA}]*\\d[^${KANA}]*$`, "u");
 
+/**
+ * 10万V のように略した技名。
+ * 漢字を含む行をすべて除くと、見出しやステータス名を付けた実数値の行まで外れる。
+ */
+const ABBREVIATED_MOVE = /\d万/;
+
 function looksLikeStats(line: string, isAfterMoves: boolean): boolean {
   // 全角の数字も数えるため、NFKC で半角に直す。
   const normalized = line.normalize("NFKC");
+  if (ABBREVIATED_MOVE.test(normalized)) {
+    return false;
+  }
   const hasNumberSequence = NUMBER_SEQUENCE.test(normalized);
   const hasNumberWithoutKana = NUMBER_WITHOUT_KANA.test(normalized);
   return isAfterMoves
