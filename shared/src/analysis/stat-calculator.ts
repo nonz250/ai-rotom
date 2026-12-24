@@ -21,6 +21,9 @@ const BASE_STAT_COEFFICIENT = 2;
 /** 実数値式のレベル割り（Lv50 固定） */
 const STAT_LEVEL_DIVISOR = 100;
 
+const NO_BASE_STAT = 0;
+const NO_STAT_POINT = 0;
+
 /**
  * 能力ポイント(SP)を含む、種族値 + IV の Lv 補正後中間値を計算する。
  * `floor((baseStat * 2 + MAX_IV) * DEFAULT_LEVEL / 100)` 相当。
@@ -90,4 +93,10 @@ export function calculateStatValue(
 
   const multiplier = resolveNatureMultiplier(stat, naturePlus, natureMinus);
   return Math.floor((levelTerm + NON_HP_FIXED_OFFSET + sp) * multiplier);
+}
+
+/** SP を振らず無補正の実数値から、{@link calculateStatValue} の逆算で種族値を求める。 */
+export function calculateBaseStat(stat: StatId, statValue: number): number {
+  // 引き算だけで戻せるのは、レベル 50 では実数値式の種族値の係数がちょうど 1 になり、端数が個体値の項からしか出ないため。
+  return statValue - calculateStatValue(stat, NO_BASE_STAT, NO_STAT_POINT, null, null);
 }
