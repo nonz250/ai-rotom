@@ -249,6 +249,9 @@ function buildRealDualTypeMap(
   return result;
 }
 
+/** 呼び出しのたびに作ると、リモート版の CPU 時間の上限に響く。 */
+const realDualTypeMap = buildRealDualTypeMap(championsPokemon);
+
 export interface AnalyzePartyCoverageInput {
   myParty: PokemonInput[];
   moves?: Record<string, string[]>;
@@ -394,11 +397,10 @@ export function analyzePartyCoverage(
     .filter(({ maxMultiplier }) => maxMultiplier <= EFFECTIVE_THRESHOLD)
     .map(({ defenderType, defenderTypeJa }) => ({ type: defenderType, nameJa: defenderTypeJa }));
 
-  const dualTypeMap = buildRealDualTypeMap(championsPokemon);
   const dualTypeCoverage: DualTypeCoverageEntry[] = [];
   let dualTypeUncoveredCount = 0;
 
-  for (const { types, examplePokemon } of dualTypeMap.values()) {
+  for (const { types, examplePokemon } of realDualTypeMap.values()) {
     const { maxMultiplier, bestAttackers } = bestAttackersAgainst(members, types);
 
     dualTypeCoverage.push({
