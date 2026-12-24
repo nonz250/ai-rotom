@@ -1,15 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getLearnset, TYPELESS } from "@nonz250/pokemon-damage-calculator";
-import type { MoveTypeId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
   movesByPokemonSchema,
-  applyOffensiveTypeOverride,
   pokemonSchema,
   type PokemonInput,
-  type TypeName,
 } from "@ai-rotom/shared";
 import {
   championsPokemon,
@@ -22,12 +20,19 @@ import {
   type MoveEntry,
   type PokemonEntry,
 } from "../../data-store.js";
-import { typeEffectiveness } from "../../calc/type-matchup.js";
 import {
-  findAbilityId,
-  resolveMoveId,
-  resolvePokemonId,
-} from "../../name-resolvers.js";
+  assumedAbility,
+  toAbilityRef,
+  unadjustedAbilityNotices,
+} from "../../calc/assumed-ability.js";
+import type { AbilityRef } from "../../calc/assumed-ability.js";
+import {
+  createOffensiveMatchups,
+  multiplierAgainst,
+  OFFENSIVE_MATCHUPS_DESCRIPTION,
+} from "../../calc/offensive-matchups.js";
+import type { OffensiveMatchups } from "../../calc/offensive-matchups.js";
+import { resolveMoveId, resolvePokemonId } from "../../name-resolvers.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { partyCoverageNotices } from "../../calc/coverage-notices.js";
 
@@ -53,12 +58,18 @@ export const EFFECTIVE_THRESHOLD = 1;
 /** ステータス技（攻撃タイプから除外するため） */
 const STATUS_CATEGORY: MoveCategory = "Status";
 
+/** 特性を省いたことの注意書きで、特性の補正を入れていない結果を指す呼び名 */
+const COVERAGE_LABEL = "攻撃範囲";
+
 const TOOL_NAME = "analyze_party_coverage";
 const TOOL_DESCRIPTION =
   "パーティの攻撃カバレッジを分析する。各防御タイプ（18種）に対して、パーティのどの技が最も効果的かを算出し、抜群を取れないタイプを洗い出す。"
   + " `uncoveredTypes` は『抜群（>1 倍）を取れる技が 1 つも無い防御タイプ』を列挙する（等倍 1 倍も含む）。抜群倍率の内訳は `coverage[].maxMultiplier` を参照。"
   + " 実在する複合タイプ（データ内に 1 匹以上存在する 2 タイプ組合せ）に対するカバレッジは `dualTypeCoverage` を参照。抜群を取れない複合タイプ数は `dualTypeUncoveredCount`。"
-  + " 攻撃側のタイプ変換系特性（Pixilate 等）は単一/複合カバレッジ双方に反映される。"
+  + ` ${OFFENSIVE_MATCHUPS_DESCRIPTION}`
+  + "判定に使った特性を members の ability に返す。"
+  + "ability を省略すると、特性が 1 つしかないポケモンはその特性で判定する。"
+  + "特性が 2 つ以上あるポケモンは特性の補正を入れずに判定し、members の ability を null にして注意書きで知らせる。"
   + " 覚える技のデータがないポケモンの技を指定しないと、そのポケモンを攻撃範囲に含めず、注意書きで知らせる。"
   + " ポケモンチャンピオンズ対応。";
 
@@ -86,7 +97,7 @@ interface BestAttackerEntry {
   move: string;
   multiplier: number;
   /**
-   * 特性によってタイプ変換された場合の実効タイプ。
+   * 特性や使用者の姿で技のタイプが変わった場合の実効タイプ。
    * 元タイプと同じ場合は省略する（例: Pixilate + Hyper Beam → "Fairy"）。
    */
   effectiveType?: string;
@@ -125,7 +136,16 @@ interface DualTypeCoverageEntry {
   examplePokemon: string[];
 }
 
+interface CoverageMemberSummary {
+  name: string;
+  nameJa: string;
+  /** 判定に使った特性。特性の補正を入れていなければ null */
+  ability: AbilityRef | null;
+}
+
 export interface PartyCoverageOutput {
+  /** 渡した順のメンバー */
+  members: CoverageMemberSummary[];
   attackingTypes: AttackingTypeEntry[];
   coverage: CoverageEntry[];
   /**
@@ -239,21 +259,15 @@ export interface AnalyzePartyCoverageInput {
   moves?: Record<string, string[]>;
 }
 
-interface PrecomputedAttackingMove {
+interface AttackingMove {
   move: MoveEntry;
-  effectiveType: MoveTypeId;
+  matchups: OffensiveMatchups;
 }
 
-/**
- * 攻撃技の effectiveType を前計算済みのパーティメンバー。
- *
- * 単一タイプ coverage と dualTypeCoverage の両ループが同じ effectiveType
- * を参照できるよう、`attackingTypesSet` 構築時に一度だけ算出しておく。
- * `ability` は effectiveType に吸収されるためここでは保持しない。
- */
-interface PrecomputedMember {
+export interface CoverageMember {
   entry: PokemonEntry;
-  attackingMoves: PrecomputedAttackingMove[];
+  ability: AbilityRef | null;
+  attackingMoves: AttackingMove[];
 }
 
 /**
@@ -287,111 +301,91 @@ function updateBestAttackers(
 }
 
 /**
+ * メンバーごとに、攻撃範囲を調べる技と倍率を決める。
+ * @param offensiveMatchups 2 つのパーティを比べるときは、同じものを渡して倍率を使い回す
+ */
+export function resolveCoverageMembers(
+  { myParty, moves }: AnalyzePartyCoverageInput,
+  offensiveMatchups = createOffensiveMatchups(),
+): CoverageMember[] {
+  const movesMap = normalizeMovesMap(moves);
+  return myParty.map((member) => {
+    const entry = getPokemonEntry(resolvePokemonId(member.name));
+    const abilityId = assumedAbility(entry.id, member.ability);
+    const attackingMoves = resolveAttackingMoves(entry.id, movesMap.get(entry.id));
+    const matchups = offensiveMatchups(entry.id, abilityId, attackingMoves.map(({ id }) => id));
+    return {
+      entry,
+      ability: toAbilityRef(abilityId),
+      attackingMoves: attackingMoves.map((move, index) => ({ move, matchups: matchups[index] })),
+    };
+  });
+}
+
+function bestAttackersAgainst(
+  members: readonly CoverageMember[],
+  defenderTypes: readonly TypeId[],
+): Pick<CoverageEntry, "maxMultiplier" | "bestAttackers"> {
+  let maxMultiplier = 0;
+  const bestAttackers: BestAttackerEntry[] = [];
+  for (const { entry, attackingMoves } of members) {
+    for (const { move, matchups } of attackingMoves) {
+      const attacker: BestAttackerEntry = {
+        pokemon: entry.name,
+        move: move.name,
+        multiplier: multiplierAgainst(matchups, defenderTypes),
+      };
+      if (matchups.moveType !== move.type) {
+        attacker.effectiveType = matchups.moveType;
+      }
+      maxMultiplier = updateBestAttackers(maxMultiplier, bestAttackers, attacker);
+    }
+  }
+  return { maxMultiplier, bestAttackers };
+}
+
+export function singleTypeCoverage(members: readonly CoverageMember[]): CoverageEntry[] {
+  return championsTypes.map(({ id, name, nameJa }) => ({
+    defenderType: name,
+    defenderTypeJa: nameJa,
+    ...bestAttackersAgainst(members, [id]),
+  }));
+}
+
+function collectAttackingTypes(members: readonly CoverageMember[]): AttackingTypeEntry[] {
+  const types = new Set<TypeId>();
+  for (const { attackingMoves } of members) {
+    for (const { matchups } of attackingMoves) {
+      // わるあがきはタイプを持たないので、攻撃のタイプに数えない。
+      if (matchups.moveType !== TYPELESS) {
+        types.add(matchups.moveType);
+      }
+    }
+  }
+  return [...types]
+    .map((type) => ({ type, nameJa: getTypeEntry(type).nameJa }))
+    .sort((a, b) => a.type.localeCompare(b.type));
+}
+
+/**
  * パーティの攻撃カバレッジを計算する純関数。
  * MCP tool handler からも直接テストからも呼び出せる。
  */
 export function analyzePartyCoverage(
   args: AnalyzePartyCoverageInput,
 ): PartyCoverageOutput {
-  const movesMap = normalizeMovesMap(args.moves);
-
-  const members: PrecomputedMember[] = [];
-  const attackingTypesSet = new Set<TypeId>();
-
-  for (const member of args.myParty) {
-    const entry = getPokemonEntry(resolvePokemonId(member.name));
-    const explicitMoves = movesMap.get(entry.id);
-    const rawAttackingMoves = resolveAttackingMoves(entry.id, explicitMoves);
-    // 構築の入力を緩く受けるため、知らない特性はエラーにせず無視する。
-    const ability =
-      member.ability === undefined ? undefined : findAbilityId(member.ability);
-
-    const attackingMoves: PrecomputedAttackingMove[] = [];
-    for (const move of rawAttackingMoves) {
-      // わるあがきはタイプを持たないので、攻撃のタイプに数えない。
-      if (move.type === TYPELESS) {
-        attackingMoves.push({ move, effectiveType: TYPELESS });
-        continue;
-      }
-      const effectiveType = applyOffensiveTypeOverride(
-        // 計算エンジンの型定義には、Bug_5 のように実在しないタイプ名が混ざる。
-        move.type as TypeName,
-        move.category,
-        ability,
-      );
-      attackingTypesSet.add(effectiveType);
-      attackingMoves.push({ move, effectiveType });
-    }
-
-    members.push({ entry, attackingMoves });
-  }
-
-  const attackingTypes: AttackingTypeEntry[] = [];
-  for (const type of attackingTypesSet) {
-    attackingTypes.push({ type, nameJa: getTypeEntry(type).nameJa });
-  }
-  attackingTypes.sort((a, b) => a.type.localeCompare(b.type));
-
-  const coverage: CoverageEntry[] = [];
-  const uncoveredTypes: AttackingTypeEntry[] = [];
-
-  for (const defenderType of championsTypes) {
-    const defenderTypeIds = [defenderType.id];
-    let maxMultiplier = 0;
-    const bestAttackers: BestAttackerEntry[] = [];
-
-    for (const member of members) {
-      for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(effectiveType, defenderTypeIds);
-        const attacker: BestAttackerEntry = {
-          pokemon: member.entry.name,
-          move: move.name,
-          multiplier,
-        };
-        if (effectiveType !== move.type) {
-          attacker.effectiveType = effectiveType;
-        }
-        maxMultiplier = updateBestAttackers(maxMultiplier, bestAttackers, attacker);
-      }
-    }
-
-    coverage.push({
-      defenderType: defenderType.name,
-      defenderTypeJa: defenderType.nameJa,
-      maxMultiplier,
-      bestAttackers,
-    });
-
-    if (maxMultiplier <= EFFECTIVE_THRESHOLD) {
-      uncoveredTypes.push({
-        type: defenderType.name,
-        nameJa: defenderType.nameJa,
-      });
-    }
-  }
+  const members = resolveCoverageMembers(args);
+  const coverage = singleTypeCoverage(members);
+  const uncoveredTypes = coverage
+    .filter(({ maxMultiplier }) => maxMultiplier <= EFFECTIVE_THRESHOLD)
+    .map(({ defenderType, defenderTypeJa }) => ({ type: defenderType, nameJa: defenderTypeJa }));
 
   const dualTypeMap = buildRealDualTypeMap(championsPokemon);
   const dualTypeCoverage: DualTypeCoverageEntry[] = [];
   let dualTypeUncoveredCount = 0;
 
   for (const { types, examplePokemon } of dualTypeMap.values()) {
-    let maxMultiplier = 0;
-    const bestAttackers: BestAttackerEntry[] = [];
-
-    for (const member of members) {
-      for (const { move, effectiveType } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(effectiveType, types);
-        const attacker: BestAttackerEntry = {
-          pokemon: member.entry.name,
-          move: move.name,
-          multiplier,
-        };
-        if (effectiveType !== move.type) {
-          attacker.effectiveType = effectiveType;
-        }
-        maxMultiplier = updateBestAttackers(maxMultiplier, bestAttackers, attacker);
-      }
-    }
+    const { maxMultiplier, bestAttackers } = bestAttackersAgainst(members, types);
 
     dualTypeCoverage.push({
       defenderTypes: types,
@@ -420,7 +414,8 @@ export function analyzePartyCoverage(
   });
 
   return {
-    attackingTypes,
+    members: members.map(({ entry: { name, nameJa }, ability }) => ({ name, nameJa, ability })),
+    attackingTypes: collectAttackingTypes(members),
     coverage,
     uncoveredTypes,
     dualTypeCoverage,
@@ -433,7 +428,15 @@ export function registerPartyCoverageTool(server: McpServer): void {
     try {
       const output = analyzePartyCoverage(args);
 
-      return withNotices(output, partyCoverageNotices(args));
+      const membersWithoutAbility = output.members.filter(({ ability }) => ability === null);
+
+      return withNotices(output, [
+        ...unadjustedAbilityNotices(
+          membersWithoutAbility.map(({ nameJa }) => nameJa),
+          COVERAGE_LABEL,
+        ),
+        ...partyCoverageNotices(args),
+      ]);
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

@@ -29,6 +29,12 @@ const DEFENDER_ID = "Snorlax" satisfies PokemonId;
 const NEUTRAL_MULTIPLIER = 1;
 const NO_EFFECT_MULTIPLIER = 0;
 
+/** 攻撃範囲を返すツールに共通する、倍率に含める効果と含めない効果の説明。 */
+export const OFFENSIVE_MATCHUPS_DESCRIPTION =
+  "カバレッジの倍率には、技のタイプを変える特性やきもったまのような攻撃側の特性と、フリーズドライのように相性が決まっている技の仕様を反映する。"
+  + "防御側の特性、持ち物、天候、フィールド、技が失敗する条件は、カバレッジの倍率に含めない。"
+  + "固定ダメージの技と一撃必殺の技も、タイプ相性の倍率で数える。";
+
 function toBattlePokemon(pokemonId: PokemonId, abilityId: AbilityId): BattlePokemon {
   const real = pokemon(
     createBuild({ pokemonId, abilityId, natureId: NEUTRAL_NATURE_ID, sp: NO_STAT_POINTS }),

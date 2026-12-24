@@ -234,7 +234,7 @@ describe("comparePartiesAnalysis", () => {
       });
 
       expect(textsAfterResult).toEqual([
-        "注意\n- partyA のカビゴン、partyB のカビゴンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
+        "注意\n- partyA のカビゴン、partyB のカビゴンは特性が 2 つ以上あり、指定がないため、弱点・耐性・カバレッジに特性の補正を入れていません。ability を指定すると反映します。",
         TOOL_RESPONSE_HINT_TEXT,
       ]);
     });
@@ -253,7 +253,8 @@ describe("comparePartiesAnalysis", () => {
     it("説明に、特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
       expect(description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
       expect(description).toContain("partyB.members の ability を null にして注意書きで知らせる");
-      expect(description).toContain("持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("弱点と耐性の倍率には、持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("カバレッジの倍率には、技のタイプを変える特性やきもったまのような攻撃側の特性");
       expect(description).toContain("マルチスケイル");
     });
   });

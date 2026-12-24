@@ -1,6 +1,63 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
+import type { ZodType } from "zod";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { championsPokemon } from "../../data-store";
-import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
+import { registerDamageCalculationTools } from "../calc/damage-calculation";
+import {
+  analyzePartyCoverage,
+  EFFECTIVE_THRESHOLD,
+  registerPartyCoverageTool,
+  type PartyCoverageOutput,
+} from "./party-coverage";
+
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
+
+interface CapturedTool {
+  handler: ToolHandler;
+  description: string;
+}
+
+/** MCP SDK と同じく、入力スキーマを通してからハンドラを呼ぶ。 */
+function captureTool(toolName: string, register: (server: McpServer) => void): CapturedTool {
+  const tools = new Map<string, CapturedTool>();
+  register({
+    tool: (name: string, description: string, schema: Record<string, ZodType>, handler: ToolHandler) => {
+      tools.set(name, {
+        handler: async (args) => handler(z.object(schema).parse(args)),
+        description,
+      });
+    },
+  } as unknown as McpServer);
+  const tool = tools.get(toolName);
+  if (tool === undefined) throw new Error(`${toolName} が登録されていません。`);
+  return tool;
+}
+
+const coverageTool = captureTool("analyze_party_coverage", registerPartyCoverageTool);
+const damageTool = captureTool("calculate_damage_single", registerDamageCalculationTools);
+
+async function callCoverage(
+  args: unknown,
+): Promise<{ output: PartyCoverageOutput; textsAfterResult: string[] }> {
+  const { content, isError } = await coverageTool.handler(args);
+  const [text, ...textsAfterResult] = content.map((item) => item.text);
+  if (isError === true) throw new Error(text);
+  return { output: JSON.parse(text) as PartyCoverageOutput, textsAfterResult };
+}
+
+function multiplierOf(output: PartyCoverageOutput, ...defenderTypes: string[]): number | undefined {
+  const [first, second] = [...defenderTypes].sort();
+  return second === undefined
+    ? output.coverage.find(({ defenderType }) => defenderType === first)?.maxMultiplier
+    : output.dualTypeCoverage.find(
+        ({ defenderTypes: [a, b] }) => a === first && b === second,
+      )?.maxMultiplier;
+}
 
 describe("analyze_party_coverage logic", () => {
   const SUPER_EFFECTIVE = 2;
@@ -315,19 +372,16 @@ describe("analyze_party_coverage logic", () => {
       expect(fire?.bestAttackers[0].effectiveType).toBeUndefined();
     });
 
-    it("未知の特性は silent fallback で元タイプ維持", () => {
-      const UNKNOWN_ABILITY_ATTACKER = {
-        name: "ガブリアス",
-        ability: "そんなとくせいない",
-      };
-      const out = analyzePartyCoverage({
-        myParty: [UNKNOWN_ABILITY_ATTACKER],
-        moves: { ガブリアス: ["Hyper Beam"] },
-      });
+    it("存在しない特性は、似た名前の候補を付けてエラーにする", async () => {
+      await expect(
+        callCoverage({ myParty: [{ name: "メガオーダイル", ability: "ドラゴンスキソ" }] }),
+      ).rejects.toThrow(/特性「ドラゴンスキソ」が見つかりません。 もしかして: .*ドラゴンスキン/);
+    });
 
-      expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(true);
-      const normal = out.coverage.find((c) => c.defenderType === "Normal");
-      expect(normal?.bestAttackers[0].effectiveType).toBeUndefined();
+    it("空文字の特性は、省略とはみなさずエラーにする", async () => {
+      await expect(callCoverage({ myParty: [{ name: "メガオーダイル", ability: "" }] })).rejects.toThrow(
+        "特性「」が見つかりません",
+      );
     });
 
     it("日本語特性名（フェアリースキン）でも解決されて変換される", () => {
@@ -626,27 +680,6 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Fairy")).toBe(false);
     });
 
-    it("未知特性は silent fallback し Normal として評価される（dualType 側）", () => {
-      // Arrange: ガブリアス + 未知特性 + Hyper Beam
-      const UNKNOWN_ABILITY_PARTY = {
-        myParty: [{ name: "ガブリアス", ability: "そんなとくせいない" }],
-        moves: { ガブリアス: ["Hyper Beam"] },
-      };
-
-      // Act
-      const out = analyzePartyCoverage(UNKNOWN_ABILITY_PARTY);
-
-      // Assert: 攻撃タイプは Normal のまま、effectiveType は付与されない
-      expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(true);
-      expect(out.attackingTypes.some((t) => t.type === "Fairy")).toBe(false);
-      expect(out.dualTypeCoverage.length).toBeGreaterThan(0);
-      for (const entry of out.dualTypeCoverage) {
-        for (const attacker of entry.bestAttackers) {
-          expect(attacker.effectiveType).toBeUndefined();
-        }
-      }
-    });
-
     it("日本語特性名（フェアリースキン）でも dualTypeCoverage に反映される", () => {
       // Arrange: 英語名 "Pixilate" と同じ挙動になるはず
       const party = {
@@ -718,5 +751,190 @@ describe("analyze_party_coverage logic", () => {
         Array<number>(POKEMON_TYPE_COUNT).fill(NEUTRAL),
       );
     });
+  });
+});
+
+describe("analyze_party_coverage の、特性と技の仕様の反映", () => {
+  const NO_EFFECT = 0;
+  const NEUTRAL = 1;
+  const DOUBLE = 2;
+  const QUADRUPLE = 4;
+
+  it.each([
+    {
+      label: "ドラゴンスキンのメガオーダイルのはかいこうせんは、ドラゴンに抜群を取る",
+      name: "メガオーダイル",
+      ability: "ドラゴンスキン",
+      move: "はかいこうせん",
+      defenderType: "Dragon",
+      effectiveType: "Dragon",
+    },
+    {
+      label: "うるおいボイスのアシレーヌのハイパーボイスは、ほのおに抜群を取る",
+      name: "アシレーヌ",
+      ability: "うるおいボイス",
+      move: "ハイパーボイス",
+      defenderType: "Fire",
+      effectiveType: "Water",
+    },
+    {
+      label: "パルデアケンタロス(ほのお)のレイジングブルは、くさに抜群を取る",
+      name: "パルデアケンタロス(ほのお)",
+      ability: "いかく",
+      move: "レイジングブル",
+      defenderType: "Grass",
+      effectiveType: "Fire",
+    },
+  ])("$label", async ({ name, ability, move, defenderType, effectiveType }) => {
+    const { output } = await callCoverage({ myParty: [{ name, ability }], moves: { [name]: [move] } });
+
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual([effectiveType]);
+    expect(multiplierOf(output, defenderType)).toBe(DOUBLE);
+    expect(
+      output.coverage.find((entry) => entry.defenderType === defenderType)?.bestAttackers[0].effectiveType,
+    ).toBe(effectiveType);
+  });
+
+  it("フリーズドライは、みずに 2 倍、みず・じめんに 4 倍になる", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "アマルルガ" }],
+      moves: { アマルルガ: ["フリーズドライ"] },
+    });
+
+    expect(multiplierOf(output, "Water")).toBe(DOUBLE);
+    expect(multiplierOf(output, "Water", "Ground")).toBe(QUADRUPLE);
+  });
+
+  it("フライングプレスは、くさ・かくとうに 4 倍になる", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "ルチャブル" }],
+      moves: { ルチャブル: ["フライングプレス"] },
+    });
+
+    expect(multiplierOf(output, "Grass", "Fighting")).toBe(QUADRUPLE);
+  });
+
+  it.each([
+    { ability: "きもったま", expected: NEUTRAL },
+    { ability: "せいしんりょく", expected: NO_EFFECT },
+  ])("$ability のガルーラのはかいこうせんは、ゴーストに $expected 倍になる", async ({ ability, expected }) => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "ガルーラ", ability }],
+      moves: { ガルーラ: ["はかいこうせん"] },
+    });
+
+    expect(multiplierOf(output, "Ghost")).toBe(expected);
+  });
+
+  it("ポケモンが持てない特性も、指定どおりに反映する", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "カビゴン", ability: "きもったま" }],
+      moves: { カビゴン: ["はかいこうせん"] },
+    });
+
+    expect(output.members[0].ability).toEqual({ name: "Scrappy", nameJa: "きもったま" });
+    expect(multiplierOf(output, "Ghost")).toBe(NEUTRAL);
+  });
+
+  it("特性を省いたメガオーダイルは、1 つしかないドラゴンスキンで判定し、注意書きを付けない", async () => {
+    const { output, textsAfterResult } = await callCoverage({
+      myParty: [{ name: "メガオーダイル" }],
+      moves: { メガオーダイル: ["はかいこうせん"] },
+    });
+
+    expect(output.members[0]).toMatchObject({
+      name: "Mega Feraligatr",
+      nameJa: "メガオーダイル",
+      ability: { nameJa: "ドラゴンスキン" },
+    });
+    expect(multiplierOf(output, "Dragon")).toBe(DOUBLE);
+    expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("特性を省いたアシレーヌは特性の補正を入れずに判定し、ability を null にして知らせる", async () => {
+    const { output, textsAfterResult } = await callCoverage({
+      myParty: [{ name: "アシレーヌ" }],
+      moves: { アシレーヌ: ["ハイパーボイス"] },
+    });
+
+    expect(output.members[0].ability).toBeNull();
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Normal"]);
+    expect(textsAfterResult).toEqual([
+      "注意\n- アシレーヌは特性が 2 つ以上あり、指定がないため、攻撃範囲に特性の補正を入れていません。ability を指定すると反映します。",
+      TOOL_RESPONSE_HINT_TEXT,
+    ]);
+  });
+
+  it("倍率に使わない持ち物は、存在しない名前でもエラーにしない", async () => {
+    const { output } = await callCoverage({ myParty: [{ name: "ガブリアス", item: "存在しない持ち物" }] });
+
+    expect(output.members.map(({ nameJa }) => nameJa)).toEqual(["ガブリアス"]);
+  });
+
+  it("説明に、特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
+    expect(coverageTool.description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
+    expect(coverageTool.description).toContain("members の ability を null にして注意書きで知らせる");
+    expect(coverageTool.description).toContain(
+      "防御側の特性、持ち物、天候、フィールド、技が失敗する条件は、カバレッジの倍率に含めない",
+    );
+    expect(coverageTool.description).toContain("固定ダメージの技と一撃必殺の技も、タイプ相性の倍率で数える");
+  });
+});
+
+describe("analyze_party_coverage と calculate_damage_single の一致", () => {
+  const ATTACKERS = [
+    { name: "ニンフィア", ability: "フェアリースキン" },
+    { name: "アマルルガ", ability: "フリーズスキン" },
+    { name: "メガカイロス", ability: "スカイスキン" },
+    { name: "メガオーダイル", ability: "ドラゴンスキン" },
+    { name: "アシレーヌ", ability: "うるおいボイス" },
+    { name: "ガルーラ", ability: "きもったま" },
+    { name: "メガメガニウム", ability: "メガソーラー" },
+    { name: "パルデアケンタロス(みず)", ability: "いかく" },
+    { name: "モルペコ(はらぺこもよう)", ability: "はらぺこスイッチ" },
+    { name: "カビゴン", ability: "めんえき" },
+  ];
+  const MOVES = [
+    "はかいこうせん",
+    "ハイパーボイス",
+    "フリーズドライ",
+    "フライングプレス",
+    "じしん",
+    "インファイト",
+    "ウェザーボール",
+    "レイジングブル",
+    "オーラぐるま",
+    "ぜったいれいど",
+    "サイコキネシス",
+  ];
+  /** 倍率に関わらない特性にするのは、攻撃範囲が防御側の特性を含めないため。 */
+  const DEFENDER_ABILITY = "にげあし";
+  const defenders = [
+    ...new Map(championsPokemon.map((entry) => [[...entry.types].sort().join(), entry])).values(),
+  ];
+
+  it.each(ATTACKERS)("$ability の $name の倍率と技のタイプが、実在するタイプの組すべてで一致する", async (attacker) => {
+    const mismatches: string[] = [];
+    for (const moveName of MOVES) {
+      const { output } = await callCoverage({ myParty: [attacker], moves: { [attacker.name]: [moveName] } });
+      const [{ type: attackingType }] = output.attackingTypes;
+      for (const { nameJa, types } of defenders) {
+        const { content } = await damageTool.handler({
+          attacker,
+          defender: { name: nameJa, ability: DEFENDER_ABILITY },
+          moveName,
+        });
+        const { typeMultiplier, moveType } = JSON.parse(content[0].text) as {
+          typeMultiplier: number;
+          moveType: string;
+        };
+        if (typeMultiplier !== multiplierOf(output, ...types) || moveType !== attackingType) {
+          mismatches.push(`${moveName} → ${nameJa}`);
+        }
+      }
+    }
+
+    expect(defenders.length).toBeGreaterThan(0);
+    expect(mismatches).toEqual([]);
   });
 });

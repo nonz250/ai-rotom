@@ -23,15 +23,26 @@ import { resolvePokemonId } from "../../name-resolvers.js";
 import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
 import type { AbilityRef } from "../../calc/assumed-ability.js";
 import {
-  DEFENSIVE_MATCHUPS_LABEL,
   defensiveMatchups,
   describeDefensiveMatchups,
 } from "../../calc/defensive-matchups.js";
 import type { DefensiveMatchups } from "../../calc/defensive-matchups.js";
 import { comparisonCoverageNotices } from "../../calc/coverage-notices.js";
-import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
+import {
+  createOffensiveMatchups,
+  OFFENSIVE_MATCHUPS_DESCRIPTION,
+} from "../../calc/offensive-matchups.js";
+import {
+  EFFECTIVE_THRESHOLD,
+  resolveCoverageMembers,
+  singleTypeCoverage,
+  type CoverageMember,
+} from "./party-coverage.js";
 
 const NO_STAT_POINT = 0;
+
+/** 特性を省いたことの注意書きで、特性の補正を入れていない結果を指す呼び名 */
+const COMPARISON_LABEL = "弱点・耐性・カバレッジ";
 
 const TOOL_NAME = "compare_parties";
 const TOOL_DESCRIPTION =
@@ -40,6 +51,7 @@ const TOOL_DESCRIPTION =
   + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
   + " 覚える技のデータがないポケモンはカバレッジに含めず、どちらのパーティのポケモンかを注意書きで知らせる。"
   + ` ${describeDefensiveMatchups("partyA.members と partyB.members の ability")}`
+  + OFFENSIVE_MATCHUPS_DESCRIPTION
   + "差分の resistances には無効のタイプも含める。"
   + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。"
   + "ポケモンチャンピオンズ対応。";
@@ -75,7 +87,7 @@ interface MemberRef {
 }
 
 interface PartyMemberSummary extends MemberRef {
-  /** 弱点と耐性の判定に使った特性。特性の補正を入れていなければ null */
+  /** 弱点・耐性・カバレッジの判定に使った特性。特性の補正を入れていなければ null */
   ability: AbilityRef | null;
 }
 
@@ -286,24 +298,21 @@ function diffTypeSets(setA: Set<string>, setB: Set<string>): SymmetricSetDiff {
  * パーティが抜群 (> 1 倍) を取れる防御タイプ集合。
  */
 function collectCoveredDefenderTypes(
-  party: readonly PokemonInput[],
+  members: readonly CoverageMember[],
 ): Set<string> {
-  const result = new Set<string>();
-  const output = analyzePartyCoverage({ myParty: [...party] });
-  for (const entry of output.coverage) {
-    if (entry.maxMultiplier > EFFECTIVE_THRESHOLD) {
-      result.add(entry.defenderType);
-    }
-  }
-  return result;
+  return new Set(
+    singleTypeCoverage(members)
+      .filter(({ maxMultiplier }) => maxMultiplier > EFFECTIVE_THRESHOLD)
+      .map(({ defenderType }) => defenderType),
+  );
 }
 
 function computeCoverageDiff(
-  partyA: readonly PokemonInput[],
-  partyB: readonly PokemonInput[],
+  membersA: readonly CoverageMember[],
+  membersB: readonly CoverageMember[],
 ): CoverageDiff {
-  const coveredA = collectCoveredDefenderTypes(partyA);
-  const coveredB = collectCoveredDefenderTypes(partyB);
+  const coveredA = collectCoveredDefenderTypes(membersA);
+  const coveredB = collectCoveredDefenderTypes(membersB);
 
   const symmetric = diffTypeSets(coveredA, coveredB);
 
@@ -328,6 +337,9 @@ export function comparePartiesAnalysis(args: {
 }): PartyComparisonOutput {
   const membersA = resolveMembers(args.partyA);
   const membersB = resolveMembers(args.partyB);
+  const offensiveMatchups = createOffensiveMatchups();
+  const coverageMembersA = resolveCoverageMembers({ myParty: args.partyA }, offensiveMatchups);
+  const coverageMembersB = resolveCoverageMembers({ myParty: args.partyB }, offensiveMatchups);
 
   const partyASummary = buildPartySummary(membersA, args.labels?.partyA);
   const partyBSummary = buildPartySummary(membersB, args.labels?.partyB);
@@ -351,7 +363,7 @@ export function comparePartiesAnalysis(args: {
         collectPartyResistanceTypes(matchupsA),
         collectPartyResistanceTypes(matchupsB),
       ),
-      coverage: computeCoverageDiff(args.partyA, args.partyB),
+      coverage: computeCoverageDiff(coverageMembersA, coverageMembersB),
       speedDistribution: {
         partyA: partyASummary.speedStats,
         partyB: partyBSummary.speedStats,
@@ -384,7 +396,7 @@ export function registerComparePartiesTool(server: McpServer): void {
             ...membersWithoutAbility("partyA", output.partyA),
             ...membersWithoutAbility("partyB", output.partyB),
           ],
-          DEFENSIVE_MATCHUPS_LABEL,
+          COMPARISON_LABEL,
         ),
         ...comparisonCoverageNotices(args),
       ]);

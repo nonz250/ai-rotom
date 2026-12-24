@@ -57,7 +57,7 @@ async function textsAfterResult(handler: ToolHandler, args: unknown): Promise<st
 /** 特性を決めておくのは、特性を省いたことの注意書きを混ぜないため。 */
 const XATU = { name: "ネイティオ", ability: "マジックミラー" };
 const GARCHOMP = { name: "ガブリアス", ability: "さめはだ" };
-const CHARIZARD = { name: "Charizard" };
+const CHARIZARD = { name: "Charizard", ability: "もうか" };
 const PIKACHU = { name: "ピカチュウ", ability: "せいでんき" };
 
 function coverageNotice(nameJa: string): string {
