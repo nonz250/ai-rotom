@@ -118,6 +118,22 @@ describe("resolvePokemonId", () => {
     );
   });
 
+  it("以前の英語名を候補に加えても、今の英語名は候補に残る", () => {
+    expect(() => resolvePokemonId("pyroar")).toThrow("もしかして: Pyroar, Pyroar ♂, Pyroar ♀");
+  });
+
+  it.each([
+    ["aegislash", "Aegislash", "Aegislash-Shield-Forme"],
+    ["palafin", "Palafin", "Palafin-Zero-Form"],
+    ["rotom-wash", "Rotom-Wash", "Wash-Rotom"],
+    ["Charizard-Mega-Yy", "Charizard-Mega-Y", "Mega-Charizard-Y"],
+  ])("以前の英語名に近い %s には %s を示し、その名前で引ける", (name, suggestion, id) => {
+    expect(() => resolvePokemonId(name)).toThrow(
+      new RegExp(`^ポケモン「${name}」が見つかりません。 もしかして: ${suggestion}(,|$)`),
+    );
+    expect(resolvePokemonId(suggestion)).toBe(id);
+  });
+
   it.each(["", "zzzzzzzzzzzz"])(
     "似た名前がなければ、候補を付けずにエラーにする (%j)",
     (name) => {

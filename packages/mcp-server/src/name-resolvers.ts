@@ -6,7 +6,7 @@ import type {
   PokemonId,
   TypeId,
 } from "@nonz250/pokemon-damage-calculator";
-import { NameResolver, normalizeName, UserFacingError } from "@ai-rotom/shared";
+import { isEnglishName, NameResolver, normalizeName, UserFacingError } from "@ai-rotom/shared";
 import {
   championsAbilities,
   championsItems,
@@ -22,7 +22,19 @@ function createResolver<Id extends string>(entries: readonly NamedEntry<Id>[]): 
   return new NameResolver(entries.map(({ id, name, nameJa }) => ({ id, ja: nameJa, en: name })));
 }
 
-const pokemonNameResolver = createResolver(championsPokemon);
+const legacyEnglishNames = Map.groupBy(
+  [...LEGACY_POKEMON_IDS.keys()].filter(isEnglishName),
+  (name) => LEGACY_POKEMON_IDS.get(name),
+);
+
+const pokemonNameResolver = new NameResolver(
+  championsPokemon.map(({ id, name, nameJa }) => ({
+    id,
+    ja: nameJa,
+    en: name,
+    otherEn: legacyEnglishNames.get(id),
+  })),
+);
 const natureNameResolver = createResolver(championsNatures);
 const abilityNameResolver = createResolver(championsAbilities);
 const itemNameResolver = createResolver(championsItems);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { NameResolver, normalizeName } from "./name-resolver";
+import { isEnglishName, NameResolver, normalizeName } from "./name-resolver";
 import { MAX_NAME_LENGTH } from "../schemas/party";
 import type { NameEntry } from "./name-resolver";
 
@@ -42,6 +42,36 @@ describe("NameResolver", () => {
 
     it("英字だけの入力でも、かけ離れていれば候補を返さない", () => {
       expect(resolver.suggestSimilar("zzzzzzzz")).toEqual([]);
+    });
+
+    describe("ほかの英語名を持つ項目", () => {
+      const resolverWithOtherNames = new NameResolver([
+        {
+          id: "aegislash",
+          ja: "ギルガルド(シールドフォルム)",
+          en: "Aegislash (Shield Forme)",
+          otherEn: ["Aegislash", "Aegislash-Shield"],
+        },
+        { id: "garchomp", ja: "ガブリアス", en: "Garchomp" },
+      ]);
+
+      it.each([
+        ["aegislash", ["Aegislash"]],
+        ["aegislash-shiel", ["Aegislash-Shield", "Aegislash"]],
+        ["Aegislash (Shield Form)", ["Aegislash (Shield Forme)", "Aegislash-Shield"]],
+      ])("%s には、ほかの英語名も合わせて近い順に返す", (name, expected) => {
+        expect(resolverWithOtherNames.suggestSimilar(name)).toEqual(expected);
+      });
+
+      it("日本語の入力には、ほかの英語名を返さない", () => {
+        expect(resolverWithOtherNames.suggestSimilar("ギルガルド(シールドフォルム")).toEqual([
+          "ギルガルド(シールドフォルム)",
+        ]);
+      });
+
+      it("候補にするだけで、ほかの英語名から ID は引かない", () => {
+        expect(resolverWithOtherNames.findId("Aegislash")).toBeUndefined();
+      });
     });
 
     it("空文字には候補を返さない", () => {
@@ -104,6 +134,16 @@ describe("NameResolver 全角・半角の表記ゆれ", () => {
 
   it("類似候補は入力の表記ゆれを吸収して探す", () => {
     expect(resolver.suggestSimilar("10まんボル")).toContain("１０まんボルト");
+  });
+});
+
+describe("isEnglishName", () => {
+  it.each(["Garchomp", "Farfetch'd", "Tauros-Paldea-Aqua"])("%s は英語名として扱う", (name) => {
+    expect(isEnglishName(name)).toBe(true);
+  });
+
+  it.each(["", "ガブリアス", "メガリザードンX"])("%j は英語名として扱わない", (name) => {
+    expect(isEnglishName(name)).toBe(false);
   });
 });
 

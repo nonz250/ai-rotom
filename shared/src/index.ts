@@ -1,4 +1,4 @@
-export { NameResolver, normalizeName } from "./utils/name-resolver";
+export { isEnglishName, NameResolver, normalizeName } from "./utils/name-resolver";
 export type { NameEntry } from "./utils/name-resolver";
 export { UserFacingError } from "./errors/user-facing-error";
 export * from "./constants/champions";

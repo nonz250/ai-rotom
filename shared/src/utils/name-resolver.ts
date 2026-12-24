@@ -4,11 +4,17 @@ export interface NameEntry<Id extends string = string> {
   id: Id;
   ja: string;
   en: string;
+  /** 似た名前の候補にだけ加える、ほかの英語名。 */
+  otherEn?: readonly string[];
 }
 
 const DEFAULT_MAX_SUGGESTIONS = 3;
 
 const ASCII_ONLY = /^[ -~]+$/;
+
+export function isEnglishName(name: string): boolean {
+  return ASCII_ONLY.test(name);
+}
 
 /**
  * 名前を照合するときの表記。データの名前には ’ があり、入力は ' のことが多い。
@@ -51,11 +57,11 @@ export class NameResolver<Id extends string = string> {
       return [];
     }
 
-    const isEnglish = ASCII_ONLY.test(normalizedInput);
+    const isEnglish = isEnglishName(normalizedInput);
     const comparedInput = normalizedInput.toLowerCase();
 
     return this.entries
-      .map(({ ja, en }) => (isEnglish ? en : ja))
+      .flatMap(({ ja, en, otherEn = [] }) => (isEnglish ? [en, ...otherEn] : [ja]))
       .map((candidate) => ({
         name: candidate,
         distance: levenshteinDistance(comparedInput, normalizeName(candidate).toLowerCase()),
