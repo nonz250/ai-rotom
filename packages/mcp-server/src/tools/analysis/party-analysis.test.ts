@@ -121,7 +121,7 @@ describe("analyze_party_weakness", () => {
   });
 
   describe("uncoveredTypes", () => {
-    it("リザードンだけのパーティは、ほのお・ひこうで抜群を取れない 13 タイプを types.json の並びで返す", async () => {
+    it("リザードンだけのパーティは、ほのお・ひこうで抜群を取れない 13 タイプを 計算エンジンの並びで返す", async () => {
       const { uncoveredTypes } = await analyze([{ name: "Charizard" }]);
 
       const charizardUncovered = new Set([

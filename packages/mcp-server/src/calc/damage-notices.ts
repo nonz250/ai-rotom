@@ -1,9 +1,8 @@
-import { getCatalog, getMega } from "@nonz250/pokemon-damage-calculator";
-import type { AbilityId, CatalogKind, PokemonId } from "@nonz250/pokemon-damage-calculator";
+import { getMega } from "@nonz250/pokemon-damage-calculator";
+import type { AbilityId } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
-import { championsPokemon } from "../data-store.js";
-import { pokemonNameResolver } from "../name-resolvers.js";
-import { findEnginePokemonId, resolvePokemon } from "./damage-input.js";
+import { getAbilityEntry, getItemEntry, getPokemonEntry } from "../data-store.js";
+import { resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
 interface FieldChange {
@@ -29,46 +28,24 @@ const FIELD_CHANGE_BY_ABILITY: ReadonlyMap<AbilityId, FieldChange> = new Map<
   ["Psychic-Surge", { label: "フィールド", condition: "terrain", value: "Psychic" }],
 ]);
 
-let namesByEngineId: ReadonlyMap<PokemonId, readonly string[]> | undefined;
-
-/** 計算エンジンの日本語名を使わないのは、メガシャリタツのように ai-rotom が受け付けない名前があるため。 */
-function pokemonNamesOf(engineId: PokemonId): readonly string[] {
-  if (namesByEngineId === undefined) {
-    const names = new Map<PokemonId, string[]>();
-    for (const entry of championsPokemon) {
-      const id = findEnginePokemonId(entry.name);
-      if (id === undefined) continue;
-      names.set(id, [...(names.get(id) ?? []), entry.nameJa ?? entry.name]);
-    }
-    namesByEngineId = names;
-  }
-  return namesByEngineId.get(engineId) ?? [];
-}
-
-function engineNameJa(kind: CatalogKind, id: string): string {
-  return getCatalog(kind).find((entry) => entry.id === id)?.name.ja ?? id;
-}
-
-function megaEvolutionNotices(nameJa: string, { build }: ResolvedPokemon): string[] {
+function megaEvolutionNotices({ entry, build }: ResolvedPokemon): string[] {
   if (build.itemId === undefined) return [];
   const mega = getMega(build.itemId)?.find(({ pokemonId }) => pokemonId === build.pokemonId);
   if (mega === undefined) return [];
-  const megaNames = pokemonNamesOf(mega.megaPokemonId).map((name) => `「${name}」`);
   return [
-    `${nameJa}は${engineNameJa("item", build.itemId)}を持っていますが、メガシンカ前の能力で計算しています。`
-      + `メガシンカ後は、name に${megaNames.join("か")}、ability に「${engineNameJa("ability", mega.abilityId)}」を指定すると計算できます。`,
+    `${entry.nameJa}は${getItemEntry(build.itemId).nameJa}を持っていますが、メガシンカ前の能力で計算しています。`
+      + `メガシンカ後は、name に「${getPokemonEntry(mega.megaPokemonId).nameJa}」、ability に「${getAbilityEntry(mega.abilityId).nameJa}」を指定すると計算できます。`,
   ];
 }
 
 function fieldChangeNotices(
-  nameJa: string,
-  { build }: ResolvedPokemon,
+  { entry, build }: ResolvedPokemon,
   { conditions, acceptsFieldConditions }: DamageNoticeContext,
 ): string[] {
   const change = FIELD_CHANGE_BY_ABILITY.get(build.abilityId);
   if (change === undefined) return [];
   const { label, condition, value } = change;
-  const subject = `${nameJa}の特性「${engineNameJa("ability", build.abilityId)}」で変わる${label}は、`;
+  const subject = `${entry.nameJa}の特性「${getAbilityEntry(build.abilityId).nameJa}」で変わる${label}は、`;
   if (!acceptsFieldConditions) {
     return [
       `${subject}このツールでは反映できません。`
@@ -96,10 +73,9 @@ export function damageNotices(
 ): string[] {
   return inputs.flatMap((input) => {
     const resolved = resolvePokemon(input);
-    const nameJa = pokemonNameResolver.toJapanese(resolved.englishName) ?? resolved.englishName;
     return [
-      ...megaEvolutionNotices(nameJa, resolved),
-      ...fieldChangeNotices(nameJa, resolved, context),
+      ...megaEvolutionNotices(resolved),
+      ...fieldChangeNotices(resolved, context),
     ];
   });
 }

@@ -28,9 +28,7 @@ function toId(value: string): string {
 
 /**
  * 特性 ID → 変換後タイプのマップ。
- * キーは `toId` 相当で正規化済みの特性 ID（例: "pixilate"）。
- *
- * `data/champions/abilities.json` の id と一致する。
+ * キーは特性の英語名を `toId` で正規化したもの（例: "pixilate"）。
  */
 export const OFFENSIVE_TYPE_OVERRIDES: ReadonlyMap<string, TypeName> = new Map([
   ["pixilate", "Fairy"],

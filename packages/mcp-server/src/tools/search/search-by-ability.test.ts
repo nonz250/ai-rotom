@@ -1,12 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
-  abilitiesById,
-  championsPokemon,
-  toDataId,
-} from "../../data-store";
-import { abilityNameResolver } from "../../name-resolvers";
-import {
   registerSearchByAbilityTool,
   type SearchPokemonByAbilityOutput,
 } from "./search-by-ability";
@@ -42,7 +36,7 @@ async function searchByAbility(abilityName: string): Promise<SearchPokemonByAbil
 describe("search_pokemon_by_ability の結果", () => {
   it("特性は id・英語名・日本語名だけを返す", async () => {
     expect((await searchByAbility("いかく")).ability).toEqual({
-      id: "intimidate",
+      id: "Intimidate",
       name: "Intimidate",
       nameJa: "いかく",
     });
@@ -60,39 +54,16 @@ describe("search_pokemon_by_ability の結果", () => {
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
   });
 
+  it("メガシンカ後の姿だけが持つ特性でも検索できる", async () => {
+    const { pokemon } = await searchByAbility("ちからもち");
+
+    expect(pokemon.map((p) => p.nameJa)).toContain("メガスターミー");
+  });
+
   it("知らない特性はエラーにする", async () => {
     const res = await captureHandler()({ abilityName: "スーパーパワー特性" });
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("特性「スーパーパワー特性」が見つかりません");
-  });
-});
-
-describe("search_pokemon_by_ability logic", () => {
-  describe("正常系", () => {
-    it("英語名でも検索できる", () => {
-      expect(abilityNameResolver.hasEnglishName("Blaze")).toBe(true);
-
-      const entry = abilitiesById.get(toDataId("Blaze"));
-      expect(entry).toBeDefined();
-
-      const matched = championsPokemon.filter((p) =>
-        p.abilities.includes(entry!.name),
-      );
-      // Blaze はほのおの御三家の通常特性
-      expect(matched.length).toBeGreaterThan(0);
-      const names = matched.map((p) => p.name);
-      expect(names).toContain("Charizard");
-    });
-
-    it("hugepower(ちからもち)等のレアな特性も引ける", () => {
-      const entry = abilitiesById.get(toDataId("Huge Power"));
-      expect(entry).toBeDefined();
-
-      const matched = championsPokemon.filter((p) =>
-        p.abilities.includes(entry!.name),
-      );
-      expect(matched.length).toBeGreaterThan(0);
-    });
   });
 });

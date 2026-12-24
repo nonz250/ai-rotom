@@ -1,13 +1,11 @@
-import { getType, isTypeId } from "@nonz250/pokemon-damage-calculator";
+import { getType, isTypeId, TYPELESS } from "@nonz250/pokemon-damage-calculator";
+import type { MoveTypeId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import type { TypeChart } from "@ai-rotom/shared";
 import { championsTypes } from "../data-store.js";
 
 const NEUTRAL_MULTIPLIER = 1;
 
-export type TypeId = Parameters<typeof getType>[0];
-
-/** ai-rotom のデータのタイプの英語名を、新しい計算機のタイプに変える。 */
-export function toTypeId(typeName: string): TypeId {
+function toTypeId(typeName: string): TypeId {
   if (!isTypeId(typeName)) {
     throw new Error(`Unknown type: ${typeName}`);
   }
@@ -16,9 +14,11 @@ export function toTypeId(typeName: string): TypeId {
 
 /** 攻撃タイプが防御側の 1 つか 2 つのタイプに与える相性倍率。特性や技の仕様は見ない。 */
 export function typeEffectiveness(
-  attackType: TypeId,
+  attackType: MoveTypeId,
   defenderTypes: readonly TypeId[],
 ): number {
+  // タイプのない技は相性表に載っていないので、表を引かずに等倍にする。
+  if (attackType === TYPELESS) return NEUTRAL_MULTIPLIER;
   const matchups = getType(attackType)?.matchups ?? {};
   return defenderTypes.reduce(
     (product, defenseType) => product * (matchups[defenseType] ?? NEUTRAL_MULTIPLIER),
@@ -36,7 +36,6 @@ export function maxTypeMultiplier(
   );
 }
 
-/** 新しい計算機はタイプの一覧を持たないので、攻撃タイプは types.json の並びで回す。 */
 export const typeChart: TypeChart = {
   attackTypes: championsTypes.map((type) => type.name),
   effectiveness: (attackType, defenderTypes) =>

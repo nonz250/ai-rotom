@@ -22,14 +22,9 @@ import {
 } from "@ai-rotom/shared";
 import type { DamageCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../data-store.js";
-import { movesById, toDataId } from "../data-store.js";
-import { moveNameResolver, pokemonNameResolver, resolveMoveName } from "../name-resolvers.js";
-import {
-  assertValidPokemonInput,
-  resolveConditions,
-  resolveMove,
-  resolvePokemon,
-} from "./damage-input.js";
+import { getMoveEntry, type MoveEntry } from "../data-store.js";
+import { resolveMoveId } from "../name-resolvers.js";
+import { resolveConditions, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
 const CERTAIN = 1;
@@ -66,10 +61,10 @@ const TARGET_REMAINING_HP_POWER: ReadonlySet<string> = new Set([
 const HELD_ITEM_HIT_POWER = "held-item";
 
 /** 2 発目のダメージが 1 発目と変わり、同じダメージを繰り返す前提で確定数を数えられない技か。 */
-function isDamageChangingOnRepeat(moveId: MoveId, moveEnglishName: string): boolean {
-  const move = getMoves(moveId);
+function isDamageChangingOnRepeat({ id, name }: MoveEntry): boolean {
+  const move = getMoves(id);
   return (
-    isDamageNotRepeatable(moveEnglishName) ||
+    isDamageNotRepeatable(name) ||
     (move?.powerFormula !== undefined && TARGET_REMAINING_HP_POWER.has(move.powerFormula)) ||
     move?.hitPowerFormula === HELD_ITEM_HIT_POWER
   );
@@ -175,7 +170,7 @@ function buildResult(
   input: CalculateDamageInput,
   attacker: ResolvedPokemon,
   defender: ResolvedPokemon,
-  moveEnglishName: string,
+  move: MoveEntry,
   factors: DamageFactors | undefined,
   rolls: number[],
   koChance: string,
@@ -191,16 +186,15 @@ function buildResult(
     ? NO_EFFECT_MULTIPLIER
     : (calculateTypeEffectiveness(input) ?? NO_EFFECT_MULTIPLIER);
   const isStab = factors?.isStab ?? false;
-  const toJapanese = (name: string) => pokemonNameResolver.toJapanese(name) ?? name;
   const description =
-    `${toJapanese(attacker.englishName)} の ${moveNameResolver.toJapanese(moveEnglishName) ?? moveEnglishName}`
-    + ` → ${toJapanese(defender.englishName)}: ${min} - ${max} (${minPercent}% - ${maxPercent}%)`
+    `${attacker.entry.nameJa} の ${move.nameJa}`
+    + ` → ${defender.entry.nameJa}: ${min} - ${max} (${minPercent}% - ${maxPercent}%)`
     + (koChance === "" ? "" : ` ${koChance}`);
 
   return {
-    attacker: attacker.englishName,
-    defender: defender.englishName,
-    move: moveEnglishName,
+    attacker: attacker.entry.name,
+    defender: defender.entry.name,
+    move: move.name,
     damage: rolls,
     min,
     max,
@@ -209,7 +203,7 @@ function buildResult(
     koChance,
     description,
     hasNoEffect,
-    moveType: factors?.moveType ?? getMoves(input.moveId)?.type ?? "",
+    moveType: factors?.moveType ?? move.type,
     typeMultiplier,
     isStab,
     effectivePowerMultiplier: (isStab ? STAB_MULTIPLIER : NON_STAB_MULTIPLIER) * typeMultiplier,
@@ -233,32 +227,19 @@ export interface MoveDamage {
  * 当たる回数が変わる連続技は、最小の回数が当たる前提で出す。
  */
 export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
-  const moveEnglishName = resolveMoveName(args.moveName);
-  const moveEntry = movesById.get(toDataId(moveEnglishName));
-  if (moveEntry === undefined) {
-    throw new UserFacingError(`技「${args.moveName}」はチャンピオンズでは使用できません。`);
-  }
-
-  // ほかのダメージ計算のツールと同じく、ポケモンの入力を確かめてから変化技のエラーにする。
-  // バトル条件と状態異常はほかのツールより厳しく確かめるので、変化技でも誤りを先に返す。
-  // 計算エンジンが持たない技や特性でも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
-  if (moveEntry.category === "Status") {
-    assertValidPokemonInput(args.attacker);
-    assertValidPokemonInput(args.defender);
-    resolveConditions(args.conditions);
-    const moveJapaneseName = moveNameResolver.toJapanese(moveEnglishName) ?? moveEnglishName;
-    throw new UserFacingError(
-      `技「${moveJapaneseName}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
-    );
-  }
-
-  const move = resolveMove(args.moveName);
-  assertCalculableMove(move.id, args.moveName);
+  const move = getMoveEntry(resolveMoveId(args.moveName));
   const attacker = resolvePokemon(args.attacker);
   const defender = resolvePokemon(args.defender);
+  const conditions = resolveConditions(args.conditions);
+  if (move.category === "Status") {
+    throw new UserFacingError(
+      `技「${move.nameJa}」は変化技のためダメージを計算できません。この技を除いて呼び出してください。`,
+    );
+  }
+  assertCalculableMove(move.id, args.moveName);
 
   const input: CalculateDamageInput = {
-    ...resolveConditions(args.conditions),
+    ...conditions,
     moveId: move.id,
     attacker: attacker.pokemon,
     defender: defender.pokemon,
@@ -274,15 +255,15 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     calculateKnockOutDamage(input),
     hp,
     maxDamage,
-    !isDamageChangingOnRepeat(move.id, move.englishName),
+    !isDamageChangingOnRepeat(move),
   );
 
   return {
     input,
     defender,
-    moveCategory: factors === undefined ? moveEntry.category : ATTACK_CATEGORIES[factors.moveCategory],
+    moveCategory: factors === undefined ? move.category : ATTACK_CATEGORIES[factors.moveCategory],
     ohkoChance,
     nHitKo,
-    result: buildResult(input, attacker, defender, move.englishName, factors, rolls, koChance),
+    result: buildResult(input, attacker, defender, move, factors, rolls, koChance),
   };
 }

@@ -1,13 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import {
-  abilitiesById,
   championsPokemon,
-  toDataId,
+  getAbilityEntry,
 } from "../../data-store.js";
-import { resolveAbilityName } from "../../name-resolvers.js";
+import { resolveAbilityId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "search_pokemon_by_ability";
 const TOOL_DESCRIPTION =
@@ -20,13 +18,13 @@ const inputSchema = {
 export interface AbilitySearchResultAbility {
   id: string;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
 }
 
 export interface AbilitySearchResultPokemon {
   id: string;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
   types: string[];
   abilities: string[];
 }
@@ -39,15 +37,7 @@ export interface SearchPokemonByAbilityOutput {
 export function registerSearchByAbilityTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveAbilityName(args.abilityName);
-      const abilityId = toDataId(englishName);
-      const abilityEntry = abilitiesById.get(abilityId);
-
-      if (abilityEntry === undefined) {
-        throw new UserFacingError(
-          `特性「${args.abilityName}」はチャンピオンズでは使用できません。`,
-        );
-      }
+      const abilityEntry = getAbilityEntry(resolveAbilityId(args.abilityName));
 
       const matchedPokemon: AbilitySearchResultPokemon[] = [];
       for (const entry of championsPokemon) {

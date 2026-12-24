@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
 import {
   compareSpeed,
   conditionsSchema,
@@ -14,7 +15,7 @@ import type {
   PriorityMoveInfo,
 } from "@ai-rotom/shared";
 import { movesById } from "../../data-store.js";
-import { pokemonNameResolver, moveNameResolver } from "../../name-resolvers.js";
+import { moveNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -123,11 +124,11 @@ function moveToJapanese(en: string): string | undefined {
 }
 
 function priorityMovesFor(
-  resolvedName: string,
+  pokemonId: PokemonId,
   moves: readonly string[] | undefined,
 ): PriorityMoveInfo[] {
   return extractPriorityMoves({
-    learnsetMoveIds: candidateMoveIds(resolvedName, moves),
+    learnsetMoveIds: candidateMoveIds(pokemonId, moves),
     resolveMove: resolveMoveForPriority,
     toJapanese: moveToJapanese,
   });
@@ -149,8 +150,6 @@ export function registerMatchupTool(
         ]);
         const p1 = resolvePokemon(args.pokemon1);
         const p2 = resolvePokemon(args.pokemon2);
-        const name1 = p1.englishName;
-        const name2 = p2.englishName;
         const speed1 = p1.pokemon.realStats.s;
         const speed2 = p2.pokemon.realStats.s;
 
@@ -175,20 +174,20 @@ export function registerMatchupTool(
 
         const output: MatchupOutput = {
           pokemon1: {
-            name: name1,
-            nameJa: pokemonNameResolver.toJapanese(name1) ?? name1,
+            name: p1.entry.name,
+            nameJa: p1.entry.nameJa,
             speed: speed1,
           },
           pokemon2: {
-            name: name2,
-            nameJa: pokemonNameResolver.toJapanese(name2) ?? name2,
+            name: p2.entry.name,
+            nameJa: p2.entry.nameJa,
             speed: speed2,
           },
           pokemon1Faster: compareSpeed(speed1, speed2) === "faster",
           pokemon1Attacks: summarizeMoveDamages(pokemon1Attacks, moveToJapanese),
           pokemon2Attacks: summarizeMoveDamages(pokemon2Attacks, moveToJapanese),
-          pokemon1PriorityMoves: priorityMovesFor(name1, args.pokemon1.moves),
-          pokemon2PriorityMoves: priorityMovesFor(name2, args.pokemon2.moves),
+          pokemon1PriorityMoves: priorityMovesFor(p1.entry.id, args.pokemon1.moves),
+          pokemon2PriorityMoves: priorityMovesFor(p2.entry.id, args.pokemon2.moves),
           typeSummary,
         };
 

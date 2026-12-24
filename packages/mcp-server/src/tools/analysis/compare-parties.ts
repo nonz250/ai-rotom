@@ -11,17 +11,15 @@ import {
   pokemonSchema,
   type NumericStats,
   type PokemonInput,
-  UserFacingError,
 } from "@ai-rotom/shared";
 import {
   championsTypes,
-  pokemonById,
-  toDataId,
+  getPokemonEntry,
   type PokemonEntry,
 } from "../../data-store.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
-import { resolvePokemonName } from "../../name-resolvers.js";
+import { resolvePokemonId } from "../../name-resolvers.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
@@ -32,7 +30,7 @@ const TOOL_DESCRIPTION =
   "2 つのパーティ (A / B) の統計差分を比較する。メンバー差分・タイプ分布・弱点/耐性/カバレッジ集合・素早さ分布・種族値合計の構造化データを 1 コールで返す。"
   + " パーティ改修案の比較や入れ替え検討に使用する。優劣判定は行わず、差分データのみを返す (解釈は AI 側の責務)。"
   + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
-  + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。計算エンジンが未対応のポケモンを含めるとエラーになる。"
+  + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。"
   + "ポケモンチャンピオンズ対応。";
 
 const labelsSchema = z
@@ -60,7 +58,6 @@ const inputSchema = {
 interface MemberRef {
   /** 英語名 (ポケモンデータの正規名) */
   name: string;
-  /** 日本語名。未登録の場合は英名フォールバック */
   nameJa: string;
   types: string[];
   baseStatsTotal: number;
@@ -128,14 +125,6 @@ interface ResolvedMember {
   memberRef: MemberRef;
 }
 
-function resolvePokemonEntry(name: string): PokemonEntry {
-  const entry = pokemonById.get(toDataId(resolvePokemonName(name)));
-  if (entry === undefined) {
-    throw new UserFacingError(`ポケモン「${name}」のデータが見つかりません。`);
-  }
-  return entry;
-}
-
 /**
  * 特性・持ち物・状態異常・ランク補正は、素早さに効くものも含めて渡さない。
  * build としての素早さを比べるためで、渡すと比較に使わない入力の誤りでも比較全体がエラーになる。
@@ -151,7 +140,7 @@ function calculateMemberSpeed(input: PokemonInput): number {
 function toMemberRef(entry: PokemonEntry): MemberRef {
   return {
     name: entry.name,
-    nameJa: entry.nameJa ?? entry.name,
+    nameJa: entry.nameJa,
     types: [...entry.types],
     baseStatsTotal: baseStatsTotal(entry.baseStats),
   };
@@ -159,7 +148,7 @@ function toMemberRef(entry: PokemonEntry): MemberRef {
 
 function resolveMembers(party: readonly PokemonInput[]): ResolvedMember[] {
   return party.map((input) => {
-    const entry = resolvePokemonEntry(input.name);
+    const entry = getPokemonEntry(resolvePokemonId(input.name));
     return { input, entry, memberRef: toMemberRef(entry) };
   });
 }

@@ -1,5 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { getLearnset, TYPELESS } from "@nonz250/pokemon-damage-calculator";
+import type { MoveTypeId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
@@ -8,26 +10,23 @@ import {
   pokemonSchema,
   type PokemonInput,
   type TypeName,
-  UserFacingError,
 } from "@ai-rotom/shared";
 import {
-  championsLearnsets,
   championsPokemon,
   championsTypes,
-  movesById,
-  pokemonById,
-  toDataId,
+  getMoveEntry,
+  getPokemonEntry,
+  getTypeEntry,
+  megaPokemonIds,
   type MoveCategory,
   type MoveEntry,
   type PokemonEntry,
-  type TypeEntry,
 } from "../../data-store.js";
-import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
+import { typeEffectiveness } from "../../calc/type-matchup.js";
 import {
-  findAbilityName,
-  pokemonNameResolver,
-  resolveMoveName,
-  resolvePokemonName,
+  findAbilityId,
+  resolveMoveId,
+  resolvePokemonId,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -142,67 +141,31 @@ export interface PartyCoverageOutput {
 }
 
 /**
- * 1 メンバー分の「覚えている攻撃技 ID」を取得する。
- * moves 指定があればそれを使い、未指定時は learnset から category !== Status の技を全て拾う。
+ * 1 メンバー分の攻撃技を取得する。
+ * moves 指定があればそれを使い、未指定時は覚える技から変化技を除いて全て拾う。
  */
-function resolveAttackingMoveIds(
-  pokemonEntry: PokemonEntry,
-  explicitMoves: string[] | undefined,
+function resolveAttackingMoves(
+  pokemonId: PokemonId,
+  explicitMoves: readonly string[] | undefined,
 ): MoveEntry[] {
-  if (explicitMoves !== undefined) {
-    const result: MoveEntry[] = [];
-    for (const moveName of explicitMoves) {
-      // 知らない技を黙って外すと、技の指定が 0 件になり、すべてのタイプに抜群を取れないと誤って返す。
-      const englishName = resolveMoveName(moveName);
-      const moveId = toDataId(englishName);
-      const move = movesById.get(moveId);
-      if (move !== undefined && move.category !== STATUS_CATEGORY) {
-        result.push(move);
-      }
-    }
-    return result;
-  }
-
-  // learnset から全攻撃技を候補に
-  const learnset = championsLearnsets[pokemonEntry.id];
-  if (learnset === undefined) {
-    return [];
-  }
-
-  const moves: MoveEntry[] = [];
-  for (const moveId of learnset) {
-    const move = movesById.get(moveId);
-    if (move !== undefined && move.category !== STATUS_CATEGORY) {
-      moves.push(move);
-    }
-  }
-  return moves;
+  // 知らない技を黙って外すと、技の指定が 0 件になり、すべてのタイプに抜群を取れないと誤って返す。
+  const moveIds =
+    explicitMoves?.map((name) => resolveMoveId(name)) ?? getLearnset(pokemonId) ?? [];
+  return moveIds.map(getMoveEntry).filter((move) => move.category !== STATUS_CATEGORY);
 }
 
 /**
- * ポケモン名を pokemon.json のエントリに解決する。
- */
-function resolvePokemonEntry(name: string): PokemonEntry {
-  const entry = pokemonById.get(toDataId(resolvePokemonName(name)));
-  if (entry === undefined) {
-    throw new UserFacingError(`ポケモン「${name}」のデータが見つかりません。`);
-  }
-  return entry;
-}
-
-/**
- * moves マップのキー（日本語 or 英語ポケモン名）を英語 ID に正規化する。
+ * moves マップのキー（日本語 or 英語ポケモン名）をポケモンの ID にそろえる。
  */
 function normalizeMovesMap(
   moves: Record<string, string[]> | undefined,
-): Map<string, string[]> {
-  const result = new Map<string, string[]>();
+): Map<PokemonId, string[]> {
+  const result = new Map<PokemonId, string[]>();
   if (moves === undefined) {
     return result;
   }
   for (const [pokemonName, moveList] of Object.entries(moves)) {
-    const entry = resolvePokemonEntry(pokemonName);
-    result.set(entry.id, moveList);
+    result.set(resolvePokemonId(pokemonName), moveList);
   }
   return result;
 }
@@ -212,21 +175,20 @@ function normalizeMovesMap(
  * 対称性解消のため、キーは英名辞書順の 2 タイプを `/` で連結した文字列とする。
  *
  * `examplePokemon` 用の代表ポケモンも同時に収集する:
- * - メガ進化・リージョンフォーム等の派生フォーム（`baseSpecies !== null`）は後置し、
- *   ベース種族を優先表示する（同じ実体の重複を避けるため）
+ * - メガシンカ後の姿は後置する（メガシンカ前と並べて代表を 2 件使わないため）
  * - 同一優先度内では英名の辞書順で安定化
  * - 先頭 `MAX_EXAMPLE_POKEMON` 件を採用
  */
 function buildRealDualTypeMap(
   pokemon: readonly PokemonEntry[],
-): Map<string, { types: [string, string]; examplePokemon: string[] }> {
-  const accumulator = new Map<string, { types: [string, string]; entries: PokemonEntry[] }>();
+): Map<string, { types: [TypeId, TypeId]; examplePokemon: string[] }> {
+  const accumulator = new Map<string, { types: [TypeId, TypeId]; entries: PokemonEntry[] }>();
 
   for (const entry of pokemon) {
     if (entry.types.length !== DUAL_TYPE_COUNT) {
       continue;
     }
-    const sortedTypes = [...entry.types].sort((a, b) => a.localeCompare(b)) as [string, string];
+    const sortedTypes = [...entry.types].sort((a, b) => a.localeCompare(b)) as [TypeId, TypeId];
     const key = `${sortedTypes[0]}${DUAL_TYPE_KEY_SEPARATOR}${sortedTypes[1]}`;
 
     const existing = accumulator.get(key);
@@ -237,19 +199,18 @@ function buildRealDualTypeMap(
     }
   }
 
-  const result = new Map<string, { types: [string, string]; examplePokemon: string[] }>();
+  const result = new Map<string, { types: [TypeId, TypeId]; examplePokemon: string[] }>();
   for (const [key, { types, entries }] of accumulator) {
     const sorted = [...entries].sort((a, b) => {
-      const aIsForme = a.baseSpecies !== null ? 1 : 0;
-      const bIsForme = b.baseSpecies !== null ? 1 : 0;
-      if (aIsForme !== bIsForme) {
-        return aIsForme - bIsForme;
+      const aIsMega = megaPokemonIds.has(a.id);
+      if (aIsMega !== megaPokemonIds.has(b.id)) {
+        return aIsMega ? 1 : -1;
       }
       return a.name.localeCompare(b.name);
     });
     const examplePokemon = sorted
       .slice(0, MAX_EXAMPLE_POKEMON)
-      .map((entry) => pokemonNameResolver.toJapanese(entry.name) ?? entry.name);
+      .map((entry) => entry.nameJa);
     result.set(key, { types, examplePokemon });
   }
   return result;
@@ -262,8 +223,7 @@ export interface AnalyzePartyCoverageInput {
 
 interface PrecomputedAttackingMove {
   move: MoveEntry;
-  effectiveType: TypeName;
-  effectiveTypeId: TypeId;
+  effectiveType: MoveTypeId;
 }
 
 /**
@@ -318,39 +278,39 @@ export function analyzePartyCoverage(
   const movesMap = normalizeMovesMap(args.moves);
 
   const members: PrecomputedMember[] = [];
-  const attackingTypesSet = new Set<string>();
+  const attackingTypesSet = new Set<TypeId>();
 
   for (const member of args.myParty) {
-    const entry = resolvePokemonEntry(member.name);
+    const entry = getPokemonEntry(resolvePokemonId(member.name));
     const explicitMoves = movesMap.get(entry.id);
-    const rawAttackingMoves = resolveAttackingMoveIds(entry, explicitMoves);
+    const rawAttackingMoves = resolveAttackingMoves(entry.id, explicitMoves);
     // 構築の入力を緩く受けるため、知らない特性はエラーにせず無視する。
     const ability =
-      member.ability === undefined ? undefined : findAbilityName(member.ability);
+      member.ability === undefined ? undefined : findAbilityId(member.ability);
 
     const attackingMoves: PrecomputedAttackingMove[] = [];
     for (const move of rawAttackingMoves) {
+      // わるあがきはタイプを持たないので、攻撃のタイプに数えない。
+      if (move.type === TYPELESS) {
+        attackingMoves.push({ move, effectiveType: TYPELESS });
+        continue;
+      }
       const effectiveType = applyOffensiveTypeOverride(
+        // 計算エンジンの型定義には、Bug_5 のように実在しないタイプ名が混ざる。
         move.type as TypeName,
         move.category,
         ability,
       );
       attackingTypesSet.add(effectiveType);
-      attackingMoves.push({ move, effectiveType, effectiveTypeId: toTypeId(effectiveType) });
+      attackingMoves.push({ move, effectiveType });
     }
 
     members.push({ entry, attackingMoves });
   }
 
   const attackingTypes: AttackingTypeEntry[] = [];
-  const typeJaMap = new Map<string, string>(
-    championsTypes.map((t: TypeEntry) => [t.name, t.nameJa]),
-  );
-  for (const typeName of attackingTypesSet) {
-    attackingTypes.push({
-      type: typeName,
-      nameJa: typeJaMap.get(typeName) ?? typeName,
-    });
+  for (const type of attackingTypesSet) {
+    attackingTypes.push({ type, nameJa: getTypeEntry(type).nameJa });
   }
   attackingTypes.sort((a, b) => a.type.localeCompare(b.type));
 
@@ -358,13 +318,13 @@ export function analyzePartyCoverage(
   const uncoveredTypes: AttackingTypeEntry[] = [];
 
   for (const defenderType of championsTypes) {
-    const defenderTypeIds = [toTypeId(defenderType.name)];
+    const defenderTypeIds = [defenderType.id];
     let maxMultiplier = 0;
     const bestAttackers: BestAttackerEntry[] = [];
 
     for (const member of members) {
-      for (const { move, effectiveType, effectiveTypeId } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(effectiveTypeId, defenderTypeIds);
+      for (const { move, effectiveType } of member.attackingMoves) {
+        const multiplier = typeEffectiveness(effectiveType, defenderTypeIds);
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
@@ -397,13 +357,12 @@ export function analyzePartyCoverage(
   let dualTypeUncoveredCount = 0;
 
   for (const { types, examplePokemon } of dualTypeMap.values()) {
-    const defenderTypeIds = types.map(toTypeId);
     let maxMultiplier = 0;
     const bestAttackers: BestAttackerEntry[] = [];
 
     for (const member of members) {
-      for (const { move, effectiveType, effectiveTypeId } of member.attackingMoves) {
-        const multiplier = typeEffectiveness(effectiveTypeId, defenderTypeIds);
+      for (const { move, effectiveType } of member.attackingMoves) {
+        const multiplier = typeEffectiveness(effectiveType, types);
         const attacker: BestAttackerEntry = {
           pokemon: member.entry.name,
           move: move.name,
@@ -419,8 +378,8 @@ export function analyzePartyCoverage(
     dualTypeCoverage.push({
       defenderTypes: types,
       defenderTypesJa: [
-        typeJaMap.get(types[0]) ?? types[0],
-        typeJaMap.get(types[1]) ?? types[1],
+        getTypeEntry(types[0]).nameJa,
+        getTypeEntry(types[1]).nameJa,
       ],
       maxMultiplier,
       bestAttackers,

@@ -1,52 +1,52 @@
 import { describe, it, expect } from "vitest";
-import { naturesById, toDataId } from "../../data-store";
-import { natureNameResolver } from "../../name-resolvers";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerNatureInfoTool, type NatureInfoOutput } from "./nature-info";
 
-describe("get_nature_info logic", () => {
-  describe("データ取得", () => {
-    it("英語名から性格データが取得できる", () => {
-      const entry = naturesById.get(toDataId("Modest"));
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Modest");
-      expect(entry!.nameJa).toBe("ひかえめ");
-      expect(entry!.plus).toBe("spa");
-      expect(entry!.minus).toBe("atk");
-    });
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
 
-    it("日本語名から英語名に解決できる", () => {
-      const englishName = natureNameResolver.toEnglish("いじっぱり");
-      expect(englishName).toBe("Adamant");
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerNatureInfoTool(mockServer);
+  if (handler === undefined) {
+    throw new Error("get_nature_info handler was not registered.");
+  }
+  return handler;
+}
 
-      const entry = naturesById.get(toDataId(englishName!));
-      expect(entry).toBeDefined();
-      expect(entry!.plus).toBe("atk");
-      expect(entry!.minus).toBe("spa");
-    });
+async function getNatureInfo(name: string): Promise<NatureInfoOutput> {
+  const res = await captureHandler()({ name });
+  if (res.isError === true) {
+    throw new Error(res.content[0].text);
+  }
+  return JSON.parse(res.content[0].text);
+}
 
-    it("無補正性格は plus/minus が null になる", () => {
-      const entry = naturesById.get(toDataId("Serious"));
-      expect(entry).toBeDefined();
-      expect(entry!.plus).toBeNull();
-      expect(entry!.minus).toBeNull();
-    });
-
-    it("ようきは spe+ / spa- を持つ", () => {
-      const entry = naturesById.get(toDataId("Jolly"));
-      expect(entry).toBeDefined();
-      expect(entry!.plus).toBe("spe");
-      expect(entry!.minus).toBe("spa");
-    });
+describe("get_nature_info", () => {
+  // どの能力を上げ下げするかを取り違えないよう、上がる能力と下がる能力が 1 度ずつ出るように選んだ
+  it.each([
+    { name: "Adamant", nameJa: "いじっぱり", plus: "atk", minus: "spa" },
+    { name: "Bold", nameJa: "ずぶとい", plus: "def", minus: "atk" },
+    { name: "Modest", nameJa: "ひかえめ", plus: "spa", minus: "atk" },
+    { name: "Sassy", nameJa: "なまいき", plus: "spd", minus: "spe" },
+    { name: "Jolly", nameJa: "ようき", plus: "spe", minus: "spa" },
+    { name: "Hasty", nameJa: "せっかち", plus: "spe", minus: "def" },
+    { name: "Naive", nameJa: "むじゃき", plus: "spe", minus: "spd" },
+    { name: "Serious", nameJa: "まじめ", plus: null, minus: null },
+  ])("$nameJa は $plus が上がり $minus が下がる", async (expected) => {
+    expect(await getNatureInfo(expected.nameJa)).toEqual(expected);
+    expect(await getNatureInfo(expected.name)).toEqual(expected);
   });
 
-  describe("存在しない性格", () => {
-    it("toEnglish で存在しない日本語名は undefined を返す", () => {
-      const result = natureNameResolver.toEnglish("ない性格");
-      expect(result).toBeUndefined();
-    });
-
-    it("toDataId で存在しない ID は Map に無い", () => {
-      const entry = naturesById.get(toDataId("NoSuchNature"));
-      expect(entry).toBeUndefined();
-    });
+  it("見つからない性格はエラーにする", async () => {
+    await expect(getNatureInfo("ない性格")).rejects.toThrow("性格「ない性格」が見つかりません。");
   });
 });

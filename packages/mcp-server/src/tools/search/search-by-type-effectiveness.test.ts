@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { toTypeId } from "../../calc/type-matchup";
-import { championsLearnsets, championsPokemon, movesById, toDataId } from "../../data-store";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import { getMoveEntry } from "../../data-store";
 import {
-  hasAttackingMoveOfType,
   registerSearchByTypeEffectivenessTool,
   type SearchByTypeEffectivenessOutput,
 } from "./search-by-type-effectiveness";
@@ -61,7 +60,7 @@ describe("search_pokemon_by_type_effectiveness", () => {
       ["Charizard", HALF],
       ["Blastoise", HALF],
       ["Ninetales", HALF],
-      ["Charizard-Mega-X", QUARTER],
+      ["Mega Charizard X", QUARTER],
     ])("ほのおを %s は %s 倍で受けるので含める", async (name, expected) => {
       expect(await matchedEffectivenessOf({ resistsType: "ほのお" }, name)).toBe(expected);
     });
@@ -124,16 +123,6 @@ describe("search_pokemon_by_type_effectiveness", () => {
     });
   });
 
-  describe("データ", () => {
-    it("pokemon.json のポケモンのタイプはすべて新しい計算機が持っている", () => {
-      for (const entry of championsPokemon) {
-        for (const type of entry.types) {
-          expect(() => toTypeId(type)).not.toThrow();
-        }
-      }
-    });
-  });
-
   describe("名前の解決と結果の形", () => {
     it("英語名と日本語名で同じ結果を返し、条件は英語名で返す", async () => {
       const ja = await search({ resistsType: "ほのお" });
@@ -172,28 +161,22 @@ describe("search_pokemon_by_type_effectiveness", () => {
 
   describe("hasAttackingType (指定タイプの攻撃技を覚える)", () => {
     it("みずの技が変化技のあまごいだけのアブソルは含めず、みずの攻撃技を覚えるカメックスは含める", async () => {
-      const rainDance = movesById.get("raindance");
-      expect(rainDance?.category).toBe("Status");
-      expect(rainDance?.type).toBe("Water");
-      expect(championsLearnsets[toDataId("Absol")]).toContain("raindance");
+      expect(getMoveEntry("Rain-Dance")).toMatchObject({ category: "Status", type: "Water" });
+      expect(getLearnset("Absol")).toContain("Rain-Dance");
 
       const names = await namesOf({ hasAttackingType: "みず" });
       expect(names).not.toContain("Absol");
       expect(names).toContain("Blastoise");
     });
-  });
 
-  describe("hasAttackingMoveOfType", () => {
     it.each([
-      ["Garchomp", "Dragon"],
-      ["Weavile", "Ice"],
-      ["Cinderace", "Fire"],
-    ])("%s は %s の攻撃技を覚える", (name, type) => {
-      expect(hasAttackingMoveOfType(toDataId(name), type)).toBe(true);
-    });
-
-    it("メガシンカ後のフォルムは learnset を持たないため false になる", () => {
-      expect(hasAttackingMoveOfType(toDataId("Starmie-Mega"), "Water")).toBe(false);
+      ["ドラゴン", "Garchomp"],
+      ["こおり", "Weavile"],
+      ["ほのお", "Cinderace"],
+      ["みず", "Mega Starmie"],
+      ["みず", "Wash Rotom"],
+    ])("%s の攻撃技を覚える %s を含める", async (type, name) => {
+      expect(await namesOf({ hasAttackingType: type })).toContain(name);
     });
   });
 });

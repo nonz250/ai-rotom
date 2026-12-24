@@ -1,81 +1,62 @@
 import { MAX_NAME_LENGTH } from "../schemas/party.js";
 
-export interface NameEntry {
+export interface NameEntry<Id extends string = string> {
+  id: Id;
   ja: string;
   en: string;
 }
 
+const DEFAULT_MAX_SUGGESTIONS = 3;
+
 /**
- * データ上の日本語名は全角英数字 (１０まんボルト) と半角英数字 (メガリザードンX) が混在しており、
- * 入力側も半角で書かれることが多いため、照合は NFKC で正規化した表記で行う。
+ * 名前を照合するときの表記。データの名前には ’ があり、入力は ' のことが多い。
+ * 日本語名の数字と英字も、データと入力で全角と半角が食い違う。
  */
-function normalizeJapaneseName(name: string): string {
-  return name.normalize("NFKC");
+export function normalizeName(name: string): string {
+  return name.normalize("NFKC").replaceAll("’", "'");
 }
 
-export class NameResolver {
-  private readonly jaToEn: Map<string, string>;
-  private readonly enToJa: Map<string, string>;
-  private readonly jaNames: string[];
+export class NameResolver<Id extends string = string> {
+  private readonly idByName: ReadonlyMap<string, Id>;
+  private readonly jaByEn: ReadonlyMap<string, string>;
+  private readonly entries: readonly NameEntry<Id>[];
 
-  constructor(entries: NameEntry[]) {
-    this.jaToEn = new Map(
-      entries.map((e) => [normalizeJapaneseName(e.ja), e.en]),
+  constructor(entries: readonly NameEntry<Id>[]) {
+    this.entries = entries;
+    this.idByName = new Map(
+      entries.flatMap(({ id, ja, en }): [string, Id][] => [
+        [normalizeName(ja), id],
+        [normalizeName(en), id],
+      ]),
     );
-    this.enToJa = new Map(entries.map((e) => [e.en, e.ja]));
-    this.jaNames = entries.map((e) => e.ja);
+    this.jaByEn = new Map(entries.map(({ ja, en }) => [en, ja]));
   }
 
-  toEnglish(jaName: string): string | undefined {
-    return this.jaToEn.get(normalizeJapaneseName(jaName));
+  /** 日本語名か英語名から ID を引く。 */
+  findId(name: string): Id | undefined {
+    return this.idByName.get(normalizeName(name));
   }
 
   toJapanese(enName: string): string | undefined {
-    return this.enToJa.get(enName);
+    return this.jaByEn.get(enName);
   }
 
-  hasJapaneseName(jaName: string): boolean {
-    return this.jaToEn.has(normalizeJapaneseName(jaName));
-  }
-
-  hasEnglishName(enName: string): boolean {
-    return this.enToJa.has(enName);
-  }
-
-  suggestSimilar(jaName: string, maxResults: number = 3): string[] {
-    const normalizedInput = normalizeJapaneseName(jaName);
+  suggestSimilar(name: string, maxResults: number = DEFAULT_MAX_SUGGESTIONS): string[] {
+    const normalizedInput = normalizeName(name);
     // NFKC で文字数が増える入力があるため、比較に使う正規化後の長さで判定する。
     if (normalizedInput.length > MAX_NAME_LENGTH) {
       return [];
     }
 
-    const candidates: { name: string; distance: number }[] = [];
-
-    for (const name of this.jaNames) {
-      const distance = levenshteinDistance(
-        normalizedInput,
-        normalizeJapaneseName(name),
-      );
-      candidates.push({ name, distance });
-    }
-
-    return candidates
+    return this.entries
+      .map(({ ja }) => ({
+        name: ja,
+        distance: levenshteinDistance(normalizedInput, normalizeName(ja)),
+      }))
       .sort((a, b) => a.distance - b.distance)
       .slice(0, maxResults)
-      .filter((c) => c.distance <= Math.ceil(jaName.length / 2))
-      .map((c) => c.name);
-  }
-
-  allJapaneseNames(): string[] {
-    return [...this.jaNames];
-  }
-
-  allEnglishNames(): string[] {
-    return [...this.enToJa.keys()];
-  }
-
-  get size(): number {
-    return this.jaToEn.size;
+      .filter((candidate) => candidate.distance <= Math.ceil(name.length / 2))
+      .map((candidate) => candidate.name);
   }
 }
 

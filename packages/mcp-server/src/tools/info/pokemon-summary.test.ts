@@ -1,20 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { calculateStatValue, type StatId } from "@ai-rotom/shared";
-import { championsPokemon, championsTypes, toDataId } from "../../data-store";
-import {
-  buildLearnableMovesProfile,
-  registerPokemonSummaryTool,
-  type PokemonSummaryOutput,
-} from "./pokemon-summary";
+import { registerPokemonSummaryTool, type PokemonSummaryOutput } from "./pokemon-summary";
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
   isError?: boolean;
 }>;
 
-const STAT_IDS: readonly StatId[] = ["hp", "atk", "def", "spa", "spd", "spe"];
-const NO_STAT_POINT = 0;
 const QUADRUPLE = 4;
 const DOUBLE = 2;
 const HALF = 0.5;
@@ -116,37 +108,24 @@ describe("get_pokemon_summary", () => {
 
       expect(derivedStats).toEqual(EXPECTED);
     });
-
-    it("pokemon.json の全ポケモンで、実数値が pokemon.json の種族値から出した値になる", async () => {
-      // 式そのものはガブリアスのテストで仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
-      const mismatches: string[] = [];
-      for (const pokemon of championsPokemon) {
-        const { basic, derivedStats } = await getSummary(pokemon.name);
-        expect(basic.baseStats).toEqual(pokemon.baseStats);
-        for (const stat of STAT_IDS) {
-          const expected = calculateStatValue(stat, pokemon.baseStats[stat], NO_STAT_POINT, null, null);
-          if (derivedStats[stat] !== expected) {
-            mismatches.push(`${pokemon.name} ${stat}: ${derivedStats[stat]} != ${expected}`);
-          }
-        }
-      }
-      expect(mismatches).toEqual([]);
-    });
   });
 
   describe("learnableMoves", () => {
-    const typeJaMap = new Map(championsTypes.map((t) => [t.name, t.nameJa]));
+    it("メガシンカ後の姿も、元のポケモンと同じ集計を返す", async () => {
+      const { learnableMoves } = await getSummary("メガガブリアス");
 
-    it("エースバーンの learnableMoves に Fire の技が含まれる", () => {
-      const profile = buildLearnableMovesProfile(toDataId("Cinderace"), typeJaMap);
-      expect(profile.count).toBeGreaterThan(0);
-      expect(profile.byType.some((t) => t.type === "Fire")).toBe(true);
+      expect(learnableMoves.count).toBeGreaterThan(0);
+      expect(learnableMoves).toEqual((await getSummary("ガブリアス")).learnableMoves);
     });
 
-    it("メガシンカ後のフォルムは learnset を持たないため count が 0 のまま", () => {
-      const profile = buildLearnableMovesProfile(toDataId("Starmie-Mega"), typeJaMap);
-      expect(profile.count).toBe(0);
-      expect(profile.byType).toHaveLength(0);
+    it("覚える技のデータが無いポケモンは 0 件になる", async () => {
+      const { learnableMoves } = await getSummary("ネイティオ");
+
+      expect(learnableMoves).toEqual({
+        count: 0,
+        byType: [],
+        byCategory: { physical: 0, special: 0, status: 0 },
+      });
     });
 
     it("ガブリアスの攻撃技をタイプ別に数え、ドラゴン技とじめん技を含み、変化技はタイプ別に数えない", async () => {

@@ -4,7 +4,7 @@ import { comparePartiesAnalysis } from "./compare-parties";
 
 /**
  * compare_parties のテスト。
- * 実データ (pokemon.json) を用いて、同一パーティ差分ゼロ / 一匹差し替え /
+ * 計算エンジンのデータを用いて、同一パーティ差分ゼロ / 一匹差し替え /
  * タイプ分布・弱点・カバレッジ・素早さ・種族値合計の各差分を検証する。
  */
 

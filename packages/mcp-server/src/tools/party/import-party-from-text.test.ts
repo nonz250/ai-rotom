@@ -9,11 +9,11 @@ import {
 } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
-import { learnsetProvider, toDataId } from "../../data-store.js";
 import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
-import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
+import { resolveMoveId, resolvePokemonId } from "../../name-resolvers.js";
 import type { PartyStoreIO } from "./import-party-from-text.js";
 import {
   registerImportPartyFromTextTool,
@@ -1155,14 +1155,9 @@ describe("AI に見せる入力の例", () => {
       { storeIO: store.io },
     );
     const member = party.members[0]!;
-    const learnable = learnsetProvider.getMoveIds(
-      pokemonNameResolver.toEnglish(member.name)!,
-    );
 
-    const unlearnable = member.moves!.filter(
-      (move) => !learnable.has(toDataId(moveNameResolver.toEnglish(move)!)),
+    expect(getLearnset(resolvePokemonId(member.name))).toEqual(
+      expect.arrayContaining(member.moves!.map((move) => resolveMoveId(move))),
     );
-
-    expect(unlearnable).toEqual([]);
   });
 });

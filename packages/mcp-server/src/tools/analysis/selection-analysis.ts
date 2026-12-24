@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
@@ -16,11 +17,10 @@ import {
   type DamageCalcResult,
   type PriorityMoveInfo,
   type SpeedComparison,
-  UserFacingError,
 } from "@ai-rotom/shared";
-import { movesById, toDataId } from "../../data-store.js";
-import { findPokemonName, moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
-import { calculateAllMoveDamages, resolveSpecifiedMoveNames } from "../../calc/all-moves-damage.js";
+import { movesById } from "../../data-store.js";
+import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
+import { calculateAllMoveDamages, resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -28,7 +28,7 @@ import {
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { damageNotices } from "../../calc/damage-notices.js";
-import { maxTypeMultiplier, type TypeId } from "../../calc/type-matchup.js";
+import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -158,30 +158,21 @@ export function bestDamageEstimate(
   };
 }
 
-/**
- * ポケモンごとの候補技を英名リストに正規化する（日本語 → 英語）。
- */
+/** ポケモンごとの候補技を、ポケモンの ID で引けるようにする。知らない技は先にエラーにする。 */
 function resolveMovesMap(
   moves: Record<string, string[]> | undefined,
-): Map<string, string[]> {
-  const result = new Map<string, string[]>();
-  if (moves === undefined) return result;
-  for (const [pokemonName, moveList] of Object.entries(moves)) {
-    const englishName = findPokemonName(pokemonName);
-    if (englishName === undefined) {
-      throw new UserFacingError(
-        `moves に指定したポケモン「${pokemonName}」が見つかりません。`,
-      );
-    }
-    const id = toDataId(englishName);
-    result.set(id, resolveSpecifiedMoveNames(moveList));
+): Map<PokemonId, string[]> {
+  const result = new Map<PokemonId, string[]>();
+  for (const [pokemonName, moveList] of Object.entries(moves ?? {})) {
+    resolveSpecifiedMoveIds(moveList);
+    result.set(resolvePokemonId(pokemonName, "moves に指定したポケモン"), moveList);
   }
   return result;
 }
 
 function explicitMovesFor(
-  pokemonId: string,
-  movesMap: Map<string, string[]>,
+  pokemonId: PokemonId,
+  movesMap: Map<PokemonId, string[]>,
 ): string[] | undefined {
   const moves = movesMap.get(pokemonId);
   return moves !== undefined && moves.length > 0 ? moves : undefined;
@@ -190,8 +181,8 @@ function explicitMovesFor(
 export function calculateDamageForMatchup(
   attacker: PokemonInput,
   defender: PokemonInput,
-  attackerId: string,
-  movesMap: Map<string, string[]>,
+  attackerId: PokemonId,
+  movesMap: Map<PokemonId, string[]>,
   conditions?: ConditionsInput,
   turnOrder?: TurnOrderInput,
 ): DamageCalcResult[] {
@@ -222,25 +213,22 @@ export function registerSelectionAnalysisTool(
       interface PartyMemberContext {
         input: PokemonInput;
         profile: PokemonProfile;
-        entryId: string;
+        entryId: PokemonId;
         types: readonly TypeId[];
       }
 
       function buildMemberContext(
         input: PokemonInput,
-        partyMoves: Map<string, string[]>,
+        partyMoves: Map<PokemonId, string[]>,
       ): PartyMemberContext {
         const resolved = resolvePokemon(input);
-        resolveSpecifiedMoveNames(input.moves ?? []);
-        const resolvedName = resolved.englishName;
-        const entryId = toDataId(resolvedName);
-        const nameJa =
-          pokemonNameResolver.toJapanese(resolvedName) ?? resolvedName;
+        resolveSpecifiedMoveIds(input.moves ?? []);
+        const { id: entryId, name, nameJa } = resolved.entry;
         const stats = resolved.pokemon.realStats;
 
         const priorityMoves = extractPriorityMoves({
           learnsetMoveIds: candidateMoveIds(
-            resolvedName,
+            entryId,
             explicitMovesFor(entryId, partyMoves) ?? input.moves,
           ),
           resolveMove: (id) => movesById.get(id),
@@ -248,7 +236,7 @@ export function registerSelectionAnalysisTool(
         });
 
         const profile: PokemonProfile = {
-          name: resolvedName,
+          name,
           nameJa,
           types: [...resolved.pokemon.types],
           actualStats: {

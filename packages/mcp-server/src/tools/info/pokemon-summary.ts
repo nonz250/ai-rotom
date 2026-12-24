@@ -1,18 +1,17 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
+import { getLearnset, TYPELESS } from "@nonz250/pokemon-damage-calculator";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
+import { baseStatsTotal, nameInputSchema } from "@ai-rotom/shared";
 import {
-  championsLearnsets,
   championsTypes,
-  movesById,
-  pokemonById,
-  toDataId,
+  getMoveEntry,
+  getTypeEntry,
   type BaseStats,
   type MoveCategory,
   type PokemonEntry,
 } from "../../data-store.js";
-import { abilityNameResolver } from "../../name-resolvers.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
-import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
+import { typeEffectiveness } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** 4 倍超ダメージ扱いになるしきい値 (弱点) */
@@ -45,8 +44,6 @@ interface BasicProfile {
   abilities: string[];
   abilitiesJa: string[];
   weightkg: number;
-  baseSpecies: string | null;
-  otherFormes: string[] | null;
 }
 
 interface DefenseEntry {
@@ -90,52 +87,33 @@ export interface PokemonSummaryOutput {
 }
 
 /**
- * 種族値合計 (BST) を計算する。
- */
-function calculateBst(stats: BaseStats): number {
-  return stats.hp + stats.atk + stats.def + stats.spa + stats.spd + stats.spe;
-}
-
-/**
- * タイプ英名 → 日本語名マップを構築する。
- */
-function buildTypeJaMap(): Map<string, string> {
-  return new Map(championsTypes.map((t) => [t.name, t.nameJa]));
-}
-
-/**
  * 防御相性を算出する。
  * 18 タイプそれぞれからの被ダメージ倍率（2 タイプ複合は掛け合わせ）を返し、
  * 弱点 / 半減 / 無効 に分類する。1.0 は省略する。
  */
-function buildDefensesProfile(
-  defenderTypes: readonly string[],
-  typeJaMap: Map<string, string>,
-): DefensesProfile {
+function buildDefensesProfile(defenderTypes: readonly TypeId[]): DefensesProfile {
   const weaknesses: DefenseEntry[] = [];
   const resistances: DefenseEntry[] = [];
   const immunities: ImmunityEntry[] = [];
 
-  const defenders = defenderTypes.map(toTypeId);
-
   for (const attackerType of championsTypes) {
-    const multiplier = typeEffectiveness(toTypeId(attackerType.name), defenders);
+    const multiplier = typeEffectiveness(attackerType.id, defenderTypes);
 
     if (multiplier === IMMUNITY_MULTIPLIER) {
       immunities.push({
         type: attackerType.name,
-        nameJa: typeJaMap.get(attackerType.name) ?? attackerType.name,
+        nameJa: attackerType.nameJa,
       });
     } else if (multiplier > WEAKNESS_MIN) {
       weaknesses.push({
         type: attackerType.name,
-        nameJa: typeJaMap.get(attackerType.name) ?? attackerType.name,
+        nameJa: attackerType.nameJa,
         multiplier,
       });
     } else if (multiplier < WEAKNESS_MIN) {
       resistances.push({
         type: attackerType.name,
-        nameJa: typeJaMap.get(attackerType.name) ?? attackerType.name,
+        nameJa: attackerType.nameJa,
         multiplier,
       });
     }
@@ -163,10 +141,9 @@ function buildDefensesProfile(
  * - byCategory: 物理 / 特殊 / 変化 の内訳
  */
 export function buildLearnableMovesProfile(
-  pokemonEntryId: string,
-  typeJaMap: Map<string, string>,
+  pokemonId: PokemonId,
 ): LearnableMovesProfile {
-  const learnset = championsLearnsets[pokemonEntryId];
+  const learnset = getLearnset(pokemonId);
   if (learnset === undefined) {
     return {
       count: 0,
@@ -178,18 +155,17 @@ export function buildLearnableMovesProfile(
   let physical = 0;
   let special = 0;
   let status = 0;
-  const typeCountMap = new Map<string, number>();
+  const typeCountMap = new Map<TypeId, number>();
 
   for (const moveId of learnset) {
-    const move = movesById.get(moveId);
-    if (move === undefined) continue;
+    const move = getMoveEntry(moveId);
 
     if (move.category === "Physical") physical += 1;
     else if (move.category === "Special") special += 1;
     else status += 1;
 
     // byType は攻撃技のみ集計
-    if (move.category !== STATUS_CATEGORY) {
+    if (move.category !== STATUS_CATEGORY && move.type !== TYPELESS) {
       typeCountMap.set(move.type, (typeCountMap.get(move.type) ?? 0) + 1);
     }
   }
@@ -198,7 +174,7 @@ export function buildLearnableMovesProfile(
   for (const [type, count] of typeCountMap) {
     byType.push({
       type,
-      nameJa: typeJaMap.get(type) ?? type,
+      nameJa: getTypeEntry(type).nameJa,
       count,
     });
   }
@@ -218,29 +194,18 @@ export function buildLearnableMovesProfile(
 /**
  * 基本プロファイルを構築する。
  */
-function buildBasicProfile(
-  entry: PokemonEntry,
-  typeJaMap: Map<string, string>,
-): BasicProfile {
-  const nameJa = entry.nameJa ?? entry.name;
-  const typesJa = entry.types.map((t) => typeJaMap.get(t) ?? t);
-  const abilitiesJa = entry.abilities.map(
-    (a) => abilityNameResolver.toJapanese(a) ?? a,
-  );
-
+function buildBasicProfile(entry: PokemonEntry): BasicProfile {
   return {
     id: entry.id,
     name: entry.name,
-    nameJa,
+    nameJa: entry.nameJa,
     types: [...entry.types],
-    typesJa,
+    typesJa: entry.types.map((type) => getTypeEntry(type).nameJa),
     baseStats: { ...entry.baseStats },
-    bst: calculateBst(entry.baseStats),
+    bst: baseStatsTotal(entry.baseStats),
     abilities: [...entry.abilities],
-    abilitiesJa,
+    abilitiesJa: [...entry.abilitiesJa],
     weightkg: entry.weightkg,
-    baseSpecies: entry.baseSpecies,
-    otherFormes: entry.otherFormes !== null ? [...entry.otherFormes] : null,
   };
 }
 
@@ -248,15 +213,9 @@ export function registerPokemonSummaryTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
       const resolved = resolvePokemon({ name: args.name });
-      const entry = pokemonById.get(toDataId(resolved.englishName));
-      if (entry === undefined) {
-        throw new UserFacingError(`ポケモン「${args.name}」のデータが見つかりません。`);
-      }
-      const typeJaMap = buildTypeJaMap();
-
-      const basic = buildBasicProfile(entry, typeJaMap);
-      const defenses = buildDefensesProfile(entry.types, typeJaMap);
-      const learnableMoves = buildLearnableMovesProfile(entry.id, typeJaMap);
+      const basic = buildBasicProfile(resolved.entry);
+      const defenses = buildDefensesProfile(resolved.entry.types);
+      const learnableMoves = buildLearnableMovesProfile(resolved.entry.id);
       const derivedStats = realStatsOf(resolved);
 
       const output: PokemonSummaryOutput = {

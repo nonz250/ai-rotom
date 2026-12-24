@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MIN_CURRENT_HP } from "@ai-rotom/shared";
 import {
-  assertValidPokemonInput,
-  hasEnginePokemon,
   resolveConditions,
-  resolveMove,
   resolvePokemon,
 } from "./damage-input";
 
@@ -12,31 +9,11 @@ import {
 const GARCHOMP_MAX_HP = 183;
 const MEGA_GARCHOMP_ATTACK = 190;
 
-describe("resolveMove", () => {
-  it("日本語名と英語名のどちらでも同じ技を指す", () => {
-    expect(resolveMove("じしん").id).toBe(resolveMove("Earthquake").id);
-  });
-
-  it("全角英数字を含む日本語名を半角で書いても引ける", () => {
-    expect(resolveMove("10まんボルト")).toEqual({ englishName: "Thunderbolt", id: "Thunderbolt" });
-  });
-
-  it("データにない技は類似候補を添えてエラーにする", () => {
-    expect(() => resolveMove("じしんx")).toThrow("技「じしんx」が見つかりません。 もしかして: じしん");
-  });
-
-  it("データにはあるがチャンピオンズで使えない技は未対応のエラーにする", () => {
-    expect(() => resolveMove("たいあたり")).toThrow(
-      "技「たいあたり」は計算エンジンが未対応のため計算できません。この技を除いて呼び出してください。",
-    );
-  });
-});
-
 describe("resolvePokemon", () => {
   it("省略した性格・SP・ランクを、まじめ・無振り・ランク 0 として組み立てる", () => {
-    const { englishName, build, pokemon } = resolvePokemon({ name: "ガブリアス" });
+    const { entry, build, pokemon } = resolvePokemon({ name: "ガブリアス" });
 
-    expect(englishName).toBe("Garchomp");
+    expect(entry.id).toBe("Garchomp");
     expect(build.natureId).toBe("Serious");
     expect(build.sp).toEqual({ h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 });
     expect(pokemon.realStats.h).toBe(GARCHOMP_MAX_HP);
@@ -44,10 +21,9 @@ describe("resolvePokemon", () => {
     expect(pokemon.currentHp).toBeUndefined();
   });
 
-  it("性格を ai-rotom のデータの英語名に解決し、省略したときはまじめにする", () => {
-    expect(resolvePokemon({ name: "ガブリアス", nature: "ひかえめ" }).natureEnglishName).toBe("Modest");
-    expect(resolvePokemon({ name: "ガブリアス", nature: "Adamant" }).natureEnglishName).toBe("Adamant");
-    expect(resolvePokemon({ name: "ガブリアス" }).natureEnglishName).toBe("Serious");
+  it("性格を日本語名でも英語名でも受け付ける", () => {
+    expect(resolvePokemon({ name: "ガブリアス", nature: "ひかえめ" }).build.natureId).toBe("Modest");
+    expect(resolvePokemon({ name: "ガブリアス", nature: "Adamant" }).build.natureId).toBe("Adamant");
   });
 
   it("evs と boosts を計算エンジンの能力の並びに移す", () => {
@@ -76,17 +52,21 @@ describe("resolvePokemon", () => {
     expect(pokemon.itemId).toBe("Life-Orb");
   });
 
-  it("計算エンジンが持たない特性は、効果を無視して計算せず未対応のエラーにする", () => {
-    expect(() => resolvePokemon({ name: "ガブリアス", ability: "いろめがね" })).toThrow(
-      "特性「いろめがね」は計算エンジンが未対応のため計算できません。",
-    );
+  it.each([
+    [{ name: "ガブリアスx" }, "ポケモン「ガブリアスx」が見つかりません。"],
+    [{ name: "ガブリアス", nature: "でたらめ" }, "性格「でたらめ」が見つかりません。"],
+    [{ name: "ガブリアス", ability: "でたらめ" }, "特性「でたらめ」が見つかりません。"],
+    [{ name: "ガブリアス", ability: "いろめがね" }, "特性「いろめがね」が見つかりません。"],
+    [{ name: "ガブリアス", item: "でたらめ" }, "持ち物「でたらめ」が見つかりません。"],
+  ])("チャンピオンズに無い名前は、無視して計算せずエラーにする (%o)", (input, message) => {
+    expect(() => resolvePokemon(input)).toThrow(message);
   });
 
   it.each([
     ["ビビヨン(ファンシーなもよう)", "Vivillon"],
-    ["カエンジシ", "Pyroar-Male"],
+    ["Pyroar", "Pyroar-Male"],
     ["メガシャリタツ(そったすがた)", "Mega-Tatsugiri"],
-  ])("計算エンジンが分けて持たない見た目だけのフォルム %s を %s として計算する", (name, expected) => {
+  ])("以前の名前 %s を %s として計算する", (name, expected) => {
     expect(resolvePokemon({ name }).pokemon.pokemonId).toBe(expected);
   });
 
@@ -100,6 +80,7 @@ describe("resolvePokemon", () => {
 
   it.each([
     ["イッカネズミ(3びきかぞく)", "Maushold"],
+    ["Maushold", "Maushold"],
     ["イッカネズミ(4ひきかぞく)", "Maushold-Family-of-Four"],
   ])("重さが違うイッカネズミの %s を、もう一方と取り違えずに %s として計算する", (name, expected) => {
     expect(resolvePokemon({ name }).pokemon.pokemonId).toBe(expected);
@@ -142,57 +123,26 @@ describe("resolvePokemon", () => {
     );
   });
 
-  it("最大 HP を超える残り HP は満タンに丸めずエラーにする", () => {
-    expect(() => resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 })).toThrow(
-      `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`,
-    );
-  });
-});
-
-describe("hasEnginePokemon", () => {
-  it("計算エンジンが持つポケモンは true を返す", () => {
-    expect(hasEnginePokemon("Garchomp")).toBe(true);
-  });
-
-  it("計算エンジンが分けずに持つ見た目だけのフォルムは、対応するフォルムで見て true を返す", () => {
-    expect(hasEnginePokemon("Vivillon-Fancy")).toBe(true);
-  });
-
-  it("計算エンジンにない名前は false を返す", () => {
-    expect(hasEnginePokemon("NotAPokemon")).toBe(false);
-  });
-});
-
-describe("assertValidPokemonInput", () => {
-  it("計算エンジンが持たない特性でも、データにある特性ならエラーにしない", () => {
-    expect(() => assertValidPokemonInput({ name: "ガブリアス", ability: "いろめがね" })).not.toThrow();
-  });
-
-  it.each([
-    [{ name: "ガブリアスx" }, "ポケモン「ガブリアスx」が見つかりません。"],
-    [{ name: "ガブリアス", nature: "でたらめ" }, "性格「でたらめ」が見つかりません。"],
-    [{ name: "ガブリアス", ability: "でたらめ" }, "特性「でたらめ」が見つかりません。"],
-    [{ name: "ガブリアス", item: "でたらめ" }, "持ち物「でたらめ」が見つかりません。"],
-    [{ name: "ガブリアス", status: "confusion" }, "状態異常「confusion」が見つかりません。"],
-  ])("データにない名前や知らない状態異常はエラーにする (%o)", (input, message) => {
-    expect(() => assertValidPokemonInput(input)).toThrow(message);
-  });
-
-  it("残り HP は 1 から、HP の SP を含めた最大 HP までを受け付ける", () => {
+  it("最大 HP には HP の能力ポイントを含める", () => {
     const HP_STAT_POINT = 32;
-    const maxHpWithStatPoint = GARCHOMP_MAX_HP + HP_STAT_POINT;
-    expect(() => assertValidPokemonInput({ name: "ガブリアス", currentHp: MIN_CURRENT_HP })).not.toThrow();
-    expect(() =>
-      assertValidPokemonInput({ name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp: maxHpWithStatPoint }),
-    ).not.toThrow();
-    expect(() =>
-      assertValidPokemonInput({ name: "ガブリアス", evs: { hp: HP_STAT_POINT }, currentHp: maxHpWithStatPoint + 1 }),
-    ).toThrow(`ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${maxHpWithStatPoint} 以下の整数で指定してください。`);
+    const maxHp = GARCHOMP_MAX_HP + HP_STAT_POINT;
+    const evs = { hp: HP_STAT_POINT };
+
+    expect(resolvePokemon({ name: "ガブリアス", evs, currentHp: maxHp }).pokemon.currentHp).toBe(maxHp);
+    expect(() => resolvePokemon({ name: "ガブリアス", evs, currentHp: maxHp + 1 })).toThrow(
+      `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${maxHp} 以下の整数で指定してください。`,
+    );
   });
 
   it("0 以下の残り HP はエラーにする", () => {
-    expect(() => assertValidPokemonInput({ name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 })).toThrow(
+    expect(() => resolvePokemon({ name: "ガブリアス", currentHp: MIN_CURRENT_HP - 1 })).toThrow(
       "ガブリアス の残り HP (currentHp)",
+    );
+  });
+
+  it("最大 HP を超える残り HP は満タンに丸めずエラーにする", () => {
+    expect(() => resolvePokemon({ name: "ガブリアス", currentHp: GARCHOMP_MAX_HP + 1 })).toThrow(
+      `ガブリアス の残り HP (currentHp) は ${MIN_CURRENT_HP} 以上 ${GARCHOMP_MAX_HP} 以下の整数で指定してください。`,
     );
   });
 });

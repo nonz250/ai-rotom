@@ -321,7 +321,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 describe("calculate_damage_single の計算できない入力", () => {
   it.each([
     [{ moveName: "カウンター" }, "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
-    [{ moveName: "たいあたり" }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ moveName: "たいあたり" }, "技「たいあたり」が見つかりません。"],
     [{ moveName: "つるぎのまい" }, "技「つるぎのまい」は変化技のためダメージを計算できません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ attacker: { name: "ガブリアス", status: "foo" } }, "状態異常「foo」が見つかりません。"],
@@ -477,7 +477,7 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
   });
 
   it.each([
-    [{ attacker: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ attacker: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしんx"] } }, "技「じしんx」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしん"], status: "foo" } }, "状態異常「foo」が見つかりません。"],
@@ -576,7 +576,7 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」が見つかりません。"],
   ])("計算できない入力は、対面を除いた結果にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler("calculate_damage_party_matchup")({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],

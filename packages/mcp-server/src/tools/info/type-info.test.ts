@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TYPE_NAMES } from "@ai-rotom/shared";
-import { toTypeId } from "../../calc/type-matchup";
-import { championsTypes, typesById } from "../../data-store";
+import { championsTypes } from "../../data-store";
 import { registerTypeInfoTool, type TypeInfoOutput } from "./type-info";
 
 const POKEMON_TYPE_COUNT = 18;
@@ -39,28 +38,10 @@ async function getTypeInfo(type: string): Promise<TypeInfoOutput> {
   return JSON.parse(res.content[0].text);
 }
 
-describe("get_type_info logic", () => {
-  describe("データ取得", () => {
-    it("types.json に 18 タイプが含まれる", () => {
-      expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
-    });
-
-    it("shared の TYPE_NAMES は types.json のタイプ名と同じ集合である", () => {
-      expect([...TYPE_NAMES].sort()).toEqual(championsTypes.map((type) => type.name).sort());
-    });
-
-    it("types.json のタイプはすべて新しい計算機が持っている", () => {
-      for (const type of championsTypes) {
-        expect(() => toTypeId(type.name)).not.toThrow();
-      }
-    });
-
-    it("英語名小文字から typesById で引ける", () => {
-      const entry = typesById.get("fire");
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Fire");
-      expect(entry!.nameJa).toBe("ほのお");
-    });
+describe("get_type_info", () => {
+  it("shared の TYPE_NAMES は、計算エンジンの 18 タイプと同じになる", () => {
+    expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
+    expect([...TYPE_NAMES].sort()).toEqual(championsTypes.map((type) => type.name).sort());
   });
 
   describe("名前の解決", () => {

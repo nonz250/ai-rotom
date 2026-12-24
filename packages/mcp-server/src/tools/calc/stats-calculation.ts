@@ -3,10 +3,8 @@ import {
   nameInputSchema,
   MAX_STAT_POINT_TOTAL,
   evsSchema,
-  UserFacingError,
 } from "@ai-rotom/shared";
-import { natureNameResolver } from "../../name-resolvers.js";
-import { pokemonById, toDataId, type BaseStats } from "../../data-store.js";
+import { getNatureEntry, type BaseStats } from "../../data-store.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -57,27 +55,17 @@ export function registerStatsCalculationTool(server: McpServer): void {
         };
 
         const resolved = resolvePokemon({ name: args.name, nature: args.nature, evs });
-        const entry = pokemonById.get(toDataId(resolved.englishName));
-
-        if (entry === undefined) {
-          throw new UserFacingError(
-            `ポケモン「${args.name}」のデータが見つかりません。`,
-          );
-        }
-
-        const natureEn = resolved.natureEnglishName;
-        const nameJa = entry.nameJa ?? entry.name;
-        const natureJa =
-          natureNameResolver.toJapanese(natureEn) ?? natureEn;
+        const { entry } = resolved;
+        const nature = getNatureEntry(resolved.build.natureId);
 
         const used =
           evs.hp + evs.atk + evs.def + evs.spa + evs.spd + evs.spe;
 
         const output: StatsOutput = {
           name: entry.name,
-          nameJa,
-          nature: natureEn,
-          natureJa,
+          nameJa: entry.nameJa,
+          nature: nature.name,
+          natureJa: nature.nameJa,
           baseStats: { ...entry.baseStats },
           evs,
           actualStats: realStatsOf(resolved),
