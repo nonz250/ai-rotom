@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import { championsLearnsets, movesById, toDataId } from "../../data-store.js";
-import { pokemonNameResolver } from "../../name-resolvers.js";
+import { pokemonNameResolver, resolvePokemonName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -32,24 +32,6 @@ export interface LearnsetMoveEntry {
 }
 
 /**
- * ポケモン名を英語に解決する。日本語名・英語名どちらでも受け付ける。
- */
-function resolvePokemonNameEn(input: string): string {
-  const fromJa = pokemonNameResolver.toEnglish(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (pokemonNameResolver.hasEnglishName(input)) {
-    return input;
-  }
-
-  const suggestions = pokemonNameResolver.suggestSimilar(input);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`ポケモン「${input}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
  * 技 ID から出力用の英語名・日本語名ペアを組み立てる。
  * チャンピオンズデータに存在しない ID はフォールバックで ID をそのまま英語名に使い、ja は null とする。
  */
@@ -64,7 +46,7 @@ function buildLearnsetMoveEntry(moveId: string): LearnsetMoveEntry {
 export function registerLearnsetTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolvePokemonNameEn(args.name);
+      const englishName = resolvePokemonName(args.name);
       const pokemonId = toDataId(englishName);
       const moveIds = championsLearnsets[pokemonId];
 

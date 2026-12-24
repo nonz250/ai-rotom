@@ -7,7 +7,7 @@ import {
   pokemonById,
   toDataId,
 } from "../../data-store.js";
-import { moveNameResolver } from "../../name-resolvers.js";
+import { resolveMoveName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -40,29 +40,10 @@ export interface SearchPokemonByMoveOutput {
   pokemon: MoveSearchResultPokemon[];
 }
 
-/**
- * 技名を英語に解決する。日本語名・英語名どちらも受け付ける。
- * 名前辞書に存在してもチャンピオンズで使用できない技は movesById が undefined を返すのでエラー。
- */
-function resolveMoveNameEn(input: string): string {
-  const fromJa = moveNameResolver.toEnglish(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (moveNameResolver.hasEnglishName(input)) {
-    return input;
-  }
-
-  const suggestions = moveNameResolver.suggestSimilar(input);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`技「${input}」が見つかりません。${suggestionMessage}`);
-}
-
 export function registerSearchByMoveTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveMoveNameEn(args.moveName);
+      const englishName = resolveMoveName(args.moveName);
       const moveId = toDataId(englishName);
       const moveEntry = movesById.get(moveId);
 

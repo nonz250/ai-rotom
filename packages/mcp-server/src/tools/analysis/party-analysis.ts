@@ -9,9 +9,8 @@ import {
   UserFacingError,
 } from "@ai-rotom/shared";
 import type { TypeMultiplier } from "@ai-rotom/shared";
-import { abilityNameResolver } from "../../name-resolvers.js";
+import { findAbilityName, resolvePokemonName } from "../../name-resolvers.js";
 import { pokemonById, toDataId } from "../../data-store.js";
-import { resolvePokemonName } from "../../calc/damage-input.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -45,21 +44,6 @@ export interface PartyAnalysisOutput {
   members: MemberAnalysis[];
   teamWeaknesses: Record<string, TeamWeaknessEntry>;
   uncoveredTypes: string[];
-}
-
-/**
- * 日本語・英語のどちらの名前でも英語名に解決する。
- * 未知の名前は undefined を返し、呼び出し側で silent ignore する。
- */
-function resolveOptionalName(
-  resolver: typeof abilityNameResolver,
-  name: string | undefined,
-): string | undefined {
-  if (name === undefined) return undefined;
-  const english = resolver.toEnglish(name);
-  if (english !== undefined) return english;
-  if (resolver.hasEnglishName(name)) return name;
-  return undefined;
 }
 
 /**
@@ -103,10 +87,8 @@ export function registerPartyAnalysisTool(server: McpServer): void {
           const types = [...entry.types];
           memberTypesList.push(types);
 
-          const resolvedAbility = resolveOptionalName(
-            abilityNameResolver,
-            member.ability,
-          );
+          const resolvedAbility =
+            member.ability === undefined ? undefined : findAbilityName(member.ability);
 
           const { weaknesses, resistances, immunities } =
             classifyPokemonTypeMatchups(types, typeChart, {

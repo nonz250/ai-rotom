@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
+import { UserFacingError } from "@ai-rotom/shared";
 import { abilitiesById, toDataId } from "./data-store";
-import { abilityNameResolver, itemNameResolver } from "./name-resolvers";
+import {
+  abilityNameResolver,
+  findAbilityName,
+  findPokemonName,
+  itemNameResolver,
+  resolveAbilityName,
+  resolveItemName,
+  resolveMoveName,
+  resolveNatureName,
+  resolvePokemonName,
+  resolveTypeName,
+} from "./name-resolvers";
 
 describe("abilityNameResolver", () => {
   it.each([
@@ -88,5 +100,111 @@ describe("itemNameResolver", () => {
 
   it("知らない持ち物名は undefined を返す", () => {
     expect(itemNameResolver.toEnglish("ないアイテム")).toBeUndefined();
+  });
+});
+
+describe("resolvePokemonName", () => {
+  it.each([
+    ["ガブリアス", "Garchomp"],
+    ["Garchomp", "Garchomp"],
+    ["メガリザードンX", "Charizard-Mega-X"],
+    ["メガリザードンＸ", "Charizard-Mega-X"],
+  ])("日本語名でも英語名でも、全角でも半角でも引ける (%s)", (name, expected) => {
+    expect(resolvePokemonName(name)).toBe(expected);
+  });
+
+  it("名前を打ち間違えると、似た名前を添えてエラーにする", () => {
+    expect(() => resolvePokemonName("ガブリヤス")).toThrow(
+      /^ポケモン「ガブリヤス」が見つかりません。 もしかして: .*ガブリアス/,
+    );
+  });
+
+  it.each(["", "zzzzzzzzzzzz"])("似た名前がなければ、候補を付けずにエラーにする (%j)", (name) => {
+    expect(() => resolvePokemonName(name)).toThrow(
+      new UserFacingError(`ポケモン「${name}」が見つかりません。`),
+    );
+  });
+
+  it("呼び出し側が渡した呼び名でエラーにする", () => {
+    expect(() => resolvePokemonName("zzzzzzzzzzzz", "ブロック 2: ポケモン名")).toThrow(
+      new UserFacingError("ブロック 2: ポケモン名「zzzzzzzzzzzz」が見つかりません。"),
+    );
+  });
+});
+
+describe("findPokemonName", () => {
+  it("日本語名と英語名を引き、知らない名前はエラーにせず undefined を返す", () => {
+    expect(findPokemonName("ガブリアス")).toBe("Garchomp");
+    expect(findPokemonName("Garchomp")).toBe("Garchomp");
+    expect(findPokemonName("ガブリヤス")).toBeUndefined();
+  });
+});
+
+describe("resolveMoveName", () => {
+  it.each([
+    ["じしん", "Earthquake"],
+    ["Earthquake", "Earthquake"],
+    ["１０まんボルト", "Thunderbolt"],
+    ["10まんボルト", "Thunderbolt"],
+  ])("日本語名でも英語名でも、全角でも半角でも引ける (%s)", (name, expected) => {
+    expect(resolveMoveName(name)).toBe(expected);
+  });
+
+  it("名前を打ち間違えると、似た名前を添えてエラーにする", () => {
+    expect(() => resolveMoveName("じしんx")).toThrow(
+      /^技「じしんx」が見つかりません。 もしかして: .*じしん/,
+    );
+  });
+
+  it("似た名前がなければ、候補を付けずにエラーにする", () => {
+    expect(() => resolveMoveName("zzzzzzzzzzzz")).toThrow(
+      new UserFacingError("技「zzzzzzzzzzzz」が見つかりません。"),
+    );
+  });
+});
+
+describe("resolveAbilityName / resolveItemName / resolveNatureName", () => {
+  it.each([
+    { resolve: resolveAbilityName, nameJa: "さめはだ", name: "Rough Skin", typo: "さめはた", label: "特性" },
+    { resolve: resolveItemName, nameJa: "いのちのたま", name: "Life Orb", typo: "いのちのたな", label: "持ち物" },
+    { resolve: resolveNatureName, nameJa: "いじっぱり", name: "Adamant", typo: "いじっぱい", label: "性格" },
+  ])("$label は日本語名でも英語名でも引け、見つからなければエラーにする", ({
+    resolve,
+    nameJa,
+    name,
+    typo,
+    label,
+  }) => {
+    expect(resolve(nameJa)).toBe(name);
+    expect(resolve(name)).toBe(name);
+    expect(() => resolve(typo)).toThrow(
+      new RegExp(`^${label}「${typo}」が見つかりません。 もしかして: .*${nameJa}`),
+    );
+    expect(() => resolve("zzzzzzzzzzzz")).toThrow(
+      new UserFacingError(`${label}「zzzzzzzzzzzz」が見つかりません。`),
+    );
+  });
+});
+
+describe("findAbilityName", () => {
+  it("日本語名と英語名を引き、知らない名前はエラーにせず undefined を返す", () => {
+    expect(findAbilityName("さめはだ")).toBe("Rough Skin");
+    expect(findAbilityName("Rough Skin")).toBe("Rough Skin");
+    expect(findAbilityName("さめはた")).toBeUndefined();
+  });
+});
+
+describe("resolveTypeName", () => {
+  it.each(["ほのお", "Fire", "fire", "FIRE"])(
+    "日本語名でも、大文字と小文字の違う英語名でも引ける (%s)",
+    (name) => {
+      expect(resolveTypeName(name)).toBe("Fire");
+    },
+  );
+
+  it.each(["", "ステラ", "ほのう"])("ないタイプは、候補を付けずにエラーにする (%j)", (name) => {
+    expect(() => resolveTypeName(name)).toThrow(
+      new UserFacingError(`タイプ「${name}」が見つかりません。`),
+    );
   });
 });

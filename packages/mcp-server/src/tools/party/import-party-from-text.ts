@@ -10,13 +10,16 @@ import {
   UserFacingError,
 } from "@ai-rotom/shared";
 import type { Party, PartiesFile, PartyMember } from "@ai-rotom/shared";
-import { NameResolver } from "@ai-rotom/shared";
 import {
-  abilityNameResolver,
-  itemNameResolver,
-  moveNameResolver,
-  natureNameResolver,
-  pokemonNameResolver,
+  ABILITY_LABEL,
+  ITEM_LABEL,
+  MOVE_LABEL,
+  NATURE_LABEL,
+  resolveAbilityName,
+  resolveItemName,
+  resolveMoveName,
+  resolveNatureName,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import {
   loadPartiesFile,
@@ -97,46 +100,21 @@ interface ImportInput {
   memo?: string;
 }
 
-/**
- * NameResolver の既知名 (日英どちらでも) として存在するかを判定する。
- * 未知の場合は類似候補付きのメッセージを投げる。
- */
-function assertKnownName(
-  resolver: NameResolver,
-  name: string,
-  label: string,
-  blockNumber: number,
-): void {
-  if (resolver.hasJapaneseName(name) || resolver.hasEnglishName(name)) {
-    return;
-  }
-  const suggestions = resolver.suggestSimilar(name, 3);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(
-    `ブロック ${blockNumber}: ${label}「${name}」が見つかりません。${suggestionMessage}`,
-  );
-}
-
-/**
- * PartyMember の各名前フィールドを NameResolver で検証する。
- * 未知名があれば該当ブロックのエラーとして throw。
- */
+/** 知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
 function validateMemberNames(member: PartyMember, blockNumber: number): void {
-  assertKnownName(pokemonNameResolver, member.name, "ポケモン名", blockNumber);
+  const labelOf = (label: string): string => `ブロック ${blockNumber}: ${label}`;
+  resolvePokemonName(member.name, labelOf("ポケモン名"));
   if (member.nature !== undefined) {
-    assertKnownName(natureNameResolver, member.nature, "性格", blockNumber);
+    resolveNatureName(member.nature, labelOf(NATURE_LABEL));
   }
   if (member.ability !== undefined) {
-    assertKnownName(abilityNameResolver, member.ability, "特性", blockNumber);
+    resolveAbilityName(member.ability, labelOf(ABILITY_LABEL));
   }
   if (member.item !== undefined) {
-    assertKnownName(itemNameResolver, member.item, "持ち物", blockNumber);
+    resolveItemName(member.item, labelOf(ITEM_LABEL));
   }
-  if (member.moves !== undefined) {
-    for (const move of member.moves) {
-      assertKnownName(moveNameResolver, move, "技", blockNumber);
-    }
+  for (const move of member.moves ?? []) {
+    resolveMoveName(move, labelOf(MOVE_LABEL));
   }
 }
 

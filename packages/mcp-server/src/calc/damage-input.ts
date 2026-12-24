@@ -26,11 +26,21 @@ import type {
 import { calculateStatValue, MIN_CURRENT_HP, UserFacingError } from "@ai-rotom/shared";
 import type { ConditionsInput, NameResolver, PokemonInput } from "@ai-rotom/shared";
 import {
+  ABILITY_LABEL,
   abilityNameResolver,
+  ITEM_LABEL,
   itemNameResolver,
+  MOVE_LABEL,
   moveNameResolver,
+  NATURE_LABEL,
   natureNameResolver,
+  POKEMON_LABEL,
   pokemonNameResolver,
+  resolveAbilityName,
+  resolveEnglishName,
+  resolveItemName,
+  resolveNatureName,
+  resolvePokemonName,
 } from "../name-resolvers.js";
 import { championsConditions, pokemonById, toDataId, type BaseStats } from "../data-store.js";
 
@@ -82,29 +92,11 @@ function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]
   return undefined;
 }
 
-const MOVE_LABEL = "技";
-const POKEMON_LABEL = "ポケモン";
-const NATURE_LABEL = "性格";
-const ABILITY_LABEL = "特性";
-const ITEM_LABEL = "持ち物";
-
 function unsupportedError(label: string, name: string): UserFacingError {
   const retryMessage = label === MOVE_LABEL ? "この技を除いて呼び出してください。" : "";
   return new UserFacingError(
     `${label}「${name}」は計算エンジンが未対応のため計算できません。${retryMessage}`,
   );
-}
-
-function resolveEnglishName(resolver: NameResolver, name: string, label: string): string {
-  const englishName =
-    resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
-  if (englishName === undefined) {
-    const suggestions = resolver.suggestSimilar(name);
-    const suggestionMessage =
-      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-    throw new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
-  }
-  return englishName;
 }
 
 /** ai-rotom のデータの英語名から、計算エンジンの ID を引く。計算エンジンが持たなければ undefined。 */
@@ -142,16 +134,6 @@ function resolveName<T extends string>(
     throw unsupportedError(label, name);
   }
   return { englishName, id };
-}
-
-/** ポケモン名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
-export function resolvePokemonName(name: string): string {
-  return resolveEnglishName(pokemonNameResolver, name, POKEMON_LABEL);
-}
-
-/** 技名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
-export function resolveMoveName(name: string): string {
-  return resolveEnglishName(moveNameResolver, name, MOVE_LABEL);
 }
 
 export function resolveMove(name: string): { englishName: string; id: MoveId } {
@@ -239,13 +221,13 @@ function assertCurrentHpInRange(input: PokemonInput, maxHp: number): void {
  * ポケモンの入力の名前・状態異常・残り HP を、ai-rotom のデータだけで確かめる。計算エンジンが持つかは見ない。
  */
 export function assertValidPokemonInput(input: PokemonInput): void {
-  const englishName = resolveEnglishName(pokemonNameResolver, input.name, POKEMON_LABEL);
-  resolveEnglishName(natureNameResolver, input.nature ?? DEFAULT_NATURE, NATURE_LABEL);
+  const englishName = resolvePokemonName(input.name);
+  resolveNatureName(input.nature ?? DEFAULT_NATURE);
   if (input.ability !== undefined) {
-    resolveEnglishName(abilityNameResolver, input.ability, ABILITY_LABEL);
+    resolveAbilityName(input.ability);
   }
   if (input.item !== undefined) {
-    resolveEnglishName(itemNameResolver, input.item, ITEM_LABEL);
+    resolveItemName(input.item);
   }
   resolveStatus(input.status);
   const entry = pokemonById.get(toDataId(englishName));

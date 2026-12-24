@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import { movesById, toDataId } from "../../data-store.js";
-import { moveNameResolver } from "../../name-resolvers.js";
+import { resolveMoveName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -35,25 +35,6 @@ export interface MoveInfoOutput {
 }
 
 /**
- * 技名を英語に解決する。日本語名・英語名どちらでも受け付ける。
- * 名前変換辞書には登録されているがチャンピオンズで使えない技の場合はエラー。
- */
-function resolveMoveNameEn(input: string): string {
-  const fromJa = moveNameResolver.toEnglish(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (moveNameResolver.hasEnglishName(input)) {
-    return input;
-  }
-
-  const suggestions = moveNameResolver.suggestSimilar(input);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`技「${input}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
  * 変化技（Status）の威力は 0 だが、ユーザー側では null の方が意図が明確なので変換する。
  */
 function normalizeBasePower(category: MoveCategory, basePower: number): number | null {
@@ -66,7 +47,7 @@ function normalizeBasePower(category: MoveCategory, basePower: number): number |
 export function registerMoveInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveMoveNameEn(args.name);
+      const englishName = resolveMoveName(args.name);
       const moveId = toDataId(englishName);
       const entry = movesById.get(moveId);
 

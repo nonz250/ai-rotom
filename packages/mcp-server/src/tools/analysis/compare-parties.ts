@@ -20,7 +20,8 @@ import {
   type PokemonEntry,
 } from "../../data-store.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-import { resolvePokemon, resolvePokemonName } from "../../calc/damage-input.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
+import { resolvePokemonName } from "../../name-resolvers.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 

@@ -24,9 +24,10 @@ import {
 } from "../../data-store.js";
 import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
 import {
-  abilityNameResolver,
-  moveNameResolver,
+  findAbilityName,
   pokemonNameResolver,
+  resolveMoveName,
+  resolvePokemonName,
 } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -141,29 +142,6 @@ export interface PartyCoverageOutput {
 }
 
 /**
- * 技名を英語名に解決する。日本語名・英語名どちらでも受け付ける。
- * 未知の名前は類似サジェスト付きでエラーを throw する。
- *
- * `resolvePokemonEntry` と同様の方針で、未知名は silent skip せずに
- * 呼び出し側へエラーとして伝える（silent skip だと「指定 moves が
- * 0 件 → 全タイプ uncovered」のような不可視バグを引き起こすため）。
- */
-function resolveMoveEnglishName(name: string): string {
-  const fromJa = moveNameResolver.toEnglish(name);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (moveNameResolver.hasEnglishName(name)) {
-    return name;
-  }
-
-  const suggestions = moveNameResolver.suggestSimilar(name);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`技「${name}」が見つかりません。${suggestionMessage}`);
-}
-
-/**
  * 1 メンバー分の「覚えている攻撃技 ID」を取得する。
  * moves 指定があればそれを使い、未指定時は learnset から category !== Status の技を全て拾う。
  */
@@ -174,7 +152,8 @@ function resolveAttackingMoveIds(
   if (explicitMoves !== undefined) {
     const result: MoveEntry[] = [];
     for (const moveName of explicitMoves) {
-      const englishName = resolveMoveEnglishName(moveName);
+      // 知らない技を黙って外すと、技の指定が 0 件になり、すべてのタイプに抜群を取れないと誤って返す。
+      const englishName = resolveMoveName(moveName);
       const moveId = toDataId(englishName);
       const move = movesById.get(moveId);
       if (move !== undefined && move.category !== STATUS_CATEGORY) {
@@ -201,42 +180,10 @@ function resolveAttackingMoveIds(
 }
 
 /**
- * 日本語・英語のどちらの名前でも英語名に解決する。
- * 未知の名前は undefined を返し、呼び出し側で silent ignore する。
- *
- * 未知の特性文字列でエラーにしないのは、party_coverage が
- * 「構築入力を緩く受け取る」UX を取っているため。
- * 未知の特性は単に override なし扱いとする。
- */
-function resolveOptionalName(
-  resolver: typeof abilityNameResolver,
-  name: string | undefined,
-): string | undefined {
-  if (name === undefined) return undefined;
-  const english = resolver.toEnglish(name);
-  if (english !== undefined) return english;
-  if (resolver.hasEnglishName(name)) return name;
-  return undefined;
-}
-
-/**
  * ポケモン名を pokemon.json のエントリに解決する。
  */
 function resolvePokemonEntry(name: string): PokemonEntry {
-  const englishName =
-    pokemonNameResolver.toEnglish(name) ??
-    (pokemonNameResolver.hasEnglishName(name) ? name : null);
-
-  if (englishName === null) {
-    const suggestions = pokemonNameResolver.suggestSimilar(name);
-    const suggestionMessage =
-      suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-    throw new UserFacingError(
-      `ポケモン「${name}」が見つかりません。${suggestionMessage}`,
-    );
-  }
-
-  const entry = pokemonById.get(toDataId(englishName));
+  const entry = pokemonById.get(toDataId(resolvePokemonName(name)));
   if (entry === undefined) {
     throw new UserFacingError(`ポケモン「${name}」のデータが見つかりません。`);
   }
@@ -377,7 +324,9 @@ export function analyzePartyCoverage(
     const entry = resolvePokemonEntry(member.name);
     const explicitMoves = movesMap.get(entry.id);
     const rawAttackingMoves = resolveAttackingMoveIds(entry, explicitMoves);
-    const ability = resolveOptionalName(abilityNameResolver, member.ability);
+    // 構築の入力を緩く受けるため、知らない特性はエラーにせず無視する。
+    const ability =
+      member.ability === undefined ? undefined : findAbilityName(member.ability);
 
     const attackingMoves: PrecomputedAttackingMove[] = [];
     for (const move of rawAttackingMoves) {

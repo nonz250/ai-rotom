@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
 import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
 import { championsTypes, typesById } from "../../data-store.js";
+import { resolveTypeName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_type_info";
@@ -32,32 +33,10 @@ export interface TypeInfoOutput {
   defendingEffectiveness: Record<string, TypeEffectivenessEntry>;
 }
 
-/**
- * タイプ名を英語に解決する。日本語名・英語名どちらでも受け付ける。
- * 見つからない場合はエラーをスローする。
- */
-function resolveTypeNameEn(input: string): string {
-  // 日本語名から引く
-  for (const entry of championsTypes) {
-    if (entry.nameJa === input) {
-      return entry.name;
-    }
-  }
-
-  // 英語名（大文字小文字無視）で引く
-  const normalized = input.toLowerCase();
-  const entry = typesById.get(normalized);
-  if (entry !== undefined) {
-    return entry.name;
-  }
-
-  throw new UserFacingError(`タイプ「${input}」が見つかりません。`);
-}
-
 export function registerTypeInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveTypeNameEn(args.type);
+      const englishName = resolveTypeName(args.type);
       const typeEntry = typesById.get(englishName.toLowerCase());
 
       if (typeEntry === undefined) {
