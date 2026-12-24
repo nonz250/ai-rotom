@@ -106,8 +106,17 @@ describe("resolvePokemon", () => {
 
   it.each([
     ["brn", "burn"],
+    ["psn", "poison"],
     ["tox", "badly-poisoned"],
+    ["par", "paralysis"],
+    ["slp", "sleep"],
+    ["frz", "freeze"],
+    ["やけど", "burn"],
+    ["どく", "poison"],
+    ["もうどく", "badly-poisoned"],
     ["まひ", "paralysis"],
+    ["ねむり", "sleep"],
+    ["こおり", "freeze"],
     ["sleep", "sleep"],
   ])("状態異常 %s を %s として扱う", (status, expected) => {
     expect(resolvePokemon({ name: "ガブリアス", status }).pokemon.status).toBe(expected);
@@ -236,6 +245,9 @@ describe("resolveConditions", () => {
     ["Misty", "Misty-Terrain"],
     ["Psychic", "Psychic-Terrain"],
     ["エレキフィールド", "Electric-Terrain"],
+    ["グラスフィールド", "Grassy-Terrain"],
+    ["ミストフィールド", "Misty-Terrain"],
+    ["サイコフィールド", "Psychic-Terrain"],
   ])("フィールド %s を %s として扱う", (terrain, expected) => {
     expect(resolveConditions({ terrain }).terrainId).toBe(expected);
   });

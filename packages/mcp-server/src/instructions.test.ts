@@ -93,7 +93,6 @@ describe("SERVER_INSTRUCTIONS", () => {
     // 従来作との差異が出得る項目はツールで事実確認させるという設計意図を固定化する。
     expect(SERVER_INSTRUCTIONS).toContain("get_pokemon_info");
     expect(SERVER_INSTRUCTIONS).toContain("get_move_info");
-    expect(SERVER_INSTRUCTIONS).toContain("get_ability_info");
     expect(SERVER_INSTRUCTIONS).toContain("事実確認");
   });
 
@@ -230,6 +229,19 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("### 技・攻撃まわり");
     expect(SERVER_INSTRUCTIONS).toContain("analyze_party_coverage");
     expect(SERVER_INSTRUCTIONS).toContain("calculate_damage_all_moves");
+  });
+
+  it("効果の説明はツールで取得できないので、記憶で断定せずユーザーに確かめるよう案内する", () => {
+    const sectionStart = SERVER_INSTRUCTIONS.indexOf("### その他の事実確認");
+    expect(sectionStart).toBeGreaterThanOrEqual(0);
+    const section = SERVER_INSTRUCTIONS.slice(
+      sectionStart,
+      SERVER_INSTRUCTIONS.indexOf("\n## ", sectionStart),
+    );
+
+    expect(section).toContain("本サーバーのツールでは取得できません");
+    expect(section).toContain("記憶で断定せず");
+    expect(section).toContain("ユーザーに確かめ");
   });
 
   it("技の PP を案内しない", () => {

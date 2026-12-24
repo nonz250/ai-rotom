@@ -15,6 +15,11 @@ const PARTY_STORAGE_TOOLS = [
   "import_party_from_text",
 ];
 
+const REMOVED_INFO_TOOLS = ["get_ability_info", "get_item_info", "get_condition_info"];
+
+/** ツール名は snake_case で、入力の項目名は camelCase なので、案内の文からツール名だけを取り出せる。 */
+const TOOL_NAME_PATTERN = /\b[a-z]+(?:_[a-z0-9]+)+\b/g;
+
 async function connect(server: McpServer): Promise<Client> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "test", version: "0.0.0" });
@@ -61,6 +66,36 @@ describe("createCoreServer", () => {
       client.getInstructions(),
     );
     expect(instructions).toBe(CORE_INSTRUCTIONS);
+  });
+});
+
+describe.each([
+  ["createCoreServer", () => createCoreServer(CORE_INSTRUCTIONS)],
+  ["createServer", () => createServer()],
+])("%s のツールと案内", (_name, create) => {
+  it("効果の説明を返していたツールを登録しない", async () => {
+    const names = await listToolNames(create());
+
+    expect(names).toContain("get_move_info");
+    for (const name of REMOVED_INFO_TOOLS) {
+      expect(names).not.toContain(name);
+    }
+  });
+
+  it("instructions・ツールの説明・入力の説明で、登録していないツールを案内しない", async () => {
+    const { instructions, tools } = await withClient(create(), async (client) => ({
+      instructions: client.getInstructions() ?? "",
+      tools: (await client.listTools()).tools,
+    }));
+    const registeredNames = new Set(tools.map((tool) => tool.name));
+    const guidance = [
+      instructions,
+      ...tools.map((tool) => `${tool.description}\n${JSON.stringify(tool.inputSchema)}`),
+    ].join("\n");
+    const mentionedNames = guidance.match(TOOL_NAME_PATTERN) ?? [];
+
+    expect(mentionedNames.length).toBeGreaterThan(0);
+    expect(mentionedNames.filter((name) => !registeredNames.has(name))).toEqual([]);
   });
 });
 
