@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   pokemonNameResolver,
   abilityNameResolver,
@@ -9,7 +10,8 @@ import {
   pokemonById,
   toDataId,
 } from "../../data-store";
-import { buildPokemonInfoResult } from "./pokemon-info";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
+import { buildPokemonInfoResult, registerPokemonInfoTools } from "./pokemon-info";
 
 /**
  * pokemon-info.ts のロジックを直接テストする。
@@ -945,5 +947,98 @@ describe("search_pokemon", () => {
     it("pokemon.json に 1 件以上のエントリが存在する", () => {
       expect(championsPokemon.length).toBeGreaterThan(0);
     });
+  });
+});
+
+type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+function captureSearchHandler(): ToolHandler {
+  const handlers = new Map<string, ToolHandler>();
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handlers.set(name, h);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerPokemonInfoTools(mockServer);
+  return handlers.get("search_pokemon")!;
+}
+
+async function search(args: unknown) {
+  const { content } = await captureSearchHandler()(args);
+  const texts = content.map((item) => item.text);
+  return {
+    names: (JSON.parse(texts[0]!) as { name: string }[]).map((result) => result.name),
+    followingTexts: texts.slice(1),
+  };
+}
+
+describe("search_pokemon の打ち切りの注意書き", () => {
+  const DEFAULT_LIMIT = 20;
+  const WATER_NAMES = championsPokemon
+    .filter((entry) => entry.types.includes("Water"))
+    .map((entry) => entry.name);
+  const WATER_COUNT = WATER_NAMES.length;
+
+  function truncatedTexts(returned: number): string[] {
+    return [
+      `注意\n- 条件に合うポケモンは ${WATER_COUNT} 匹で、そのうち ${returned} 匹を返しました。limit を ${WATER_COUNT} にすると全件を返します。`,
+      TOOL_RESPONSE_HINT_TEXT,
+    ];
+  }
+
+  it("limit を省略して打ち切ったら、全体の件数と返した件数を知らせる", async () => {
+    expect(WATER_COUNT).toBeGreaterThan(DEFAULT_LIMIT);
+
+    const { names, followingTexts } = await search({ type: "みず" });
+
+    expect(names).toEqual(WATER_NAMES.slice(0, DEFAULT_LIMIT));
+    expect(followingTexts).toEqual(truncatedTexts(DEFAULT_LIMIT));
+  });
+
+  it("limit が全体の件数より 1 少なければ知らせる", async () => {
+    const limit = WATER_COUNT - 1;
+
+    const { names, followingTexts } = await search({ type: "みず", limit });
+
+    expect(names).toEqual(WATER_NAMES.slice(0, limit));
+    expect(followingTexts).toEqual(truncatedTexts(limit));
+  });
+
+  it.each([
+    ["同じ", WATER_COUNT],
+    ["1 多い", WATER_COUNT + 1],
+  ])("limit が全体の件数と比べて%sなら、全件を返して知らせない", async (_label, limit) => {
+    const { names, followingTexts } = await search({ type: "みず", limit });
+
+    expect(names).toEqual(WATER_NAMES);
+    expect(followingTexts).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("条件に合うポケモンがいなければ、空の配列を返して知らせない", async () => {
+    const UNREACHABLE_STAT = 1000;
+
+    const { names, followingTexts } = await search({ minStat: { hp: UNREACHABLE_STAT } });
+
+    expect(names).toEqual([]);
+    expect(followingTexts).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it.each([
+    { limit: 0, returned: 1 },
+    { limit: -1, returned: 1 },
+    { limit: 2.5, returned: 3 },
+  ])("limit が $limit なら $returned 匹を返し、知らせる件数も同じにする", async ({ limit, returned }) => {
+    const { names, followingTexts } = await search({ type: "みず", limit });
+
+    expect(names).toEqual(WATER_NAMES.slice(0, returned));
+    expect(followingTexts).toEqual(truncatedTexts(returned));
+  });
+
+  it("タイプ名の誤りでエラーにするときは、注意書きを付けない", async () => {
+    const { content, isError } = await captureSearchHandler()({ type: "みずず" });
+
+    expect(isError).toBe(true);
+    expect(content).toHaveLength(1);
   });
 });
