@@ -224,7 +224,7 @@ describe("analyze_matchup のダメージ", () => {
     expect(defenderMoves).not.toContain("Hydro Cannon");
   });
 
-  it("覚える技のデータがないメガシンカ後のフォルムは、元のポケモンの覚える技で計算する", async () => {
+  it("メガシンカ後の姿は、覚える技で計算する", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "メガフーディン" },
       pokemon2: { name: "ギャラドス" },
