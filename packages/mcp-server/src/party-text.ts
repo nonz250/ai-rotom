@@ -28,10 +28,35 @@ const COMMENT_MARK = "//";
 const TERASTAL_LABEL = "テラスタイプ";
 
 /**
- * 全角で書いた行も実数値の行として案内するため、NFKC で半角に直してから照合する。
- * H185-A200 のような書き方も技の誤りとして案内しないように、英字を認める。
+ * 仮名を含む行や技の行の後ろの行は、数字がこの個数以上並ぶときだけ実数値の行とみなす。
+ * 実数値の個数の 6 にすると、書き漏らした行を技の誤りとして案内する。
+ * 3 まで下げると、日付のメモを実数値の行として案内する。
  */
-const STATS_LIKE_LINE = /^(?=.*\d.*\p{Dash})[\dA-Za-z():\s\p{Dash}]+$/u;
+const MIN_NUMBERS_IN_STATS_LINE = 4;
+
+const KANA = "\\p{Script=Hiragana}\\p{Script=Katakana}";
+
+/**
+ * 数字の間の文字は、仮名のほかは何でも認める。
+ * 区切りの書き間違いは / や長音記号などさまざまで、記号を挙げると漏れた行を技の誤りとして
+ * 案内してしまう。仮名を認めると、数字の入った技名が並ぶ行も当てはまる。
+ */
+const NUMBER_SEQUENCE = new RegExp(
+  `\\d+(?:[^\\d${KANA}]+\\d+){${MIN_NUMBERS_IN_STATS_LINE - 1}}`,
+  "u",
+);
+
+const NUMBER_WITHOUT_KANA = new RegExp(`^[^${KANA}]*\\d[^${KANA}]*$`, "u");
+
+function looksLikeStats(line: string, isAfterMoves: boolean): boolean {
+  // 全角の数字も数えるため、NFKC で半角に直す。
+  const normalized = line.normalize("NFKC");
+  const hasNumberSequence = NUMBER_SEQUENCE.test(normalized);
+  const hasNumberWithoutKana = NUMBER_WITHOUT_KANA.test(normalized);
+  return isAfterMoves
+    ? hasNumberSequence && hasNumberWithoutKana
+    : hasNumberSequence || hasNumberWithoutKana;
+}
 
 /**
  * 解析のライブラリと同じ前処理をして、行に分ける。
@@ -102,20 +127,31 @@ function findUnreadPart(
   const unreadIndex = lines.findIndex(
     (line, index) => removeSpaces(line) !== readLines[index],
   );
+  if (unreadIndex !== -1 && unreadIndex < front.length) {
+    return { kind: "nature", line: lines[unreadIndex]! };
+  }
+
+  const lineAfterFront = lines[front.length];
+  // 全角の数字を長音記号でつないだ行は、ライブラリが技名として最後まで読む。
+  const isStatsReadAsMove =
+    stats.length === 0 &&
+    lineAfterFront !== undefined &&
+    looksLikeStats(lineAfterFront, false);
+  if (isStatsReadAsMove) {
+    return { kind: "stats", line: lineAfterFront };
+  }
   if (unreadIndex === -1) {
     return null;
   }
 
   const line = lines[unreadIndex]!;
-  if (unreadIndex < front.length) {
-    return { kind: "nature", line };
-  }
   // 途中まで実数値として読めた行は、後ろに文字が続いていても実数値の行として案内する。
   const isPartlyReadStats = stats.length > 0 && unreadIndex === front.length;
-  if (isPartlyReadStats || STATS_LIKE_LINE.test(line.normalize("NFKC"))) {
+  const isAfterMoves = moves.length > 0 && unreadIndex >= readLines.length;
+  if (isPartlyReadStats || looksLikeStats(line, isAfterMoves)) {
     return { kind: "stats", line };
   }
-  if (moves.length > 0 && unreadIndex >= readLines.length) {
+  if (isAfterMoves) {
     return { kind: "afterMoves", lines: lines.slice(unreadIndex) };
   }
   return { kind: "moves", line };
