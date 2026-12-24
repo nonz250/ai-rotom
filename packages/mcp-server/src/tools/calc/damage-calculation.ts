@@ -14,6 +14,7 @@ import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import { resolvePokemonName } from "../../calc/damage-input.js";
+import { damageNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
@@ -22,7 +23,7 @@ import {
   pokemonNameResolver,
   moveNameResolver,
 } from "../../name-resolvers.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
   MOVES_OPTIONAL,
@@ -149,7 +150,10 @@ export function registerDamageCalculationTools(
       try {
         const { result } = calculateMoveDamage(args);
 
-        return withHint({ type: "text" as const, text: JSON.stringify(result) });
+        return withNotices(
+          result,
+          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
@@ -178,7 +182,10 @@ export function registerDamageCalculationTools(
           ),
         };
 
-        return withHint({ type: "text" as const, text: JSON.stringify(output) });
+        return withNotices(
+          output,
+          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
@@ -239,7 +246,10 @@ export function registerDamageCalculationTools(
           output.matchups.push(attackerEntry);
         }
 
-        return withHint({ type: "text" as const, text: JSON.stringify(output) });
+        return withNotices(
+          output,
+          damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }

@@ -8,6 +8,7 @@ import {
   toErrorResponse,
   toTextResponse,
   withHint,
+  withNotices,
 } from "./tool-response-hint";
 
 /**
@@ -102,6 +103,30 @@ describe("toTextResponse", () => {
   });
 });
 
+describe("withNotices", () => {
+  const value = [{ name: "a" }];
+
+  it("注意書きがなければ、結果と誘導文だけを返す", () => {
+    expect(withNotices(value, [])).toEqual(toTextResponse(value));
+  });
+
+  it("注意書きがあれば、結果、注意書き、誘導文の順に並べる", () => {
+    expect(withNotices(value, ["前提 A", "前提 B"])).toEqual({
+      content: [
+        { type: "text", text: JSON.stringify(value) },
+        { type: "text", text: "注意\n- 前提 A\n- 前提 B" },
+        TOOL_RESPONSE_HINT_CONTENT,
+      ],
+    });
+  });
+
+  it("同じ注意書きは 1 回だけ出す", () => {
+    const [, notice] = withNotices(value, ["前提 A", "前提 B", "前提 A"]).content;
+
+    expect(notice!.text).toBe("注意\n- 前提 A\n- 前提 B");
+  });
+});
+
 describe("toErrorResponse", () => {
   const GENERIC_ERROR_MESSAGE = "ツールの実行中に予期しないエラーが発生しました。";
 
@@ -151,11 +176,11 @@ describe("toErrorResponse", () => {
 });
 
 describe("hint import coverage", () => {
-  it("every tool implementation file goes through withHint (directly or via toTextResponse)", () => {
+  it("every tool implementation file goes through withHint (directly or via toTextResponse / withNotices)", () => {
     // 新規ツール追加時に hint append を忘れる退行を機械的に検出する回帰テスト。
     // tools/ 配下の実装ファイル (テスト除く) すべてが
-    // withHint または toTextResponse を import していることを保証する
-    // (toTextResponse は内部で withHint を呼ぶため hint 付与を構造的に保証する)。
+    // withHint・toTextResponse・withNotices のどれかを import していることを保証する
+    // (toTextResponse と withNotices は内部で withHint を呼ぶため hint 付与を構造的に保証する)。
     const toolsDir = join(import.meta.dirname, "tools");
     const toolFiles = listToolImplFiles(toolsDir);
 
@@ -170,10 +195,10 @@ describe("hint import coverage", () => {
       if (!importsFromHintModule) {
         return true;
       }
-      // 直接 withHint を import するか、内部で withHint を呼ぶ toTextResponse を import している必要がある。
       const usesWithHint = /\bwithHint\b/.test(content);
       const usesToTextResponse = /\btoTextResponse\b/.test(content);
-      return !usesWithHint && !usesToTextResponse;
+      const usesWithNotices = /\bwithNotices\b/.test(content);
+      return !usesWithHint && !usesToTextResponse && !usesWithNotices;
     });
 
     expect(filesMissingHint).toEqual([]);
@@ -181,7 +206,7 @@ describe("hint import coverage", () => {
 
   it("no tool implementation file directly composes hint via TOOL_RESPONSE_HINT_CONTENT", () => {
     // 直書き 22 箇所を統一した結果として、hint 定数を直接 import する実装ファイルは
-    // ゼロ件 (共通ヘルパー withHint / toTextResponse 経由のみ) であることを保証する。
+    // ゼロ件 (共通ヘルパー withHint / toTextResponse / withNotices 経由のみ) であることを保証する。
     // これにより新規ツール追加時に直書きパターンに戻る退行を構造的に防ぐ。
     const toolsDir = join(import.meta.dirname, "tools");
     const toolFiles = listToolImplFiles(toolsDir);

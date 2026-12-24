@@ -16,6 +16,7 @@ import type {
   CalculateDamageInput,
   CatalogKind,
   MoveId,
+  PokemonId,
   Ranks,
   StatPoints,
   StatusCondition,
@@ -173,12 +174,20 @@ const POKEMON_FORM_ALIASES: ReadonlyMap<string, string> = new Map([
   ["Tatsugiri-Stretchy-Mega", "Mega-Tatsugiri"],
 ]);
 
+/** 見た目だけのフォルムは、対応するフォルムの ID になる。 */
+export function findEnginePokemonId(englishName: string): PokemonId | undefined {
+  return findEngineId(
+    pokemonNameResolver,
+    "pokemon",
+    isPokemonId,
+    englishName,
+    POKEMON_FORM_ALIASES,
+  );
+}
+
 /** ai-rotom のデータのポケモンを計算エンジンが持つか。見た目だけのフォルムは対応するフォルムで見る。 */
 export function hasEnginePokemon(englishName: string): boolean {
-  return (
-    findEngineId(pokemonNameResolver, "pokemon", isPokemonId, englishName, POKEMON_FORM_ALIASES) !==
-    undefined
-  );
+  return findEnginePokemonId(englishName) !== undefined;
 }
 
 /** 計算エンジンはばれたすがたを分けず、ばけのかわが剥がれた状態として持つ。 */

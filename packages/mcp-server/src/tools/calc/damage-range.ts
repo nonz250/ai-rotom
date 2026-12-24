@@ -11,8 +11,9 @@ import type { DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import { describeDamageAssumptions } from "../../calc/damage-assumptions.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
+import { damageNotices } from "../../calc/damage-notices.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 
 const ONE_USE = 1;
 const NO_DAMAGE = 0;
@@ -123,7 +124,10 @@ export function registerDamageRangeTool(server: McpServer): void {
         baseResult: result,
       };
 
-      return withHint({ type: "text" as const, text: JSON.stringify(output) });
+      return withNotices(
+        output,
+        damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+      );
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

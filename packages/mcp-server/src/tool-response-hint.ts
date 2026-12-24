@@ -37,6 +37,20 @@ export function toTextResponse(value: unknown) {
   return withHint({ type: "text" as const, text: JSON.stringify(value) });
 }
 
+const NOTICES_HEADING = "注意";
+const NO_NOTICES = 0;
+
+/** 注意書きを JSON の項目にしないのは、結果が配列のツールがあり、項目を足すと形が変わるため。 */
+export function withNotices(value: unknown, notices: readonly string[]) {
+  const result = { type: "text" as const, text: JSON.stringify(value) };
+  const lines = [...new Set(notices)].map((notice) => `- ${notice}`);
+  if (lines.length === NO_NOTICES) return withHint(result);
+  return withHint(result, {
+    type: "text" as const,
+    text: [NOTICES_HEADING, ...lines].join("\n"),
+  });
+}
+
 /** UserFacingError 以外の例外のときに、元の文面の代わりに返す文面。 */
 export const UNEXPECTED_ERROR_MESSAGE =
   "ツールの実行中に予期しないエラーが発生しました。";
