@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   baseStatsTotal,
   classifyPokemonTypeMatchups,
+  classifyTypeMultipliers,
   collectPartyResistanceTypes,
   collectPartyWeaknessTypes,
   computeNumericStats,
@@ -16,6 +17,8 @@ const DOUBLE = 2;
 const QUADRUPLE = 4;
 /** フィルターで抜群の倍率に掛かる補正 */
 const FILTER_MODIFIER = 0.75;
+const SLIGHTLY_ABOVE_NEUTRAL = 1.25;
+const SLIGHTLY_BELOW_NEUTRAL = 0.75;
 
 /**
  * 分類のしかたを確かめるための、一部のタイプだけの相性表。載っていない組み合わせは等倍。
@@ -81,6 +84,35 @@ describe("classifyPokemonTypeMatchups", () => {
     expect(result.weaknesses).toEqual([
       { type: "Rock", multiplier: QUADRUPLE * FILTER_MODIFIER },
     ]);
+  });
+});
+
+describe("classifyTypeMultipliers", () => {
+  it("等倍を境に、1 倍より大きいタイプを弱点、1 倍より小さいタイプを耐性、0 倍のタイプを無効に分ける", () => {
+    const result = classifyTypeMultipliers([
+      { type: "Rock", multiplier: QUADRUPLE },
+      { type: "Fire", multiplier: SLIGHTLY_ABOVE_NEUTRAL },
+      { type: "Normal", multiplier: NEUTRAL },
+      { type: "Water", multiplier: SLIGHTLY_BELOW_NEUTRAL },
+      { type: "Grass", multiplier: QUARTER },
+      { type: "Ground", multiplier: IMMUNE },
+    ]);
+
+    expect(result).toEqual({
+      weaknesses: [
+        { type: "Rock", multiplier: QUADRUPLE },
+        { type: "Fire", multiplier: SLIGHTLY_ABOVE_NEUTRAL },
+      ],
+      resistances: [
+        { type: "Water", multiplier: SLIGHTLY_BELOW_NEUTRAL },
+        { type: "Grass", multiplier: QUARTER },
+      ],
+      immunities: ["Ground"],
+    });
+  });
+
+  it("倍率が 1 つもなければ、どの分類も空になる", () => {
+    expect(classifyTypeMultipliers([])).toEqual({ weaknesses: [], resistances: [], immunities: [] });
   });
 });
 

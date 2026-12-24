@@ -13,6 +13,11 @@ export const RESISTANCE_THRESHOLD = 1;
 /** 無効判定のしきい値 (0 倍を無効とみなす) */
 export const IMMUNITY_THRESHOLD = 0;
 
+/** 弱点と耐性の境目。ちょうど等倍のタイプは、どちらにも入れない。 */
+const NEUTRAL_MULTIPLIER = 1;
+
+const IMMUNE_MULTIPLIER = 0;
+
 /** 偶奇判定に使う剰余の除数 (中央値計算で偶数長を判定するため) */
 const EVEN_ODD_MODULUS = 2;
 
@@ -30,16 +35,16 @@ export interface TypeChart {
 }
 
 /** 攻撃タイプと対象ポケモンへの最終倍率。 */
-export interface TypeMultiplier {
-  type: string;
+export interface TypeMultiplier<Type extends string = string> {
+  type: Type;
   multiplier: number;
 }
 
 /** 単体ポケモンのタイプ相性分類結果。 */
-export interface PokemonTypeMatchups {
-  weaknesses: TypeMultiplier[];
-  resistances: TypeMultiplier[];
-  immunities: string[];
+export interface PokemonTypeMatchups<Type extends string = string> {
+  weaknesses: TypeMultiplier<Type>[];
+  resistances: TypeMultiplier<Type>[];
+  immunities: Type[];
 }
 
 /**
@@ -111,6 +116,21 @@ export function collectPartyResistanceTypes(
     }
   }
   return result;
+}
+
+/** 攻撃タイプごとの倍率を、弱点・耐性・無効に分ける。結果は渡した並びのまま返す。 */
+export function classifyTypeMultipliers<Type extends string>(
+  multipliers: readonly TypeMultiplier<Type>[],
+): PokemonTypeMatchups<Type> {
+  return {
+    weaknesses: multipliers.filter(({ multiplier }) => multiplier > NEUTRAL_MULTIPLIER),
+    resistances: multipliers.filter(
+      ({ multiplier }) => multiplier < NEUTRAL_MULTIPLIER && multiplier !== IMMUNE_MULTIPLIER,
+    ),
+    immunities: multipliers
+      .filter(({ multiplier }) => multiplier === IMMUNE_MULTIPLIER)
+      .map(({ type }) => type),
+  };
 }
 
 /** 数値配列の基本統計量。 */
