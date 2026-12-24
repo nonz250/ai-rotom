@@ -158,9 +158,9 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 |---|---|
 | `analyze_matchup` | 2 体対面分析 |
 | `analyze_party_weakness` | 特性を反映したパーティ弱点分析 |
-| `analyze_party_coverage` | パーティ攻撃カバレッジ分析 |
+| `analyze_party_coverage` | 指定した技と特性を反映したパーティ攻撃カバレッジ分析 |
 | `analyze_selection` | 6v6 選出判断一括分析 |
-| `compare_parties` | 2 つのパーティの統計差分（メンバー・タイプ・特性を反映した弱点と耐性・カバレッジ・素早さ・種族値合計） |
+| `compare_parties` | 2 つのパーティの統計差分（メンバー・タイプ・特性を反映した弱点と耐性・指定した技と特性を反映したカバレッジ・素早さ・種族値合計） |
 
 ### パーティ永続化
 

@@ -98,12 +98,12 @@ describe("SERVER_INSTRUCTIONS", () => {
   });
 
   it.each(["analyze_party_coverage", "compare_parties"])(
-    "覚える技のデータがないポケモンは、%s の攻撃範囲に含まれないと案内する",
+    "覚える技のデータがないポケモンは、%s の技を指定しなければ攻撃範囲に含めないと案内する",
     (toolName) => {
       const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
 
       expect(line).toContain(toolName);
-      expect(line).toContain("攻撃範囲に含まれず、注意書きが付きます");
+      expect(line).toContain("技を指定しないと、そのポケモンを攻撃範囲に含めず、注意書きを付けます");
     },
   );
 
@@ -185,6 +185,26 @@ describe("SERVER_INSTRUCTIONS", () => {
 
     expect(line).toContain("弱点を調べるツール");
     expect(line).toContain("この特性のポケモンが受けるフェアリーの倍率にも含める");
+  });
+
+  it("攻撃範囲を調べるツールは、ability を省略したときに弱点を調べるツールと同じ決め方をすると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 攻撃範囲を調べるツール ("));
+
+    expect(line).toContain("analyze_party_coverage / compare_parties");
+    expect(line).toContain("ability を省略したときは弱点を調べるツールと同じ決め方をする");
+  });
+
+  it("攻撃範囲をどの技で調べたかを、moveSource で確かめるよう案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("moveSource で確かめる"));
+
+    expect(line).toContain("メンバーの moves に指定した技だけで調べ");
+    expect(line).toContain("覚える攻撃技すべてで調べる");
+  });
+
+  it("攻撃範囲を調べるツールの倍率に含めない効果を案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 攻撃範囲を調べるツールの倍率には"));
+
+    expect(line).toContain("防御側の特性、持ち物、天候、フィールド、技が失敗する条件を含めない");
   });
 
   it("no longer lists ability in the list of omissible fields", () => {
@@ -454,6 +474,10 @@ describe("SERVER_INSTRUCTIONS", () => {
 });
 
 describe("PARTY_STORAGE_INSTRUCTIONS", () => {
+  it("load_party の結果の members を、そのまま分析ツールに渡すよう案内する", () => {
+    expect(PARTY_STORAGE_INSTRUCTIONS).toContain("結果の members をそのまま分析ツールに渡すこと");
+  });
+
   it("取り込みのツールに、読めない Showdown 形式の文章を渡す案内をしない", () => {
     expect(PARTY_STORAGE_INSTRUCTIONS).not.toContain("Showdown");
     expect(PARTY_STORAGE_INSTRUCTIONS).toContain("ほかの形式の文章");
