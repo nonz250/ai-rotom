@@ -41,6 +41,9 @@ const TOOL_DESCRIPTION =
   "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
   + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
+  + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
+  + "攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので、確かめるのには使えない。"
+  + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
