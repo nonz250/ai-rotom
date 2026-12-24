@@ -71,6 +71,48 @@ describe("calculate_damage_party_matchup の出力", () => {
       koChance: null,
     });
   });
+
+  it("覚える技のデータがないポケモンの技を省略すると計算せず、同じパーティのほかのポケモンは計算する", async () => {
+    const res = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ name: "ネイティオ" }, { name: "ガブリアス" }],
+      opponentParty: [{ name: "カビゴン" }],
+    });
+    const [xatu, garchomp] = JSON.parse(res.content[0].text).matchups;
+
+    expect(xatu.results).toEqual([
+      {
+        defender: "Snorlax",
+        defenderNameJa: "カビゴン",
+        bestMove: null,
+        bestMoveJa: null,
+        maxDamagePercent: 0,
+        koChance: null,
+      },
+    ]);
+    expect(garchomp.results[0].bestMove).not.toBeNull();
+  });
+});
+
+describe("calculate_damage_all_moves の、覚える技のデータがないポケモン", () => {
+  async function moveNamesOf(attacker: unknown): Promise<string[]> {
+    const res = await captureHandler("calculate_damage_all_moves")({
+      attacker,
+      defender: { name: "カビゴン" },
+    });
+    expect(res.isError).toBeUndefined();
+    return JSON.parse(res.content[0].text).results.map((r: { move: string }) => r.move);
+  }
+
+  it.each([
+    ["省略する", { name: "ネイティオ" }],
+    ["0 件で渡す", { name: "ネイティオ", moves: [] }],
+  ])("技を%sと、結果を空で返す", async (_label, attacker) => {
+    expect(await moveNamesOf(attacker)).toEqual([]);
+  });
+
+  it("技を指定すると、指定した技だけを計算する", async () => {
+    expect(await moveNamesOf({ name: "ネイティオ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
+  });
 });
 
 describe("calculate_damage_all_moves の出力", () => {
@@ -320,8 +362,43 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
 describe("calculate_damage_single の計算できない入力", () => {
   it.each([
+    ["ギルガルド", ["ギルガルド(シールドフォルム)", "ギルガルド(ブレードフォルム)"]],
+    ["イダイトウ", ["イダイトウ(オス)", "イダイトウ(メス)"]],
+  ])("フォルムを省いた %s は、片方に決めて計算せず、選べる名前をエラーで返す", async (name, formNames) => {
+    const handler = captureHandler("calculate_damage_single");
+    const opponent = { name: "カビゴン" };
+
+    for (const pokemon of [
+      { attacker: { name }, defender: opponent },
+      { attacker: opponent, defender: { name } },
+    ]) {
+      const res = await handler({ ...pokemon, moveName: "じしん" });
+
+      expect(res.isError).toBe(true);
+      expect(res.content).toHaveLength(1);
+      for (const formName of formNames) {
+        expect(res.content[0].text).toContain(formName);
+      }
+    }
+  });
+
+  it("イッカネズミは 3 びきかぞくとして計算し、4 ひきかぞくと取り違えない", async () => {
+    const lowKick = async (name: string) => {
+      const res = await captureHandler("calculate_damage_single")({
+        attacker: { name: "カイリキー" },
+        defender: { name },
+        moveName: "けたぐり",
+      });
+      return JSON.parse(res.content[0].text);
+    };
+
+    expect((await lowKick("イッカネズミ")).defender).toBe("Maushold");
+    expect((await lowKick("イッカネズミ(4ひきかぞく)")).defender).toBe("Maushold (Family of Four)");
+  });
+
+  it.each([
     [{ moveName: "カウンター" }, "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
-    [{ moveName: "たいあたり" }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ moveName: "たいあたり" }, "技「たいあたり」が見つかりません。"],
     [{ moveName: "つるぎのまい" }, "技「つるぎのまい」は変化技のためダメージを計算できません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ attacker: { name: "ガブリアス", status: "foo" } }, "状態異常「foo」が見つかりません。"],
@@ -477,7 +554,7 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
   });
 
   it.each([
-    [{ attacker: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ attacker: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしんx"] } }, "技「じしんx」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしん"], status: "foo" } }, "状態異常「foo」が見つかりません。"],
@@ -576,7 +653,7 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」が見つかりません。"],
   ])("計算できない入力は、対面を除いた結果にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler("calculate_damage_party_matchup")({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],

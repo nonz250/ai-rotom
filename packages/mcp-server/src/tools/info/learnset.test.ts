@@ -1,95 +1,111 @@
 import { describe, it, expect } from "vitest";
-import {
-  championsLearnsets,
-  movesById,
-  toDataId,
-} from "../../data-store";
-import {
-  moveNameResolver,
-  pokemonNameResolver,
-} from "../../name-resolvers";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import { championsPokemon } from "../../data-store";
+import { registerLearnsetTool, type LearnsetOutput } from "./learnset";
 
-describe("get_learnset logic", () => {
-  describe("データ取得", () => {
-    it("英語名で learnset が取得できる", () => {
-      const charizardId = toDataId("Charizard");
-      const moveIds = championsLearnsets[charizardId];
-      expect(moveIds).toBeDefined();
-      expect(moveIds.length).toBeGreaterThan(0);
-    });
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
 
-    it("日本語名→英語名→learnset の経路で取得できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("リザードン");
-      expect(englishName).toBe("Charizard");
+function captureHandler(): ToolHandler {
+  let handler: ToolHandler | undefined;
+  const mockServer = {
+    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handler = h;
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerLearnsetTool(mockServer);
+  if (handler === undefined) {
+    throw new Error("get_learnset handler was not registered.");
+  }
+  return handler;
+}
 
-      const moveIds = championsLearnsets[toDataId(englishName!)];
-      expect(moveIds).toBeDefined();
-      expect(moveIds.length).toBeGreaterThan(0);
-    });
+async function getLearnsetOf(name: string): Promise<LearnsetOutput> {
+  const res = await captureHandler()({ name });
+  if (res.isError === true) {
+    throw new Error(res.content[0].text);
+  }
+  return JSON.parse(res.content[0].text);
+}
 
-    it("learnset 内の各 move ID は movesById に登録されている", () => {
-      const moveIds = championsLearnsets[toDataId("Charizard")];
-      expect(moveIds).toBeDefined();
+async function moveNamesOf(name: string): Promise<string[]> {
+  return (await getLearnsetOf(name)).moves.map((move) => move.ja);
+}
 
-      for (const moveId of moveIds) {
-        const entry = movesById.get(moveId);
-        expect(entry, `moveId=${moveId} not found in movesById`).toBeDefined();
-      }
-    });
+describe("get_learnset", () => {
+  it.each(["リザードン", "Charizard"])("%s の覚える技を、英語名と日本語名の組で返す", async (name) => {
+    const output = await getLearnsetOf(name);
 
-    it("リザードンは「かえんほうしゃ」を覚える", () => {
-      const moveIds = championsLearnsets[toDataId("Charizard")];
-      const flamethrowerId = toDataId("Flamethrower");
-      expect(moveIds).toContain(flamethrowerId);
-    });
-
-    it("move ID から英名・日本語名が取得できる", () => {
-      const moveId = toDataId("Flamethrower");
-      const entry = movesById.get(moveId);
-      expect(entry!.name).toBe("Flamethrower");
-      expect(moveNameResolver.toJapanese(entry!.name)).toBe("かえんほうしゃ");
-    });
+    expect(output).toMatchObject({ pokemon: "Charizard", pokemonJa: "リザードン" });
+    expect(output.moves).toContainEqual({ en: "Flamethrower", ja: "かえんほうしゃ" });
   });
 
-  describe("存在しないポケモン", () => {
-    it("learnset に存在しない ID は undefined", () => {
-      const moveIds = championsLearnsets[toDataId("NoSuchPokemon")];
-      expect(moveIds).toBeUndefined();
-    });
+  it("見つからないポケモンはエラーにする", async () => {
+    await expect(getLearnsetOf("ソニック")).rejects.toThrow("ポケモン「ソニック」が見つかりません");
   });
 
-  describe("追加した learnset 26 キー", () => {
-    // 件数が多いため table-driven に統一する。件数固定はマージ漏れ・二重マージの検知が目的。
+  it.each([
+    ["メガリザードンY", "リザードン"],
+    ["メガニャオニクス(メス)", "ニャオニクス(メス)"],
+  ])("%s は %s と同じ技を返す", async (mega, base) => {
+    expect((await getLearnsetOf(mega)).moves).toEqual((await getLearnsetOf(base)).moves);
+  });
+
+  it("ウォッシュロトムは、ほかのロトムが覚えないハイドロポンプも返す", async () => {
+    expect(await moveNamesOf("ウォッシュロトム")).toEqual(
+      expect.arrayContaining(["ハイドロポンプ", "10まんボルト", "ボルトチェンジ", "おにび"]),
+    );
+    expect(await moveNamesOf("ロトム")).not.toContain("ハイドロポンプ");
+  });
+
+  it("覚える技のデータが無いネイティオは、技を覚えないという意味ではないと添えてエラーにする", async () => {
+    await expect(getLearnsetOf("ネイティオ")).rejects.toThrow(
+      "ポケモン「ネイティオ」の覚える技のデータがありません。技を覚えないという意味ではありません。",
+    );
+  });
+
+  it.each(["すいとる", "みねうち"])("チャンピオンズに無い %s は、どのポケモンの結果にも出ない", async (move) => {
+    const withLearnset = championsPokemon.filter(({ id }) => getLearnset(id) !== undefined);
+    for (const { nameJa } of withLearnset) {
+      expect(await moveNamesOf(nameJa), nameJa).not.toContain(move);
+    }
+  });
+
+  describe("追加したポケモン 26 匹", () => {
+    // 件数の固定は、技の抜けと重複を見つけるため
     it.each([
-      { id: "arboliva", count: 44 },
-      { id: "baxcalibur", count: 51 },
-      { id: "cinderace", count: 64 },
-      { id: "farfetchd", count: 50 },
-      { id: "gogoat", count: 54 },
-      { id: "golisopod", count: 67 },
-      { id: "grapploct", count: 49 },
-      { id: "indeedee", count: 46 },
-      { id: "indeedeef", count: 45 },
-      { id: "inteleon", count: 62 },
-      { id: "mabosstiff", count: 44 },
-      { id: "mrmime", count: 78 },
-      { id: "pawmot", count: 64 },
-      { id: "perrserker", count: 74 },
-      { id: "persian", count: 66 },
-      { id: "persianalola", count: 73 },
-      { id: "pincurchin", count: 48 },
-      { id: "rillaboom", count: 67 },
-      { id: "salamence", count: 62 },
-      { id: "sirfetchd", count: 48 },
-      { id: "squawkabilly", count: 43 },
-      { id: "swalot", count: 62 },
-      { id: "thievul", count: 51 },
-      { id: "toxtricity", count: 68 },
-      { id: "toxtricitylowkey", count: 68 },
-      { id: "wigglytuff", count: 98 },
-    ])("$id の learnset が $count 件になる", ({ id, count }) => {
-      expect(championsLearnsets[id]).toBeDefined();
-      expect(championsLearnsets[id].length).toBe(count);
+      { pokemonJa: "オリーヴァ", count: 44 },
+      { pokemonJa: "セグレイブ", count: 51 },
+      { pokemonJa: "エースバーン", count: 64 },
+      { pokemonJa: "カモネギ", count: 50 },
+      { pokemonJa: "ゴーゴート", count: 54 },
+      { pokemonJa: "グソクムシャ", count: 67 },
+      { pokemonJa: "オトスパス", count: 49 },
+      { pokemonJa: "イエッサン(オス)", count: 46 },
+      { pokemonJa: "イエッサン(メス)", count: 45 },
+      { pokemonJa: "インテレオン", count: 62 },
+      { pokemonJa: "マフィティフ", count: 44 },
+      { pokemonJa: "バリヤード", count: 78 },
+      { pokemonJa: "パーモット", count: 64 },
+      { pokemonJa: "ニャイキング", count: 74 },
+      { pokemonJa: "ペルシアン", count: 66 },
+      { pokemonJa: "アローラペルシアン", count: 73 },
+      { pokemonJa: "バチンウニ", count: 48 },
+      { pokemonJa: "ゴリランダー", count: 67 },
+      { pokemonJa: "ボーマンダ", count: 62 },
+      { pokemonJa: "ネギガナイト", count: 49 },
+      { pokemonJa: "イキリンコ(グリーンフェザー)", count: 43 },
+      { pokemonJa: "マルノーム", count: 62 },
+      { pokemonJa: "フォクスライ", count: 51 },
+      { pokemonJa: "ストリンダー(ハイ)", count: 68 },
+      { pokemonJa: "ストリンダー(ロー)", count: 68 },
+      { pokemonJa: "プクリン", count: 98 },
+    ])("$pokemonJa の技は $count 件", async ({ pokemonJa, count }) => {
+      expect(await moveNamesOf(pokemonJa)).toHaveLength(count);
     });
 
     it.each([
@@ -98,44 +114,38 @@ describe("get_learnset logic", () => {
       { pokemonJa: "パーモット", moveJa: "さいきのいのり" },
       { pokemonJa: "インテレオン", moveJa: "ねらいうち" },
       { pokemonJa: "ストリンダー(ロー)", moveJa: "オーバードライブ" },
-    ])("$pokemonJa は専用技「$moveJa」を覚える", ({ pokemonJa, moveJa }) => {
-      const pokemonEn = pokemonNameResolver.toEnglish(pokemonJa);
-      const moveEn = moveNameResolver.toEnglish(moveJa);
-      expect(pokemonEn).toBeDefined();
-      expect(moveEn).toBeDefined();
-
-      const learnset = championsLearnsets[toDataId(pokemonEn!)];
-      expect(learnset).toContain(toDataId(moveEn!));
+    ])("$pokemonJa は専用技「$moveJa」を覚える", async ({ pokemonJa, moveJa }) => {
+      expect(await moveNamesOf(pokemonJa)).toContain(moveJa);
     });
   });
-  describe("レギュレーション M-D の追加ポケモン 23 種", () => {
-    // 件数は攻略サイトのチャンピオンズ図鑑に載っている技の数
+
+  describe("レギュレーション M-D の追加ポケモン 23 匹", () => {
     it.each([
-      { id: "cobalion", count: 56 },
-      { id: "cryogonal", count: 46 },
-      { id: "dondozo", count: 40 },
-      { id: "flamigo", count: 49 },
-      { id: "flygon", count: 78 },
-      { id: "grafaiai", count: 55 },
-      { id: "grumpig", count: 83 },
-      { id: "heatran", count: 58 },
-      { id: "kecleon", count: 58 },
-      { id: "latias", count: 81 },
-      { id: "latios", count: 80 },
-      { id: "porygonz", count: 55 },
-      { id: "regice", count: 52 },
-      { id: "regidrago", count: 37 },
-      { id: "regieleki", count: 43 },
-      { id: "regigigas", count: 55 },
-      { id: "regirock", count: 59 },
-      { id: "registeel", count: 58 },
-      { id: "seviper", count: 76 },
-      { id: "tatsugiri", count: 32 },
-      { id: "terrakion", count: 53 },
-      { id: "virizion", count: 56 },
-      { id: "zangoose", count: 78 },
-    ])("$id の learnset が $count 件になる", ({ id, count }) => {
-      expect(championsLearnsets[id].length).toBe(count);
+      { pokemonJa: "コバルオン", count: 56 },
+      { pokemonJa: "フリージオ", count: 46 },
+      { pokemonJa: "ヘイラッシャ", count: 40 },
+      { pokemonJa: "カラミンゴ", count: 49 },
+      { pokemonJa: "フライゴン", count: 78 },
+      { pokemonJa: "タギングル", count: 55 },
+      { pokemonJa: "ブーピッグ", count: 83 },
+      { pokemonJa: "ヒードラン", count: 58 },
+      { pokemonJa: "カクレオン", count: 58 },
+      { pokemonJa: "ラティアス", count: 81 },
+      { pokemonJa: "ラティオス", count: 80 },
+      { pokemonJa: "ポリゴンＺ", count: 55 },
+      { pokemonJa: "レジアイス", count: 52 },
+      { pokemonJa: "レジドラゴ", count: 37 },
+      { pokemonJa: "レジエレキ", count: 43 },
+      { pokemonJa: "レジギガス", count: 55 },
+      { pokemonJa: "レジロック", count: 59 },
+      { pokemonJa: "レジスチル", count: 58 },
+      { pokemonJa: "ハブネーク", count: 76 },
+      { pokemonJa: "シャリタツ(そったすがた)", count: 32 },
+      { pokemonJa: "テラキオン", count: 53 },
+      { pokemonJa: "ビリジオン", count: 56 },
+      { pokemonJa: "ザングース", count: 78 },
+    ])("$pokemonJa の技は $count 件", async ({ pokemonJa, count }) => {
+      expect(await moveNamesOf(pokemonJa)).toHaveLength(count);
     });
 
     it.each([
@@ -147,26 +157,23 @@ describe("get_learnset logic", () => {
       { pokemonJa: "レジドラゴ", moveJa: "ドラゴンエナジー" },
       { pokemonJa: "ヘイラッシャ", moveJa: "いっちょうあがり" },
       { pokemonJa: "タギングル", moveJa: "うつしえ" },
-      { pokemonJa: "ポリゴンＺ", moveJa: "テクスチャー２" },
-    ])("$pokemonJa は専用技「$moveJa」を覚える", ({ pokemonJa, moveJa }) => {
-      const pokemonEn = pokemonNameResolver.toEnglish(pokemonJa);
-      const moveEn = moveNameResolver.toEnglish(moveJa);
-      expect(championsLearnsets[toDataId(pokemonEn!)]).toContain(toDataId(moveEn!));
+      { pokemonJa: "ポリゴンＺ", moveJa: "テクスチャー2" },
+    ])("$pokemonJa は専用技「$moveJa」を覚える", async ({ pokemonJa, moveJa }) => {
+      expect(await moveNamesOf(pokemonJa)).toContain(moveJa);
     });
   });
 
   describe("2026 年 12 月 2 日のバランス調整で使えるようになった技", () => {
     it.each([
-      { moveJa: "じこあんじ", pokemonIds: ["alakazam", "starmie", "mrmime", "mawile", "altaria", "castform", "absol", "roserade", "weavile", "rotom", "rotomheat", "rotomwash", "rotomfrost", "rotomfan", "rotommow", "liepard", "musharna", "audino", "cofagrigus", "slurpuff", "drampa", "annihilape"] },
-      { moveJa: "なまける", pokemonIds: ["emboar"] },
-      { moveJa: "はねやすめ", pokemonIds: ["beedrill", "hydreigon"] },
-      { moveJa: "おいかぜ", pokemonIds: ["emolga"] },
-      { moveJa: "ワンダールーム", pokemonIds: ["umbreon"] },
-      { moveJa: "じゃれつく", pokemonIds: ["vaporeon", "jolteon", "flareon", "espeon", "umbreon", "leafeon", "glaceon"] },
-    ])("「$moveJa」を公式お知らせのポケモンすべてが覚える", ({ moveJa, pokemonIds }) => {
-      const moveId = toDataId(moveNameResolver.toEnglish(moveJa)!);
-      for (const pokemonId of pokemonIds) {
-        expect(championsLearnsets[pokemonId], pokemonId).toContain(moveId);
+      { moveJa: "じこあんじ", pokemon: ["フーディン", "スターミー", "バリヤード", "クチート", "チルタリス", "ポワルン", "アブソル", "ロズレイド", "マニューラ", "ロトム", "ヒートロトム", "ウォッシュロトム", "フロストロトム", "スピンロトム", "カットロトム", "レパルダス", "ムシャーナ", "タブンネ", "デスカーン", "ペロリーム", "ジジーロン", "コノヨザル"] },
+      { moveJa: "なまける", pokemon: ["エンブオー"] },
+      { moveJa: "はねやすめ", pokemon: ["スピアー", "サザンドラ"] },
+      { moveJa: "おいかぜ", pokemon: ["エモンガ"] },
+      { moveJa: "ワンダールーム", pokemon: ["ブラッキー"] },
+      { moveJa: "じゃれつく", pokemon: ["シャワーズ", "サンダース", "ブースター", "エーフィ", "ブラッキー", "リーフィア", "グレイシア"] },
+    ])("「$moveJa」を公式お知らせのポケモンすべてが覚える", async ({ moveJa, pokemon }) => {
+      for (const pokemonJa of pokemon) {
+        expect(await moveNamesOf(pokemonJa), pokemonJa).toContain(moveJa);
       }
     });
   });

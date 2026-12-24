@@ -1,15 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { nameInputSchema } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
-import {
-  championsLearnsets,
-  movesById,
-  pokemonById,
-  toDataId,
-} from "../../data-store.js";
-import { resolveMoveName } from "../../name-resolvers.js";
+import { championsPokemon, getMoveEntry } from "../../data-store.js";
+import { resolveMoveId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "search_pokemon_by_move";
 const TOOL_DESCRIPTION =
@@ -22,7 +17,7 @@ const inputSchema = {
 export interface MoveSearchResultMove {
   id: string;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
   type: string;
   category: MoveCategory;
 }
@@ -30,7 +25,7 @@ export interface MoveSearchResultMove {
 export interface MoveSearchResultPokemon {
   id: string;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
   types: string[];
   abilities: string[];
 }
@@ -43,24 +38,11 @@ export interface SearchPokemonByMoveOutput {
 export function registerSearchByMoveTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveMoveName(args.moveName);
-      const moveId = toDataId(englishName);
-      const moveEntry = movesById.get(moveId);
-
-      if (moveEntry === undefined) {
-        throw new UserFacingError(
-          `技「${args.moveName}」はチャンピオンズでは使用できません。`,
-        );
-      }
+      const moveEntry = getMoveEntry(resolveMoveId(args.moveName));
 
       const matchedPokemon: MoveSearchResultPokemon[] = [];
-      for (const [pokemonId, moveIds] of Object.entries(championsLearnsets)) {
-        if (!moveIds.includes(moveId)) {
-          continue;
-        }
-        const entry = pokemonById.get(pokemonId);
-        if (entry === undefined) {
-          // learnset には存在するが pokemon.json に無い（データ欠落）はスキップ
+      for (const entry of championsPokemon) {
+        if (getLearnset(entry.id)?.includes(moveEntry.id) !== true) {
           continue;
         }
         matchedPokemon.push({

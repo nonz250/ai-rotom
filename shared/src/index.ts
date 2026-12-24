@@ -1,4 +1,4 @@
-export { NameResolver } from "./utils/name-resolver";
+export { isEnglishName, NameResolver, normalizeName } from "./utils/name-resolver";
 export type { NameEntry } from "./utils/name-resolver";
 export { UserFacingError } from "./errors/user-facing-error";
 export * from "./constants/champions";
@@ -13,7 +13,6 @@ export * from "./schemas/stats";
 export * from "./schemas/party";
 export type {
   BaseStats,
-  PokemonEntry,
   TypeName,
 } from "./types/pokemon.js";
 export { TYPE_NAMES } from "./types/pokemon.js";

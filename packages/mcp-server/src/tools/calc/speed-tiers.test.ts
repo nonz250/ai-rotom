@@ -75,7 +75,7 @@ describe("list_speed_tiers", () => {
       expect(entry).toMatchObject(EXPECTED);
     });
 
-    it("pokemon.json の全ポケモンで、3 列が pokemon.json の素早さの種族値から出した値になる", async () => {
+    it("すべてのポケモンで、3 列が素早さの種族値から出した値になる", async () => {
       // 式そのものは上の 2 体で仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
       const entries = await listSpeedTiers({});
       const mismatches: string[] = [];
@@ -116,7 +116,7 @@ describe("list_speed_tiers", () => {
       }
     });
 
-    it("pokemon.json の全ポケモンを 1 回ずつ返す", async () => {
+    it("すべてのポケモンを 1 回ずつ返す", async () => {
       const listed = (await listSpeedTiers({})).map((e) => e.pokemon);
 
       expect(listed.sort()).toEqual(championsPokemon.map((p) => p.name).sort());

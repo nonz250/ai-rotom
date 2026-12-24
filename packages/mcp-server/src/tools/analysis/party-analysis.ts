@@ -6,11 +6,10 @@ import {
   classifyPokemonTypeMatchups,
   pokemonSchema,
   WEAKNESS_THRESHOLD,
-  UserFacingError,
 } from "@ai-rotom/shared";
 import type { TypeMultiplier } from "@ai-rotom/shared";
-import { findAbilityName, resolvePokemonName } from "../../name-resolvers.js";
-import { pokemonById, toDataId } from "../../data-store.js";
+import { findAbilityId, resolvePokemonId } from "../../name-resolvers.js";
+import { getPokemonEntry } from "../../data-store.js";
 import { typeChart } from "../../calc/type-matchup.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
@@ -74,21 +73,12 @@ export function registerPartyAnalysisTool(server: McpServer): void {
         const memberTypesList: string[][] = [];
 
         for (const member of args.party) {
-          const nameEn = resolvePokemonName(member.name);
-          const entry = pokemonById.get(toDataId(nameEn));
-
-          if (entry === undefined) {
-            throw new UserFacingError(
-              `ポケモン「${member.name}」のデータが見つかりません。`,
-            );
-          }
-
-          const nameJa = entry.nameJa ?? entry.name;
+          const entry = getPokemonEntry(resolvePokemonId(member.name));
           const types = [...entry.types];
           memberTypesList.push(types);
 
           const resolvedAbility =
-            member.ability === undefined ? undefined : findAbilityName(member.ability);
+            member.ability === undefined ? undefined : findAbilityId(member.ability);
 
           const { weaknesses, resistances, immunities } =
             classifyPokemonTypeMatchups(types, typeChart, {
@@ -97,7 +87,7 @@ export function registerPartyAnalysisTool(server: McpServer): void {
 
           members.push({
             name: entry.name,
-            nameJa,
+            nameJa: entry.nameJa,
             types,
             weaknesses,
             resistances,

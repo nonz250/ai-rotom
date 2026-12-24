@@ -1,14 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
-import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
+import { typeEffectiveness } from "../../calc/type-matchup.js";
 import {
-  championsLearnsets,
   championsPokemon,
-  movesById,
+  getMoveEntry,
   type MoveCategory,
   type PokemonEntry,
 } from "../../data-store.js";
-import { resolveTypeName } from "../../name-resolvers.js";
+import { resolveTypeId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** 半減以下（=0.5 倍以下）判定のしきい値 */
@@ -48,7 +49,7 @@ const inputSchema = {
 export interface TypeEffectivenessSearchResultPokemon {
   id: string;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
   types: string[];
   baseStats: PokemonEntry["baseStats"];
   abilities: string[];
@@ -72,34 +73,17 @@ export interface SearchByTypeEffectivenessOutput {
   pokemon: TypeEffectivenessSearchResultPokemon[];
 }
 
-function calcDefensiveMultiplier(
-  attackType: TypeId,
-  defenderTypes: readonly string[],
-): number {
-  return typeEffectiveness(attackType, defenderTypes.map(toTypeId));
-}
-
 /**
  * 指定ポケモンが、指定タイプの攻撃技を learnsets 内に持つかを判定する。
  * Status 技は除外する。
  */
-export function hasAttackingMoveOfType(
-  pokemonId: string,
-  attackTypeEn: string,
+function hasAttackingMoveOfType(
+  pokemonId: PokemonId,
+  attackType: TypeId,
 ): boolean {
-  const learnset = championsLearnsets[pokemonId];
-  if (learnset === undefined) {
-    return false;
-  }
-  for (const moveId of learnset) {
-    const move = movesById.get(moveId);
-    if (move === undefined) continue;
-    if (move.category === STATUS_CATEGORY) continue;
-    if (move.type === attackTypeEn) {
-      return true;
-    }
-  }
-  return false;
+  return (getLearnset(pokemonId) ?? [])
+    .map(getMoveEntry)
+    .some((move) => move.category !== STATUS_CATEGORY && move.type === attackType);
 }
 
 export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
@@ -119,19 +103,19 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
       const resistsTypeEn
         = args.resistsType !== undefined
-          ? toTypeId(resolveTypeName(args.resistsType))
+          ? resolveTypeId(args.resistsType)
           : null;
       const immuneToTypeEn
         = args.immuneToType !== undefined
-          ? toTypeId(resolveTypeName(args.immuneToType))
+          ? resolveTypeId(args.immuneToType)
           : null;
       const weakToTypeEn
         = args.weakToType !== undefined
-          ? toTypeId(resolveTypeName(args.weakToType))
+          ? resolveTypeId(args.weakToType)
           : null;
       const hasAttackingTypeEn
         = args.hasAttackingType !== undefined
-          ? resolveTypeName(args.hasAttackingType)
+          ? resolveTypeId(args.hasAttackingType)
           : null;
 
       const matched: TypeEffectivenessSearchResultPokemon[] = [];
@@ -141,14 +125,14 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // resistsType: 0.5 倍以下で受ける
         if (resistsTypeEn !== null) {
-          const m = calcDefensiveMultiplier(resistsTypeEn, entry.types);
+          const m = typeEffectiveness(resistsTypeEn, entry.types);
           if (m > RESIST_THRESHOLD) continue;
           matchedEffectiveness = m;
         }
 
         // immuneToType: 完全無効
         if (immuneToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(immuneToTypeEn, entry.types);
+          const m = typeEffectiveness(immuneToTypeEn, entry.types);
           if (m !== IMMUNITY_MULTIPLIER) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;
@@ -157,7 +141,7 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
         // weakToType: 2 倍以上で受ける
         if (weakToTypeEn !== null) {
-          const m = calcDefensiveMultiplier(weakToTypeEn, entry.types);
+          const m = typeEffectiveness(weakToTypeEn, entry.types);
           if (m < WEAKNESS_THRESHOLD) continue;
           if (matchedEffectiveness === undefined) {
             matchedEffectiveness = m;

@@ -1,14 +1,27 @@
 import { MAX_MOVES_PER_MEMBER } from "@ai-rotom/shared";
+import { championsMoves } from "./data-store.js";
 import { moveNameResolver } from "./name-resolvers.js";
 import { POKESOL_TEXT_EXAMPLE } from "./pokesol-text-example.js";
 
-/** 技がないことを表すデータ上の名前。技名として書いても読めないので、候補にも出さない。 */
-const NO_MOVE_NAME = "(技なし)";
-
 const MOVE_SEPARATOR = "/";
 
+const HALF_WIDTH_ALPHANUMERIC = /[0-9A-Za-z]/g;
+const FULL_WIDTH_CODE_OFFSET = "Ａ".charCodeAt(0) - "A".charCodeAt(0);
+
+/**
+ * 日本語名か英語名を、取り込みの文章に書ける技名に変える。
+ *
+ * 解析のライブラリは、英語名と、数字や英字が半角の日本語名を読めない。
+ * 候補をそのまま示すと、そのとおりに直しても読めない。
+ */
+export function toPartyTextMoveName(name: string): string {
+  return (moveNameResolver.toJapanese(name) ?? name).replace(HALF_WIDTH_ALPHANUMERIC, (character) =>
+    String.fromCharCode(character.charCodeAt(0) + FULL_WIDTH_CODE_OFFSET),
+  );
+}
+
 const READABLE_MOVE_NAMES: ReadonlySet<string> = new Set(
-  moveNameResolver.allJapaneseNames().filter((name) => name !== NO_MOVE_NAME),
+  championsMoves.map((move) => toPartyTextMoveName(move.nameJa)),
 );
 
 const MOVES_RULE = `技は、日本語名を半角の ${MOVE_SEPARATOR} で区切って 1 行に ${MAX_MOVES_PER_MEMBER} つまで書きます。技名の数字と英字は全角で、空白は半角で書きます。`;
@@ -57,9 +70,7 @@ function describeMovesLine(line: string): string {
 }
 
 function suggestMoves(name: string): string {
-  const suggestions = moveNameResolver
-    .suggestSimilar(name)
-    .filter((suggestion) => suggestion !== NO_MOVE_NAME);
+  const suggestions = moveNameResolver.suggestSimilar(name).map(toPartyTextMoveName);
   return suggestions.length > 0
     ? `もしかして: ${suggestions.join(", ")}。`
     : "";

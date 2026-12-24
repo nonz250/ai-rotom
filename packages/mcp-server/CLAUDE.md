@@ -1,6 +1,6 @@
 # packages/mcp-server/
 
-npm で配布する stdio 版の MCP サーバー。shared のロジックに `data/champions/` のデータを注入して動かす。
+npm で配布する stdio 版の MCP サーバー。shared のロジックに、計算機 `@nonz250/pokemon-damage-calculator` が持つデータを渡して動かす。
 
 ## core とパーティ保存系を分ける
 
@@ -12,7 +12,9 @@ npm で配布する stdio 版の MCP サーバー。shared のロジックに `d
 
 ## データの読み込み
 
-JSON は `data-store.ts` だけが import し、型と id から引く Map をそこで作る。名前から引く `NameResolver` と、入力の名前を解決する関数は `name-resolvers.ts` に置く。ツールは JSON を直接 import せず、この 2 つから受け取る。Map をツールごとに作ると、リモート版でリクエストのたびに作り直しになる。
+計算機のデータは、`data-store.ts` でツールが返す形に変え、ID から引けるようにする。変える処理は、モジュールの読み込み時に 1 回だけ動かす。ツールごとに変えると、リモート版でリクエストのたびに作り直しになる。覚える技は、計算機の `getLearnset` をそのまま使う。
+
+名前から ID を引く処理は `name-resolvers.ts` に置く。計算機の名前で見つからなければ、`legacy-pokemon-names.ts` の対応表で、以前のバージョンのポケモン名を引く。保存済みのパーティには以前の名前が残っているので、対応表の行を消さない。
 
 ## 配布物の検証
 

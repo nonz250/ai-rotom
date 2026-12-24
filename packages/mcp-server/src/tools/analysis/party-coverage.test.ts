@@ -1,12 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  championsLearnsets,
-  championsPokemon,
-  movesById,
-  pokemonById,
-  toDataId,
-} from "../../data-store";
-import { toTypeId } from "../../calc/type-matchup";
+import { championsPokemon } from "../../data-store";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage";
 
 describe("analyze_party_coverage logic", () => {
@@ -30,30 +23,6 @@ describe("analyze_party_coverage logic", () => {
         moves: { リザードン: ["Earthquake", "Flamethrower"] },
       });
       expect(out.attackingTypes.map((t) => t.type)).toEqual(["Fire", "Ground"]);
-    });
-
-    it("learnset から category !== Status の技だけ抽出される", () => {
-      const entry = pokemonById.get(toDataId("Charizard"))!;
-      const learnset = championsLearnsets[entry.id];
-      expect(learnset).toBeDefined();
-
-      let attackingCount = 0;
-      let statusCount = 0;
-      for (const moveId of learnset) {
-        const move = movesById.get(moveId);
-        if (move === undefined) continue;
-        if (move.category === "Status") statusCount += 1;
-        else attackingCount += 1;
-      }
-      expect(attackingCount).toBeGreaterThan(0);
-      // リザードンは「おきみやげ」「にほんばれ」「つるぎのまい」等の変化技も覚える
-      expect(statusCount).toBeGreaterThan(0);
-    });
-
-    it("moves.json の技のタイプはすべて新しい計算機が持っている", () => {
-      for (const move of movesById.values()) {
-        expect(() => toTypeId(move.type)).not.toThrow();
-      }
     });
   });
 
@@ -346,29 +315,6 @@ describe("analyze_party_coverage logic", () => {
       expect(fire?.bestAttackers[0].effectiveType).toBeUndefined();
     });
 
-    it("Galvanize + Body Slam → Electric として評価される", () => {
-      const GALVANIZE_ATTACKER = {
-        name: "サンダース",
-        ability: "エレキスキン",
-      };
-      const out = analyzePartyCoverage({
-        myParty: [GALVANIZE_ATTACKER],
-        moves: { サンダース: ["Body Slam"] },
-      });
-
-      expect(out.attackingTypes.some((t) => t.type === "Electric")).toBe(true);
-      expect(out.attackingTypes.some((t) => t.type === "Normal")).toBe(false);
-
-      // Electric は Water に 2 倍
-      const water = out.coverage.find((c) => c.defenderType === "Water");
-      expect(water?.maxMultiplier).toBe(SUPER_EFFECTIVE);
-      expect(water?.bestAttackers[0].effectiveType).toBe("Electric");
-
-      // Ground には 0 倍
-      const ground = out.coverage.find((c) => c.defenderType === "Ground");
-      expect(ground?.maxMultiplier).toBe(NO_EFFECT);
-    });
-
     it("未知の特性は silent fallback で元タイプ維持", () => {
       const UNKNOWN_ABILITY_ATTACKER = {
         name: "ガブリアス",
@@ -487,6 +433,48 @@ describe("analyze_party_coverage logic", () => {
       expect(dragonGround?.examplePokemon).toContain("ガブリアス");
     });
 
+    describe("examplePokemon に並ぶフォルム違い", () => {
+      const EXAMPLE_LIMIT = 3;
+      const { dualTypeCoverage } = analyzePartyCoverage({ myParty: [{ name: "ガブリアス" }] });
+
+      function examplesOf(...types: [string, string]): string[] | undefined {
+        return dualTypeCoverage.find(
+          ({ defenderTypes }) => defenderTypes.join() === types.join(),
+        )?.examplePokemon;
+      }
+
+      function nameWithoutForm(nameJa: string): string {
+        return nameJa.replace(/\(.*$/, "");
+      }
+
+      it.each<{ types: [string, string]; nameJa: string }>([
+        { types: ["Ghost", "Grass"], nameJa: "ヤバソチャ" },
+        { types: ["Dragon", "Water"], nameJa: "メガオーダイル" },
+        { types: ["Normal", "Psychic"], nameJa: "ヤレユータン" },
+      ])("$types の $nameJa が、別のポケモンのフォルム違いに押し出されない", ({ types, nameJa }) => {
+        expect(examplesOf(...types)).toContain(nameJa);
+      });
+
+      it("ほかに並べるポケモンがいなければ、フォルム違いを 2 匹とも並べる", () => {
+        expect(examplesOf("Ghost", "Water")).toEqual(
+          expect.arrayContaining(["イダイトウ(オス)", "イダイトウ(メス)"]),
+        );
+      });
+
+      it("どの複合タイプでも、別のポケモンが残っているうちはフォルム違いを並べない", () => {
+        for (const { defenderTypes, examplePokemon } of dualTypeCoverage) {
+          const names = championsPokemon
+            .filter(({ types }) => [...types].sort().join() === defenderTypes.join())
+            .map(({ nameJa }) => nameWithoutForm(nameJa));
+
+          expect(examplePokemon).toHaveLength(Math.min(names.length, EXAMPLE_LIMIT));
+          expect(new Set(examplePokemon.map(nameWithoutForm)).size).toBe(
+            Math.min(new Set(names).size, EXAMPLE_LIMIT),
+          );
+        }
+      });
+    });
+
     it("dualTypeUncoveredCount が maxMultiplier<=EFFECTIVE_THRESHOLD の件数と一致する", () => {
       const out = analyzePartyCoverage({
         myParty: [{ name: "ガブリアス" }],
@@ -576,12 +564,6 @@ describe("analyze_party_coverage logic", () => {
     };
     const HYPER_BEAM_MOVES = { メガチルタリス: ["Hyper Beam"] };
     const DRAGON_PULSE_MOVES = { メガチルタリス: ["Dragon Pulse"] };
-
-    const GALVANIZE_JOLTEON = {
-      name: "サンダース",
-      ability: "エレキスキン",
-    };
-    const BODY_SLAM_MOVES = { サンダース: ["Body Slam"] };
 
     /**
      * 指定した複合タイプのエントリを `dualTypeCoverage` から取り出す。
@@ -703,56 +685,6 @@ describe("analyze_party_coverage logic", () => {
         darkDragon?.bestAttackers[0].effectiveType,
       );
     });
-
-    it("Galvanize + Body Slam は Electric として dualType 側でも評価される", () => {
-      // Arrange: Ground を含む複合タイプは でんき技に 0 倍
-      const GROUND_ROCK: readonly [string, string] = ["Ground", "Rock"];
-      const party = {
-        myParty: [GALVANIZE_JOLTEON],
-        moves: BODY_SLAM_MOVES,
-      };
-
-      // Act
-      const out = analyzePartyCoverage(party);
-      const groundRock = findDualTypeEntry(out, GROUND_ROCK);
-
-      // Assert: Ground を含むので でんき技は 0 倍
-      expect(groundRock).toBeDefined();
-      expect(groundRock?.maxMultiplier).toBe(NO_EFFECT);
-      // 0 倍エントリは bestAttackers に列挙しない仕様
-      expect(groundRock?.bestAttackers).toHaveLength(0);
-
-      // 単一 Ground タイプ側も 0 倍で、Electric 技しかないパーティなので uncovered
-      const single = out.coverage.find((c) => c.defenderType === "Ground");
-      expect(single?.maxMultiplier).toBe(NO_EFFECT);
-    });
-
-    it("Galvanize + Body Slam は Water タイプ複合に Electric として 2 倍を出す（単一-複合の対称性）", () => {
-      // Arrange: Water/X (X != Ground) なら Electric は 2 倍
-      // 実在する Water 複合として Water/Flying (ギャラドス等) を採用
-      const WATER_FLYING: readonly [string, string] = ["Flying", "Water"];
-      const party = {
-        myParty: [GALVANIZE_JOLTEON],
-        moves: BODY_SLAM_MOVES,
-      };
-
-      // Act
-      const out = analyzePartyCoverage(party);
-      const waterFlying = findDualTypeEntry(out, WATER_FLYING);
-      const singleWater = out.coverage.find((c) => c.defenderType === "Water");
-
-      // Assert: Water/Flying は Electric に 4 倍（Water 2倍 × Flying 2倍）
-      expect(waterFlying?.maxMultiplier).toBe(QUAD_EFFECTIVE);
-      expect(waterFlying?.bestAttackers[0].move).toBe("Body Slam");
-      expect(waterFlying?.bestAttackers[0].effectiveType).toBe("Electric");
-
-      // 単一 Water 側は 2 倍 + effectiveType === "Electric"（対称性）
-      expect(singleWater?.maxMultiplier).toBe(SUPER_EFFECTIVE);
-      expect(singleWater?.bestAttackers[0].effectiveType).toBe("Electric");
-      expect(singleWater?.bestAttackers[0].effectiveType).toBe(
-        waterFlying?.bestAttackers[0].effectiveType,
-      );
-    });
   });
 
   describe("learnset 追補後の攻撃タイプ", () => {
@@ -762,9 +694,29 @@ describe("analyze_party_coverage logic", () => {
       expect(out.attackingTypes.some((t) => t.type === "Fire")).toBe(true);
     });
 
-    it("技未指定のメガシンカ後フォルムは learnset を持たないため attackingTypes が空のまま", () => {
+    it("技未指定のメガシンカ後の姿は、元のポケモンと同じ攻撃タイプになる", () => {
       const out = analyzePartyCoverage({ myParty: [{ name: "メガスターミー" }] });
-      expect(out.attackingTypes).toHaveLength(0);
+
+      expect(out.attackingTypes.some((t) => t.type === "Water")).toBe(true);
+      expect(out.attackingTypes).toEqual(
+        analyzePartyCoverage({ myParty: [{ name: "スターミー" }] }).attackingTypes,
+      );
+    });
+
+    it("覚える技のデータが無いポケモンは、技未指定なら attackingTypes が空になる", () => {
+      expect(analyzePartyCoverage({ myParty: [{ name: "ネイティオ" }] }).attackingTypes).toEqual([]);
+    });
+
+    it("タイプのないわるあがきは、どのタイプにも等倍で、攻撃タイプには数えない", () => {
+      const out = analyzePartyCoverage({
+        myParty: [{ name: "リザードン" }],
+        moves: { リザードン: ["わるあがき"] },
+      });
+
+      expect(out.attackingTypes).toEqual([]);
+      expect(out.coverage.map((c) => c.maxMultiplier)).toEqual(
+        Array<number>(POKEMON_TYPE_COUNT).fill(NEUTRAL),
+      );
     });
   });
 });

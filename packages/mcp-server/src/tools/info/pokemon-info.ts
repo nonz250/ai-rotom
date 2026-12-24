@@ -1,21 +1,15 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { nameInputSchema } from "@ai-rotom/shared";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import { baseStatsTotal, nameInputSchema } from "@ai-rotom/shared";
+import { resolvePokemonId, resolveTypeId } from "../../name-resolvers.js";
 import {
-  abilityNameResolver,
-  resolvePokemonName,
-  resolveTypeName,
-} from "../../name-resolvers.js";
-import {
-  championsLearnsets,
   championsPokemon,
-  pokemonById,
-  toDataId,
+  getPokemonEntry,
   type BaseStats,
   type PokemonEntry,
 } from "../../data-store.js";
 import { toErrorResponse, withHint, withNotices } from "../../tool-response-hint.js";
-import { UserFacingError } from "@ai-rotom/shared";
 
 const DEFAULT_SEARCH_LIMIT = 20;
 
@@ -30,27 +24,6 @@ const SEARCH_POKEMON_TOOL_NAME = "search_pokemon";
 const SEARCH_POKEMON_DESCRIPTION =
   "ポケモンチャンピオンズに登場するポケモンを検索する。タイプや種族値の条件で絞り込める。パーティ構築で特定の条件を満たすポケモンを探すときに使用する。";
 
-/**
- * 種族値の合計を計算する。
- */
-function calculateBst(baseStats: BaseStats): number {
-  return (
-    baseStats.hp +
-    baseStats.atk +
-    baseStats.def +
-    baseStats.spa +
-    baseStats.spd +
-    baseStats.spe
-  );
-}
-
-/**
- * 特性名の英語→日本語変換を行う。変換できない場合は英語名をそのまま返す。
- */
-function resolveAbilityNameJa(abilityEn: string): string {
-  return abilityNameResolver.toJapanese(abilityEn) ?? abilityEn;
-}
-
 interface PokemonInfoResult {
   name: string;
   nameJa: string;
@@ -60,10 +33,9 @@ interface PokemonInfoResult {
   abilities: string[];
   abilitiesJa: string[];
   weightkg: number;
-  otherFormes?: string[];
   /**
    * ポケモンチャンピオンズで覚えられる技の総数。
-   * learnset データが存在しないポケモンの場合は null。
+   * 覚える技のデータが存在しないポケモンの場合は null。
    */
   learnableMoveCount: number | null;
 }
@@ -79,30 +51,17 @@ interface SearchPokemonResult {
  * PokemonEntry から PokemonInfoResult を構築する。
  */
 export function buildPokemonInfoResult(entry: PokemonEntry): PokemonInfoResult {
-  const abilitiesJa = entry.abilities.map(resolveAbilityNameJa);
-  const nameJa = entry.nameJa ?? entry.name;
-
-  const learnsetEntry = championsLearnsets[toDataId(entry.name)];
-  const learnableMoveCount =
-    learnsetEntry !== undefined ? learnsetEntry.length : null;
-
-  const result: PokemonInfoResult = {
+  return {
     name: entry.name,
-    nameJa,
+    nameJa: entry.nameJa,
     types: [...entry.types],
     baseStats: { ...entry.baseStats },
-    bst: calculateBst(entry.baseStats),
+    bst: baseStatsTotal(entry.baseStats),
     abilities: [...entry.abilities],
-    abilitiesJa,
+    abilitiesJa: [...entry.abilitiesJa],
     weightkg: entry.weightkg,
-    learnableMoveCount,
+    learnableMoveCount: getLearnset(entry.id)?.length ?? null,
   };
-
-  if (entry.otherFormes !== null && entry.otherFormes.length > 0) {
-    result.otherFormes = [...entry.otherFormes];
-  }
-
-  return result;
 }
 
 function truncationNotices(total: number, returned: number): string[] {
@@ -122,14 +81,7 @@ export function registerPokemonInfoTools(server: McpServer): void {
     },
     async (args) => {
       try {
-        const englishName = resolvePokemonName(args.name);
-        const entry = pokemonById.get(toDataId(englishName));
-
-        if (entry === undefined) {
-          throw new UserFacingError(`ポケモン「${args.name}」のデータが見つかりません。`);
-        }
-
-        const result = buildPokemonInfoResult(entry);
+        const result = buildPokemonInfoResult(getPokemonEntry(resolvePokemonId(args.name)));
 
         return withHint({ type: "text" as const, text: JSON.stringify(result) });
       } catch (error: unknown) {
@@ -166,8 +118,7 @@ export function registerPokemonInfoTools(server: McpServer): void {
       try {
         const limit = args.limit ?? DEFAULT_SEARCH_LIMIT;
 
-        const typeFilterEn =
-          args.type === undefined ? undefined : resolveTypeName(args.type);
+        const typeFilter = args.type === undefined ? undefined : resolveTypeId(args.type);
 
         const results: SearchPokemonResult[] = [];
         let total = 0;
@@ -176,8 +127,8 @@ export function registerPokemonInfoTools(server: McpServer): void {
         for (const entry of championsPokemon) {
           // タイプフィルター
           if (
-            typeFilterEn !== undefined &&
-            !entry.types.includes(typeFilterEn)
+            typeFilter !== undefined &&
+            !entry.types.includes(typeFilter)
           ) {
             continue;
           }
@@ -205,13 +156,11 @@ export function registerPokemonInfoTools(server: McpServer): void {
           total++;
           if (isLimitReached) continue;
 
-          const nameJa = entry.nameJa ?? entry.name;
-
           results.push({
             name: entry.name,
-            nameJa,
+            nameJa: entry.nameJa,
             types: [...entry.types],
-            bst: calculateBst(entry.baseStats),
+            bst: baseStatsTotal(entry.baseStats),
           });
 
           isLimitReached = results.length >= limit;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calculateStatValue } from "./stat-calculator";
+import { calculateBaseStat, calculateStatValue } from "./stat-calculator";
 import type { StatId } from "./stat-calculator";
 
 /**
@@ -113,5 +113,29 @@ describe("calculateStatValue", () => {
         expect(Number.isInteger(result)).toBe(true);
       },
     );
+  });
+});
+
+describe("calculateBaseStat", () => {
+  // ガブリアスの無補正・SP なしの実数値と種族値。
+  it.each<[StatId, number, number]>([
+    ["hp", 183, 108],
+    ["atk", 150, 130],
+    ["def", 115, 95],
+    ["spa", 100, 80],
+    ["spd", 105, 85],
+    ["spe", 122, 102],
+  ])("%s の実数値 %i から種族値 %i を求める", (stat, statValue, baseStat) => {
+    expect(calculateBaseStat(stat, statValue)).toBe(baseStat);
+  });
+
+  it("種族値が最小の 1 でも、最大の 255 でも元に戻る", () => {
+    const MIN_BASE_STAT = 1;
+    const MAX_BASE_STAT = 255;
+    for (const stat of ["hp", "spe"] as const) {
+      for (const baseStat of [MIN_BASE_STAT, MAX_BASE_STAT]) {
+        expect(calculateBaseStat(stat, calculateStatValue(stat, baseStat, 0, null, null))).toBe(baseStat);
+      }
+    }
   });
 });

@@ -1,37 +1,40 @@
 import { describe, it, expect } from "vitest";
-import { getLearnsetMoveIdSet, toDataId } from "../data-store";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { candidateMoveIds } from "./candidate-moves";
 
 describe("candidateMoveIds", () => {
   it("技構成を指定すると指定した技だけを返す", () => {
     expect(candidateMoveIds("Scizor", ["アイアンヘッド", "とんぼがえり"])).toEqual([
-      "ironhead",
-      "uturn",
+      "Iron-Head",
+      "U-turn",
     ]);
   });
 
   it("技構成を省略すると習得技すべてを返す", () => {
-    expect(candidateMoveIds("Scizor", undefined)).toContain("bulletpunch");
+    expect(candidateMoveIds("Scizor", undefined)).toContain("Bullet-Punch");
   });
 
   it("技構成が空配列なら習得技すべてを返す", () => {
-    expect(candidateMoveIds("Scizor", [])).toContain("bulletpunch");
+    expect(candidateMoveIds("Scizor", [])).toContain("Bullet-Punch");
   });
 
-  it("learnset 未整備のフォルムは元のポケモンの習得技を返す", () => {
-    expect(candidateMoveIds("Scizor-Mega", undefined)).toContain("bulletpunch");
+  it("メガシンカ後の姿も、覚える技を返す", () => {
+    expect(candidateMoveIds("Mega-Scizor", undefined)).toContain("Bullet-Punch");
+  });
+
+  it("覚える技のデータが無いポケモンは空になる", () => {
+    expect(candidateMoveIds("Xatu", undefined)).toEqual([]);
   });
 
   it("技構成に覚えない技があっても、覚える技で絞らずに指定した技の ID を返す", () => {
-    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
-    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
-    expect(mimikyuMoveIds.has("pound")).toBe(false);
+    expect(getLearnset("Mimikyu")).toContain("Shadow-Sneak");
+    expect(getLearnset("Mimikyu")).not.toContain("Pound");
 
-    expect(candidateMoveIds("Mimikyu", ["はたく", "かげうち"])).toEqual(["pound", "shadowsneak"]);
+    expect(candidateMoveIds("Mimikyu", ["はたく", "かげうち"])).toEqual(["Pound", "Shadow-Sneak"]);
   });
 
   it("技構成に重ねて指定した技は 1 件にまとめる", () => {
-    expect(candidateMoveIds("Scizor", ["バレットパンチ", "Bullet Punch"])).toEqual(["bulletpunch"]);
+    expect(candidateMoveIds("Scizor", ["バレットパンチ", "Bullet Punch"])).toEqual(["Bullet-Punch"]);
   });
 
   it("技構成にデータにない技名があるとエラーにする", () => {

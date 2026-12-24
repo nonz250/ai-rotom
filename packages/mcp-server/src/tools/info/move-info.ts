@@ -1,16 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
-import type { MoveCategory } from "../../data-store.js";
-import { movesById, toDataId } from "../../data-store.js";
-import { resolveMoveName } from "../../name-resolvers.js";
+import { getMoveEntry, type MoveCategory, type MoveEntry } from "../../data-store.js";
+import { resolveMoveId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "get_move_info";
 const TOOL_DESCRIPTION =
-  "ポケモンの技の詳細情報（タイプ・分類・威力・命中率・優先度・対象・性質）を取得する。対戦で使う技の仕様を確認したいときに使用する。"
+  "ポケモンの技の詳細情報（タイプ・分類・威力・命中率・優先度・対象の範囲・性質）を取得する。対戦で使う技の仕様を確認したいときに使用する。"
   + "攻撃技の basePower が 0 のときは、威力が条件で決まる技、固定ダメージの技、受けたダメージや HP でダメージが決まる技、一撃必殺の技のどれかで、ダメージが無いという意味ではない。0 でなくても、しおふきやアシストパワーのように条件で威力が変わる技があり、変わるかどうかは返さない。"
   + "連続技の basePower は 1 発分の威力で、トリプルアクセルのように 1 発ごとに威力が上がる技では 1 発目の威力になる。連続技かどうかと攻撃の回数は返さない。"
+  + "range は、相手全員に当たる技なら all-foes、相手全員と味方に当たる技なら all-adjacent、それ以外の技なら null になる。all-adjacent の変化技には、ほろびのうたのように使った側にもかかる技があり、かかるかどうかは返さない。null の変化技が誰にかかるかも返さない。"
+  + "flags は、接触・音・弾・かみつき・波動・パンチ・切る技と、反動・外したときの自傷・使うと自分が倒れる技だけを表す。まもるで防げるかや、粉・風・踊り・回復の技かどうかは返さない。"
   + "ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
@@ -24,14 +24,14 @@ const inputSchema = {
  */
 export interface MoveInfoOutput {
   name: string;
-  nameJa: string | null;
-  type: string;
+  nameJa: string;
+  type: MoveEntry["type"];
   category: MoveCategory;
   basePower: number | null;
   accuracy: number | true;
   priority: number;
-  target: string;
-  flags: string[];
+  range: MoveEntry["range"];
+  flags: MoveEntry["flags"];
 }
 
 /**
@@ -47,15 +47,7 @@ function normalizeBasePower(category: MoveCategory, basePower: number): number |
 export function registerMoveInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveMoveName(args.name);
-      const moveId = toDataId(englishName);
-      const entry = movesById.get(moveId);
-
-      if (entry === undefined) {
-        throw new UserFacingError(
-          `技「${args.name}」はチャンピオンズでは使用できません。`,
-        );
-      }
+      const entry = getMoveEntry(resolveMoveId(args.name));
 
       const output: MoveInfoOutput = {
         name: entry.name,
@@ -65,8 +57,8 @@ export function registerMoveInfoTool(server: McpServer): void {
         basePower: normalizeBasePower(entry.category, entry.basePower),
         accuracy: entry.accuracy,
         priority: entry.priority,
-        target: entry.target,
-        flags: [...entry.flags],
+        range: entry.range,
+        flags: entry.flags,
       };
 
       return withHint({ type: "text" as const, text: JSON.stringify(output) });

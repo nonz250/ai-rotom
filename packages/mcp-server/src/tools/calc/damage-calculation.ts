@@ -13,16 +13,14 @@ import {
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
+import { uncalculatedDamageNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
-import {
-  pokemonNameResolver,
-  moveNameResolver,
-  resolvePokemonName,
-} from "../../name-resolvers.js";
+import { getPokemonEntry, type PokemonEntry } from "../../data-store.js";
+import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -108,15 +106,12 @@ interface PartyMatchupOutput {
 
 function extractBestMove(
   results: DamageCalcResult[],
-  defenderNameEn: string,
-  moveResolver: typeof moveNameResolver,
+  defender: PokemonEntry,
 ): PartyMatchupBestMove {
-  const defenderNameJa =
-    pokemonNameResolver.toJapanese(defenderNameEn) ?? defenderNameEn;
   if (results.length === 0) {
     return {
-      defender: defenderNameEn,
-      defenderNameJa,
+      defender: defender.name,
+      defenderNameJa: defender.nameJa,
       bestMove: null,
       bestMoveJa: null,
       maxDamagePercent: NO_DAMAGE_PERCENT,
@@ -125,11 +120,11 @@ function extractBestMove(
   }
   const best = results[0];
   const bestMoveJa =
-    moveResolver.toJapanese(best.move) ?? best.move;
+    moveNameResolver.toJapanese(best.move) ?? best.move;
 
   return {
-    defender: defenderNameEn,
-    defenderNameJa,
+    defender: defender.name,
+    defenderNameJa: defender.nameJa,
     bestMove: best.move,
     bestMoveJa,
     maxDamagePercent: best.maxPercent,
@@ -171,12 +166,9 @@ export function registerDamageCalculationTools(
           { field: "attacker", name: args.attacker.name, moves: args.attacker.moves },
         ]);
         const results = calculateAllMoveDamages(args);
-        const attackerNameEn = resolvePokemonName(args.attacker.name);
-        const defenderNameEn = resolvePokemonName(args.defender.name);
-
         const output = {
-          attacker: attackerNameEn,
-          defender: defenderNameEn,
+          attacker: getPokemonEntry(resolvePokemonId(args.attacker.name)).name,
+          defender: getPokemonEntry(resolvePokemonId(args.defender.name)).name,
           results: summarizeMoveDamages(results, (en) =>
             moveNameResolver.toJapanese(en),
           ),
@@ -184,7 +176,10 @@ export function registerDamageCalculationTools(
 
         return withNotices(
           output,
-          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+          [
+            ...damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...uncalculatedDamageNotices("attacker", [args.attacker]),
+          ],
         );
       } catch (error: unknown) {
         return toErrorResponse(error);
@@ -213,21 +208,18 @@ export function registerDamageCalculationTools(
           matchups: [],
         };
 
-        const opponentNamesEn = args.opponentParty.map((member) => resolvePokemonName(member.name));
-        for (const nameEn of opponentNamesEn) {
-          output.opponentParty.push(pokemonNameResolver.toJapanese(nameEn) ?? nameEn);
-        }
+        const opponents = args.opponentParty.map((member) =>
+          getPokemonEntry(resolvePokemonId(member.name)),
+        );
+        output.opponentParty.push(...opponents.map((opponent) => opponent.nameJa));
 
         for (const attacker of args.myParty) {
-          const attackerNameEn = resolvePokemonName(attacker.name);
-          const attackerNameJa =
-            pokemonNameResolver.toJapanese(attackerNameEn) ?? attackerNameEn;
-
-          output.myParty.push(attackerNameJa);
+          const { name, nameJa } = getPokemonEntry(resolvePokemonId(attacker.name));
+          output.myParty.push(nameJa);
 
           const attackerEntry: PartyMatchupAttacker = {
-            attacker: attackerNameEn,
-            attackerNameJa,
+            attacker: name,
+            attackerNameJa: nameJa,
             results: [],
           };
 
@@ -239,7 +231,7 @@ export function registerDamageCalculationTools(
               turnOrder: args.turnOrder,
             });
             attackerEntry.results.push(
-              extractBestMove(results, opponentNamesEn[index], moveNameResolver),
+              extractBestMove(results, opponents[index]),
             );
           });
 
@@ -248,7 +240,10 @@ export function registerDamageCalculationTools(
 
         return withNotices(
           output,
-          damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+          [
+            ...damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...uncalculatedDamageNotices("myParty", args.myParty),
+          ],
         );
       } catch (error: unknown) {
         return toErrorResponse(error);

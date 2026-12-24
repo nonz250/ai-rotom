@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { DamageCalcResult } from "@ai-rotom/shared";
-import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
-import { moveNameResolver } from "../../name-resolvers";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
+import { moveNameResolver, resolveMoveId } from "../../name-resolvers";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import {
@@ -188,6 +189,16 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[0].damageEstimate).toBeNull();
   });
 
+  it("覚える技のデータがないポケモンの技を省略すると計算せず、damageEstimate を null で返す", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ネイティオ" }, { name: "ネイティオ", moves: ["サイコキネシス"] }],
+      opponentParty: [{ name: "カビゴン" }],
+    });
+
+    expect(output.matchupMatrix[0].damageEstimate).toBeNull();
+    expect(output.matchupMatrix[1].damageEstimate.move.name).toBe("Psychic");
+  });
+
   it("先制技を防ぐ特性の相手には damageEstimate から先制技が外れ、priorityMoves には残る", async () => {
     const output = await analyzeSelection({
       myParty: [{ name: "カイリュー", moves: ["しんそく"] }],
@@ -214,9 +225,8 @@ describe("analyze_selection のマトリクス", () => {
   });
 
   it("myParty の moves と moves のどちらで技構成を指定しても、覚えない技でエラーにせず、先制技と damageEstimate を技構成の技から出す", async () => {
-    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
-    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
-    expect(mimikyuMoveIds.has("pound")).toBe(false);
+    expect(getLearnset("Mimikyu")).toContain("Shadow-Sneak");
+    expect(getLearnset("Mimikyu")).not.toContain("Pound");
 
     for (const args of [
       { myParty: [{ name: "ミミッキュ", moves: ["はたく", "かげうち"] }] },
@@ -263,8 +273,8 @@ describe("analyze_selection のマトリクス", () => {
 describe("analyze_selection のエラー", () => {
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
-    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
-    [{ moves: { ガブリアス: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」が見つかりません。"],
+    [{ moves: { ガブリアス: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
   ])("計算できない入力は、対面を null にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler()({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],
@@ -280,8 +290,7 @@ describe("analyze_selection のエラー", () => {
 
 describe("calculateDamageForMatchup", () => {
   it("movesMap 未指定時は attacker が覚えない技を候補から除外する", () => {
-    const attackerId = toDataId("Charizard");
-    const learnsetIds = getLearnsetMoveIdSet(attackerId);
+    const attackerId = "Charizard";
 
     const results = calculateDamageForMatchup(
       { name: "リザードン" },
@@ -292,13 +301,13 @@ describe("calculateDamageForMatchup", () => {
 
     expect(results.length).toBeGreaterThan(0);
     for (const r of results) {
-      expect(learnsetIds.has(toDataId(r.move))).toBe(true);
+      expect(getLearnset(attackerId)).toContain(resolveMoveId(r.move));
     }
   });
 
   it("movesMap 明示指定時は learnset 外の技もフィルタされず計算される", () => {
-    const attackerId = toDataId("Charizard");
-    expect(getLearnsetMoveIdSet(attackerId).has("blizzard")).toBe(false);
+    const attackerId = "Charizard";
+    expect(getLearnset(attackerId)).not.toContain("Blizzard");
 
     const results = calculateDamageForMatchup(
       { name: "リザードン" },
@@ -311,7 +320,7 @@ describe("calculateDamageForMatchup", () => {
   });
 
   it("movesMap 明示指定時も、ダメージが 0 の技は候補に含めない", () => {
-    const attackerId = toDataId("Garchomp");
+    const attackerId = "Garchomp";
 
     const results = calculateDamageForMatchup(
       { name: "ガブリアス" },
@@ -327,12 +336,9 @@ describe("calculateDamageForMatchup", () => {
     // 相手全体に当たる技はダブルで 3072 / 4096 倍になる。乱数の切り捨てがあるので幅を持たせて比べる。
     const SPREAD_MOVE_DOUBLES_MULTIPLIER = 3072 / 4096;
     const TOLERANCE = 0.06;
-    const garchompId = toDataId("Garchomp");
-    const charizardId = toDataId("Charizard");
-
     function maxDamage(
       attacker: string,
-      attackerId: string,
+      attackerId: PokemonId,
       defender: string,
       move: string,
       battleFormat?: "singles" | "doubles",
@@ -349,22 +355,22 @@ describe("calculateDamageForMatchup", () => {
 
     it("じしんはダブル指定時にシングル比でおおむね 0.75 倍になる", () => {
       const ratio =
-        maxDamage("ガブリアス", garchompId, "カビゴン", "Earthquake", "doubles")
-        / maxDamage("ガブリアス", garchompId, "カビゴン", "Earthquake", "singles");
+        maxDamage("ガブリアス", "Garchomp", "カビゴン", "Earthquake", "doubles")
+        / maxDamage("ガブリアス", "Garchomp", "カビゴン", "Earthquake", "singles");
 
       expect(ratio).toBeGreaterThan(SPREAD_MOVE_DOUBLES_MULTIPLIER - TOLERANCE);
       expect(ratio).toBeLessThan(SPREAD_MOVE_DOUBLES_MULTIPLIER + TOLERANCE);
     });
 
     it("単体技のれいとうビームはダブル指定でもダメージが変わらない", () => {
-      expect(maxDamage("リザードン", charizardId, "ガブリアス", "Ice Beam", "doubles")).toBe(
-        maxDamage("リザードン", charizardId, "ガブリアス", "Ice Beam", "singles"),
+      expect(maxDamage("リザードン", "Charizard", "ガブリアス", "Ice Beam", "doubles")).toBe(
+        maxDamage("リザードン", "Charizard", "ガブリアス", "Ice Beam", "singles"),
       );
     });
 
     it("battleFormat を省略するとシングル扱いになる", () => {
-      expect(maxDamage("ガブリアス", garchompId, "カビゴン", "Earthquake")).toBe(
-        maxDamage("ガブリアス", garchompId, "カビゴン", "Earthquake", "singles"),
+      expect(maxDamage("ガブリアス", "Garchomp", "カビゴン", "Earthquake")).toBe(
+        maxDamage("ガブリアス", "Garchomp", "カビゴン", "Earthquake", "singles"),
       );
     });
   });
@@ -436,9 +442,7 @@ describe("analyze_selection logic", () => {
         moveNameResolver.toJapanese(en),
       );
       expect(out?.move.name).toBe("Earthquake");
-      // 「じしん」が data/moves.json に登録されていれば nameJa は日本語名になる。
-      // 未登録なら英名がそのまま入る（フォールバック挙動）。
-      expect(out?.move.nameJa.length).toBeGreaterThan(0);
+      expect(out?.move.nameJa).toBe("じしん");
     });
 
     it("複数件あるとき results[0] が採用される（ソート済み前提の仕様を固定）", () => {

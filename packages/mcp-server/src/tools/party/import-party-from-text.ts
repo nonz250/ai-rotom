@@ -15,17 +15,18 @@ import {
   ITEM_LABEL,
   MOVE_LABEL,
   NATURE_LABEL,
-  resolveAbilityName,
-  resolveItemName,
-  resolveMoveName,
-  resolveNatureName,
-  resolvePokemonName,
+  resolveAbilityId,
+  resolveItemId,
+  resolveMoveId,
+  resolveNatureId,
+  resolvePokemonId,
 } from "../../name-resolvers.js";
 import {
   loadPartiesFile,
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { toPartyTextMoveName } from "../../party-text-errors.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
@@ -103,18 +104,18 @@ interface ImportInput {
 /** 知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
 function validateMemberNames(member: PartyMember, blockNumber: number): void {
   const labelOf = (label: string): string => `ブロック ${blockNumber}: ${label}`;
-  resolvePokemonName(member.name, labelOf("ポケモン名"));
+  resolvePokemonId(member.name, labelOf("ポケモン名"));
   if (member.nature !== undefined) {
-    resolveNatureName(member.nature, labelOf(NATURE_LABEL));
+    resolveNatureId(member.nature, labelOf(NATURE_LABEL));
   }
   if (member.ability !== undefined) {
-    resolveAbilityName(member.ability, labelOf(ABILITY_LABEL));
+    resolveAbilityId(member.ability, labelOf(ABILITY_LABEL));
   }
   if (member.item !== undefined) {
-    resolveItemName(member.item, labelOf(ITEM_LABEL));
+    resolveItemId(member.item, labelOf(ITEM_LABEL));
   }
   for (const move of member.moves ?? []) {
-    resolveMoveName(move, labelOf(MOVE_LABEL));
+    resolveMoveId(move, labelOf(MOVE_LABEL), toPartyTextMoveName);
   }
 }
 

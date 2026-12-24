@@ -1,20 +1,12 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  calculateStatValue,
-  MAX_STAT_POINT_PER_STAT,
-  MAX_STAT_POINT_TOTAL,
-  type StatId,
-} from "@ai-rotom/shared";
-import { championsPokemon } from "../../data-store";
+import { MAX_STAT_POINT_PER_STAT, MAX_STAT_POINT_TOTAL } from "@ai-rotom/shared";
 import { registerStatsCalculationTool, type StatsOutput } from "./stats-calculation";
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
   isError?: boolean;
 }>;
-
-const STAT_IDS: readonly StatId[] = ["hp", "atk", "def", "spa", "spd", "spe"];
 
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
@@ -89,50 +81,6 @@ describe("calculate_stats", () => {
       });
       expect(result.evs).toEqual({ hp: USED_HP, atk: 0, def: USED_DEF, spa: 0, spd: 0, spe: 0 });
     });
-  });
-
-  describe("pokemon.json の種族値", () => {
-    const LEFTOVER_STAT_POINTS = MAX_STAT_POINT_TOTAL - MAX_STAT_POINT_PER_STAT * 2;
-    const CONDITIONS = [
-      { label: "無補正の性格・能力ポイントなし", nature: "Serious", evs: {} },
-      {
-        label: "攻撃が上がり特攻が下がる性格・能力ポイントあり",
-        nature: "Adamant",
-        evs: { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT, spe: LEFTOVER_STAT_POINTS },
-      },
-    ] as const;
-    const ADAMANT_PLUS: StatId = "atk";
-    const ADAMANT_MINUS: StatId = "spa";
-
-    for (const condition of CONDITIONS) {
-      it(`pokemon.json の全ポケモンで、${condition.label}の実数値が pokemon.json の種族値から出した値になる`, async () => {
-        // 式そのものはリザードンのテストで仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
-        const isNeutral = condition.nature === "Serious";
-        const mismatches: string[] = [];
-        for (const entry of championsPokemon) {
-          const result = await calculateStats({
-            name: entry.name,
-            nature: condition.nature,
-            evs: condition.evs,
-          });
-          expect(result.baseStats).toEqual(entry.baseStats);
-          for (const stat of STAT_IDS) {
-            const sp = (condition.evs as Partial<Record<StatId, number>>)[stat] ?? 0;
-            const expected = calculateStatValue(
-              stat,
-              entry.baseStats[stat],
-              sp,
-              isNeutral ? null : ADAMANT_PLUS,
-              isNeutral ? null : ADAMANT_MINUS,
-            );
-            if (result.actualStats[stat] !== expected) {
-              mismatches.push(`${entry.name} ${stat}: ${result.actualStats[stat]} != ${expected}`);
-            }
-          }
-        }
-        expect(mismatches).toEqual([]);
-      });
-    }
   });
 
   describe("エラー", () => {

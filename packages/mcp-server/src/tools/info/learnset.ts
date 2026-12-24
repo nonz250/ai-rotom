@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { nameInputSchema } from "@ai-rotom/shared";
-import { championsLearnsets, movesById, toDataId } from "../../data-store.js";
-import { pokemonNameResolver, resolvePokemonName } from "../../name-resolvers.js";
+import { getMoveEntry, getPokemonEntry } from "../../data-store.js";
+import { resolvePokemonId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -18,51 +19,35 @@ const inputSchema = {
 
 /**
  * get_learnset ツールの出力形式。
- * moves は英語名と日本語名のペアで返す（日本語名が無い場合は ja に null）。
+ * moves は英語名と日本語名のペアで返す。
  */
 export interface LearnsetOutput {
   pokemon: string;
-  pokemonJa: string | null;
+  pokemonJa: string;
   moves: LearnsetMoveEntry[];
 }
 
 export interface LearnsetMoveEntry {
   en: string;
-  ja: string | null;
-}
-
-/**
- * 技 ID から出力用の英語名・日本語名ペアを組み立てる。
- * チャンピオンズデータに存在しない ID はフォールバックで ID をそのまま英語名に使い、ja は null とする。
- */
-function buildLearnsetMoveEntry(moveId: string): LearnsetMoveEntry {
-  const moveEntry = movesById.get(moveId);
-  if (moveEntry === undefined) {
-    return { en: moveId, ja: null };
-  }
-  return { en: moveEntry.name, ja: moveEntry.nameJa };
+  ja: string;
 }
 
 export function registerLearnsetTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolvePokemonName(args.name);
-      const pokemonId = toDataId(englishName);
-      const moveIds = championsLearnsets[pokemonId];
+      const { id, name, nameJa } = getPokemonEntry(resolvePokemonId(args.name));
+      const moveIds = getLearnset(id);
 
       if (moveIds === undefined) {
         throw new UserFacingError(
-          `ポケモン「${args.name}」のチャンピオンズ向け learnset データが見つかりません。`,
+          `ポケモン「${nameJa}」の覚える技のデータがありません。技を覚えないという意味ではありません。`,
         );
       }
 
-      const pokemonJa = pokemonNameResolver.toJapanese(englishName) ?? null;
-      const moves = moveIds.map(buildLearnsetMoveEntry);
-
       const output: LearnsetOutput = {
-        pokemon: englishName,
-        pokemonJa,
-        moves,
+        pokemon: name,
+        pokemonJa: nameJa,
+        moves: moveIds.map(getMoveEntry).map((move) => ({ en: move.name, ja: move.nameJa })),
       };
 
       return withHint({ type: "text" as const, text: JSON.stringify(output) });

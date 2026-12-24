@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
 import {
   compareSpeed,
   conditionsSchema,
@@ -14,7 +15,7 @@ import type {
   PriorityMoveInfo,
 } from "@ai-rotom/shared";
 import { movesById } from "../../data-store.js";
-import { pokemonNameResolver, moveNameResolver } from "../../name-resolvers.js";
+import { moveNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -22,6 +23,7 @@ import {
 } from "../../calc/damage-assumptions.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
@@ -34,7 +36,7 @@ import {
 const TOOL_NAME = "analyze_matchup";
 const TOOL_DESCRIPTION =
   "ポケモン2体の対面を分析する。双方向のダメージ計算と素早さ比較を行い、どちらが有利かを判断するためのデータを提供する。ポケモン対戦の対面判断に使用する。技ごとの結果はタイプ・相性・ダメージ割合・確定数の要約で、乱数の内訳は含まない。計算条件の説明文は最大打点の技にだけ付く。1 技の詳しい結果は calculate_damage_single で確認する。speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。素早さ負けでも先制技で逆転できる判断は pokemon{1,2}PriorityMoves を併用すること。正確な計算のため双方の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
-  + "PriorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
+  + "PriorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。覚える技のデータがないポケモンは、技の指定がなければ一覧が空になり、そのことを注意書きで知らせる。"
   + "PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。PriorityMoves にあって Attacks に無い攻撃技はその対面でダメージを与えられず、先制技として防がれる場合のほかに、タイプ相性などで効かない場合もある。"
   + "変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。"
@@ -123,11 +125,11 @@ function moveToJapanese(en: string): string | undefined {
 }
 
 function priorityMovesFor(
-  resolvedName: string,
+  pokemonId: PokemonId,
   moves: readonly string[] | undefined,
 ): PriorityMoveInfo[] {
   return extractPriorityMoves({
-    learnsetMoveIds: candidateMoveIds(resolvedName, moves),
+    learnsetMoveIds: candidateMoveIds(pokemonId, moves),
     resolveMove: resolveMoveForPriority,
     toJapanese: moveToJapanese,
   });
@@ -149,8 +151,6 @@ export function registerMatchupTool(
         ]);
         const p1 = resolvePokemon(args.pokemon1);
         const p2 = resolvePokemon(args.pokemon2);
-        const name1 = p1.englishName;
-        const name2 = p2.englishName;
         const speed1 = p1.pokemon.realStats.s;
         const speed2 = p2.pokemon.realStats.s;
 
@@ -175,26 +175,32 @@ export function registerMatchupTool(
 
         const output: MatchupOutput = {
           pokemon1: {
-            name: name1,
-            nameJa: pokemonNameResolver.toJapanese(name1) ?? name1,
+            name: p1.entry.name,
+            nameJa: p1.entry.nameJa,
             speed: speed1,
           },
           pokemon2: {
-            name: name2,
-            nameJa: pokemonNameResolver.toJapanese(name2) ?? name2,
+            name: p2.entry.name,
+            nameJa: p2.entry.nameJa,
             speed: speed2,
           },
           pokemon1Faster: compareSpeed(speed1, speed2) === "faster",
           pokemon1Attacks: summarizeMoveDamages(pokemon1Attacks, moveToJapanese),
           pokemon2Attacks: summarizeMoveDamages(pokemon2Attacks, moveToJapanese),
-          pokemon1PriorityMoves: priorityMovesFor(name1, args.pokemon1.moves),
-          pokemon2PriorityMoves: priorityMovesFor(name2, args.pokemon2.moves),
+          pokemon1PriorityMoves: priorityMovesFor(p1.entry.id, args.pokemon1.moves),
+          pokemon2PriorityMoves: priorityMovesFor(p2.entry.id, args.pokemon2.moves),
           typeSummary,
         };
 
         return withNotices(
           output,
-          damageNotices([args.pokemon1, args.pokemon2], { conditions: args.conditions, acceptsFieldConditions: true }),
+          [
+            ...damageNotices([args.pokemon1, args.pokemon2], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...MATCHUP_POKEMON_KEYS.flatMap((key) => [
+              ...uncalculatedDamageNotices(key, [args[key]]),
+              ...priorityMovesNotices(key, [args[key]]),
+            ]),
+          ],
         );
       } catch (error: unknown) {
         return toErrorResponse(error);

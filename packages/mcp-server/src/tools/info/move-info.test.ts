@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { championsMoves, movesById, toDataId } from "../../data-store";
-import { moveNameResolver } from "../../name-resolvers";
+import { championsMoves } from "../../data-store";
 import { registerMoveInfoTool, type MoveInfoOutput } from "./move-info";
 
 const FLAMETHROWER_BASE_POWER = 90;
@@ -48,7 +47,7 @@ async function getMoveInfo(name: string): Promise<MoveInfoOutput> {
 
 describe("get_move_info の結果", () => {
   it.each(["かえんほうしゃ", "Flamethrower"])(
-    "%s の名前・タイプ・分類・威力・命中・優先度・対象・性質だけを返す",
+    "%s の名前・タイプ・分類・威力・命中・優先度・対象の範囲・性質だけを返す",
     async (name) => {
       const info = await getMoveInfo(name);
 
@@ -60,8 +59,8 @@ describe("get_move_info の結果", () => {
         basePower: FLAMETHROWER_BASE_POWER,
         accuracy: FLAMETHROWER_ACCURACY,
         priority: NORMAL_PRIORITY,
-        target: "normal",
-        flags: ["metronome", "mirror", "protect"],
+        range: null,
+        flags: [],
       });
     },
   );
@@ -77,11 +76,11 @@ describe("get_move_info の結果", () => {
     expect((await getMoveInfo("アクセルロック")).priority).toBe(ACCELEROCK_PRIORITY);
   });
 
-  it("知らない技はエラーにする", async () => {
-    const res = await captureTool().handler({ name: "ないわざ" });
+  it.each(["ないわざ", "すいとる", "みねうち", "Absorb"])("チャンピオンズに無い技 %s はエラーにする", async (name) => {
+    const res = await captureTool().handler({ name });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「ないわざ」が見つかりません");
+    expect(res.content[0].text).toContain(`技「${name}」が見つかりません`);
   });
 });
 
@@ -141,84 +140,51 @@ describe("get_move_info の威力の読み方", () => {
   });
 });
 
-describe("get_move_info logic", () => {
-  describe("データ取得", () => {
-    it("英語名から技データが取得できる", () => {
-      const entry = movesById.get(toDataId("Flamethrower"));
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Flamethrower");
-      expect(entry!.type).toBe("Fire");
-      expect(entry!.category).toBe("Special");
-      expect(entry!.basePower).toBe(FLAMETHROWER_BASE_POWER);
-      expect(entry!.accuracy).toBe(FLAMETHROWER_ACCURACY);
-    });
-
-    it("日本語名から英語名に解決できる", () => {
-      const englishName = moveNameResolver.toEnglish("かえんほうしゃ");
-      expect(englishName).toBe("Flamethrower");
-
-      const entry = movesById.get(toDataId(englishName!));
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Flamethrower");
-    });
-
-    it("英語名から日本語名に逆引きできる", () => {
-      const jaName = moveNameResolver.toJapanese("Flamethrower");
-      expect(jaName).toBe("かえんほうしゃ");
-    });
-
-    it("必中技（accuracy: true）が保持される", () => {
-      // 「とける」 (Acid Armor) は変化技で必中
-      const entry = movesById.get(toDataId("Acid Armor"));
-      expect(entry).toBeDefined();
-      expect(entry!.category).toBe("Status");
-      expect(entry!.accuracy).toBe(true);
-    });
+describe("get_move_info の対象の範囲", () => {
+  it.each([
+    ["いわなだれ", "all-foes"],
+    ["じしん", "all-adjacent"],
+    ["わたほうし", "all-foes"],
+    ["かえんほうしゃ", null],
+    ["つるぎのまい", null],
+    ["ほろびのうた", "all-adjacent"],
+  ])("%s の範囲は %s", async (name, range) => {
+    expect((await getMoveInfo(name)).range).toBe(range);
   });
 
-  describe("存在しない技", () => {
-    it("toEnglish で存在しない日本語名は undefined を返す", () => {
-      const result = moveNameResolver.toEnglish("ないわざ");
-      expect(result).toBeUndefined();
-    });
+  it("all-adjacent の変化技に、使った側にもかかる技があることをツールの説明に書く", () => {
+    expect(captureTool().description).toContain(
+      "all-adjacent の変化技には、ほろびのうたのように使った側にもかかる技があり",
+    );
+  });
+});
 
-    it("toDataId で存在しない ID は Map に無い", () => {
-      const entry = movesById.get(toDataId("NoSuchMove"));
-      expect(entry).toBeUndefined();
-    });
+describe("get_move_info のデータ", () => {
+  it("ゴールドラッシュの命中は 95", async () => {
+    expect((await getMoveInfo("ゴールドラッシュ")).accuracy).toBe(MAKE_IT_RAIN_ACCURACY);
   });
 
-  describe("特殊ケース", () => {
-    it("変化技は basePower が 0 のデータ構造になっている", () => {
-      const entry = movesById.get(toDataId("Acid Armor"));
-      expect(entry!.basePower).toBe(0);
-      // 出力変換で null に変える前提
-    });
-
-    it("physical 技は basePower が正の値を持つ", () => {
-      const entry = movesById.get(toDataId("Accelerock"));
-      expect(entry!.category).toBe("Physical");
-      expect(entry!.basePower).toBeGreaterThan(0);
-    });
-  });
-
-  describe("チャンピオンズで仕様が変わった技", () => {
-    it("ゴールドラッシュは命中 95 になっている", () => {
-      const englishName = moveNameResolver.toEnglish("ゴールドラッシュ");
-      expect(englishName).toBe("Make It Rain");
-
-      const entry = movesById.get(toDataId(englishName!));
-      expect(entry).toBeDefined();
-      expect(entry!.accuracy).toBe(MAKE_IT_RAIN_ACCURACY);
-    });
+  it.each([
+    { nameJa: "きあいパンチ", priority: -3 },
+    { nameJa: "くちばしキャノン", priority: -3 },
+    { nameJa: "ゆきなだれ", priority: -4 },
+    { nameJa: "カウンター", priority: -5 },
+    { nameJa: "ミラーコート", priority: -5 },
+    { nameJa: "ともえなげ", priority: -6 },
+    { nameJa: "ドラゴンテール", priority: -6 },
+    { nameJa: "ほえる", priority: -6 },
+    { nameJa: "ふきとばし", priority: -6 },
+    { nameJa: "トリックルーム", priority: -7 },
+  ])("後攻技の $nameJa の優先度は $priority", async ({ nameJa, priority }) => {
+    expect((await getMoveInfo(nameJa)).priority).toBe(priority);
   });
 
   describe("レギュレーション M-D で追加した技 10 件", () => {
     it.each([
-      { nameJa: "テクスチャー", name: "Conversion", type: "Normal", category: "Status", basePower: 0, accuracy: true },
-      { nameJa: "テクスチャー２", name: "Conversion 2", type: "Normal", category: "Status", basePower: 0, accuracy: true },
+      { nameJa: "テクスチャー", name: "Conversion", type: "Normal", category: "Status", basePower: null, accuracy: true },
+      { nameJa: "テクスチャー2", name: "Conversion 2", type: "Normal", category: "Status", basePower: null, accuracy: true },
       { nameJa: "にぎりつぶす", name: "Crush Grip", type: "Normal", category: "Physical", basePower: 0, accuracy: 100 },
-      { nameJa: "うつしえ", name: "Doodle", type: "Normal", category: "Status", basePower: 0, accuracy: 100 },
+      { nameJa: "うつしえ", name: "Doodle", type: "Normal", category: "Status", basePower: null, accuracy: 100 },
       { nameJa: "ドラゴンエナジー", name: "Dragon Energy", type: "Dragon", category: "Special", basePower: 150, accuracy: 100 },
       { nameJa: "ラスターパージ", name: "Luster Purge", type: "Psychic", category: "Special", basePower: 95, accuracy: 100 },
       { nameJa: "マグマストーム", name: "Magma Storm", type: "Fire", category: "Special", basePower: 100, accuracy: 75 },
@@ -226,16 +192,12 @@ describe("get_move_info logic", () => {
       { nameJa: "いっちょうあがり", name: "Order Up", type: "Dragon", category: "Physical", basePower: 80, accuracy: 100 },
       { nameJa: "サンダープリズン", name: "Thunder Cage", type: "Electric", category: "Special", basePower: 80, accuracy: 90 },
     ])(
-      "$nameJa（$name）が日英双方向で解決でき、type / category / basePower / accuracy が取得できる",
-      ({ nameJa, name, type, category, basePower, accuracy }) => {
-        expect(moveNameResolver.toEnglish(nameJa)).toBe(name);
-        expect(moveNameResolver.toJapanese(name)).toBe(nameJa);
+      "$nameJa と $name のどちらで引いても、同じタイプ・分類・威力・命中を返す",
+      async ({ nameJa, name, type, category, basePower, accuracy }) => {
+        const info = await getMoveInfo(nameJa);
 
-        const entry = movesById.get(toDataId(name));
-        expect(entry!.type).toBe(type);
-        expect(entry!.category).toBe(category);
-        expect(entry!.basePower).toBe(basePower);
-        expect(entry!.accuracy).toBe(accuracy);
+        expect(info).toMatchObject({ name, nameJa, type, category, basePower, accuracy });
+        expect(await getMoveInfo(name)).toEqual(info);
       },
     );
   });
@@ -247,45 +209,37 @@ describe("get_move_info logic", () => {
       { nameJa: "はがねのつばさ", accuracy: 100 },
       { nameJa: "きんぞくおん", accuracy: 100 },
       { nameJa: "こおりのいぶき", accuracy: 100 },
-    ])("$nameJa の命中は $accuracy になっている", ({ nameJa, accuracy }) => {
-      const entry = movesById.get(toDataId(moveNameResolver.toEnglish(nameJa)!));
-      expect(entry!.accuracy).toBe(accuracy);
+    ])("$nameJa の命中は $accuracy になっている", async ({ nameJa, accuracy }) => {
+      expect((await getMoveInfo(nameJa)).accuracy).toBe(accuracy);
     });
 
-    it("いわなだれは威力 75 のままになっている", () => {
-      const entry = movesById.get(toDataId("Rock Slide"));
-      expect(entry!.basePower).toBe(ROCK_SLIDE_BASE_POWER);
+    it("いわなだれは威力 75 のままになっている", async () => {
+      expect((await getMoveInfo("いわなだれ")).basePower).toBe(ROCK_SLIDE_BASE_POWER);
     });
   });
 
   describe("追加した専用技 13 件", () => {
-    // 件数が多いため table-driven に統一する
     it.each([
-      { nameJa: "コートチェンジ", name: "Court Change", type: "Normal", category: "Status", basePower: 0, accuracy: 100 },
+      { nameJa: "コートチェンジ", name: "Court Change", type: "Normal", category: "Status", basePower: null, accuracy: 100 },
       { nameJa: "でんこうそうげき", name: "Double Shock", type: "Electric", category: "Physical", basePower: 120, accuracy: 100 },
       { nameJa: "ドラムアタック", name: "Drum Beating", type: "Grass", category: "Physical", basePower: 80, accuracy: 100 },
       { nameJa: "きょけんとつげき", name: "Glaive Rush", type: "Dragon", category: "Physical", basePower: 120, accuracy: 100 },
       { nameJa: "くらいつく", name: "Jaw Lock", type: "Dark", category: "Physical", basePower: 80, accuracy: 100 },
-      { nameJa: "たこがため", name: "Octolock", type: "Fighting", category: "Status", basePower: 0, accuracy: 100 },
+      { nameJa: "たこがため", name: "Octolock", type: "Fighting", category: "Status", basePower: null, accuracy: 100 },
       { nameJa: "オーバードライブ", name: "Overdrive", type: "Electric", category: "Special", basePower: 80, accuracy: 100 },
       { nameJa: "かえんボール", name: "Pyro Ball", type: "Fire", category: "Physical", basePower: 120, accuracy: 90 },
-      { nameJa: "さいきのいのり", name: "Revival Blessing", type: "Normal", category: "Status", basePower: 0, accuracy: true },
-      { nameJa: "ギアチェンジ", name: "Shift Gear", type: "Steel", category: "Status", basePower: 0, accuracy: true },
+      { nameJa: "さいきのいのり", name: "Revival Blessing", type: "Normal", category: "Status", basePower: null, accuracy: true },
+      { nameJa: "ギアチェンジ", name: "Shift Gear", type: "Steel", category: "Status", basePower: null, accuracy: true },
       { nameJa: "きりさく", name: "Slash", type: "Normal", category: "Physical", basePower: 80, accuracy: 100 },
       { nameJa: "ねらいうち", name: "Snipe Shot", type: "Water", category: "Special", basePower: 85, accuracy: 100 },
       { nameJa: "びりびりちくちく", name: "Zing Zap", type: "Electric", category: "Physical", basePower: 80, accuracy: 100 },
     ])(
-      "$nameJa（$name）が日英双方向で解決でき、type / category / basePower / accuracy が取得できる",
-      ({ nameJa, name, type, category, basePower, accuracy }) => {
-        expect(moveNameResolver.toEnglish(nameJa)).toBe(name);
-        expect(moveNameResolver.toJapanese(name)).toBe(nameJa);
+      "$nameJa と $name のどちらで引いても、同じタイプ・分類・威力・命中を返す",
+      async ({ nameJa, name, type, category, basePower, accuracy }) => {
+        const info = await getMoveInfo(nameJa);
 
-        const entry = movesById.get(toDataId(name));
-        expect(entry).toBeDefined();
-        expect(entry!.type).toBe(type);
-        expect(entry!.category).toBe(category);
-        expect(entry!.basePower).toBe(basePower);
-        expect(entry!.accuracy).toBe(accuracy);
+        expect(info).toMatchObject({ name, nameJa, type, category, basePower, accuracy });
+        expect(await getMoveInfo(name)).toEqual(info);
       },
     );
   });
@@ -297,13 +251,8 @@ describe("get_move_info logic", () => {
       { nameJa: "ブレイククロー", flag: "slicing" },
       { nameJa: "フェイタルクロー", flag: "slicing" },
       { nameJa: "ドラゴンエール", flag: "sound" },
-    ])("$nameJa は $flag フラグを持つ", ({ nameJa, flag }) => {
-      const englishName = moveNameResolver.toEnglish(nameJa);
-      expect(englishName).toBeDefined();
-
-      const entry = movesById.get(toDataId(englishName!));
-      expect(entry).toBeDefined();
-      expect(entry!.flags).toContain(flag);
+    ])("$nameJa は $flag フラグを持つ", async ({ nameJa, flag }) => {
+      expect((await getMoveInfo(nameJa)).flags).toContain(flag);
     });
   });
 });

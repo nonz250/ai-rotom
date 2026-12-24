@@ -8,7 +8,7 @@ import { championsPokemon } from "../data-store";
 import { CORE_INSTRUCTIONS } from "../instructions";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { describeDamageAssumptions } from "./damage-assumptions";
-import { findEnginePokemonId, resolveConditions, resolvePokemon } from "./damage-input";
+import { resolveConditions, resolvePokemon } from "./damage-input";
 import { damageNotices } from "./damage-notices";
 
 const MOVE_NAME = "かえんほうしゃ";
@@ -51,15 +51,14 @@ describe("damageNotices のメガシンカの注意書き", () => {
     expect(noticesOf([CHARIZARD_WITH_STONE_Y])).toEqual([CHARIZARD_Y_NOTICE]);
   });
 
-  it("姿ごとにメガシンカ後の名前が分かれるシャリタツでは、すべての名前を示す", () => {
-    const [notice] = noticesOf([{ name: "シャリタツ(そったすがた)", item: "シャリタツナイト" }]);
+  it.each(["シャリタツ(そったすがた)", "シャリタツ(たれたすがた)", "シャリタツ(のびたすがた)"])(
+    "%s は、どの姿でも同じメガシンカ後の名前を示す",
+    (name) => {
+      const [notice] = noticesOf([{ name, item: "シャリタツナイト" }]);
 
-    expect(namesInNotice(notice!)).toEqual(
-      championsPokemon
-        .filter((entry) => /^Tatsugiri-.+-Mega$/.test(entry.name))
-        .map((entry) => entry.nameJa!.normalize("NFKC")),
-    );
-  });
+      expect(namesInNotice(notice!)).toEqual(["メガシャリタツ"]);
+    },
+  );
 
   const MEGA_STONES = getCatalog("item")
     .filter(({ id }) => isItemId(id) && getMega(id) !== undefined)
@@ -74,8 +73,7 @@ describe("damageNotices のメガシンカの注意書き", () => {
     (item) => {
       const megas = getMega(resolvePokemon({ ...OPPONENT, item }).build.itemId!) ?? [];
       const holders = championsPokemon.flatMap((entry) => {
-        const engineId = findEnginePokemonId(entry.name);
-        const mega = megas.find(({ pokemonId }) => pokemonId === engineId);
+        const mega = megas.find(({ pokemonId }) => pokemonId === entry.id);
         return mega === undefined ? [] : [{ name: entry.name, mega }];
       });
       expect(holders).not.toEqual([]);

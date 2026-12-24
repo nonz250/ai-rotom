@@ -4,6 +4,7 @@ import type { ZodType } from "zod";
 import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { registerDamageCalculationTools } from "../calc/damage-calculation.js";
 import type { PartyStoreIO } from "./party-tools.js";
 import { registerPartyTools } from "./party-tools.js";
 
@@ -314,5 +315,36 @@ describe("party CRUD tools", () => {
 
     const list2 = parseResult(await handlers.get("list_parties")!({}));
     expect((list2.data.parties as unknown[]).length).toBe(0);
+  });
+
+  it("以前の英語名で保存したパーティは、保存したまま読み込め、ダメージ計算では今の英語名で返る", async () => {
+    const members = [
+      { name: "Charizard-Mega-Y", moves: ["Flamethrower"] },
+      { name: "Aegislash-Blade", moves: ["Iron Head"] },
+      { name: "Mimikyu-Busted", moves: ["Play Rough"] },
+    ];
+    await handlers.get("save_party")!({ name: "メインパ", members });
+    const saved = store.current();
+
+    const { party } = parseResult(await handlers.get("load_party")!({ name: "メインパ" })).data as {
+      party: { members: unknown[] };
+    };
+    expect(party.members).toEqual(members);
+
+    const calc = createFakeServer();
+    registerDamageCalculationTools(calc.server);
+    const { data, isError } = parseResult(
+      await calc.handlers.get("calculate_damage_party_matchup")!({
+        myParty: party.members,
+        opponentParty: [{ name: "ガブリアス" }],
+      }),
+    );
+
+    expect(isError).toBe(false);
+    expect(JSON.stringify(data)).toContain("Mega Charizard Y");
+    expect(JSON.stringify(data)).toContain("Blade Aegislash");
+    expect(JSON.stringify(data)).toContain("Mimikyu");
+    expect(JSON.stringify(data)).not.toMatch(/Charizard-Mega-Y|Aegislash-Blade|Mimikyu-Busted/);
+    expect(store.current()).toEqual(saved);
   });
 });

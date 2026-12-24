@@ -1,190 +1,206 @@
+import {
+  createBuild,
+  getCatalog,
+  getMega,
+  getMoves,
+  getNatureModifiers,
+  getPokemonAbilities,
+  isAbilityId,
+  isItemId,
+  isMoveId,
+  isNatureId,
+  isPokemonId,
+  isTypeId,
+  pokemon,
+} from "@nonz250/pokemon-damage-calculator";
 import type {
-  BaseStats,
-  PokemonEntry,
+  AbilityId,
+  CatalogKind,
+  ItemId,
+  Move,
+  MoveId,
+  MoveTypeId,
+  NatureId,
+  PokemonId,
+  StatsValues,
+  TypeId,
+} from "@nonz250/pokemon-damage-calculator";
+import {
+  calculateBaseStat,
+  NATURE_MINUS_MULTIPLIER,
+  NATURE_PLUS_MULTIPLIER,
 } from "@ai-rotom/shared";
-import abilitiesData from "@data/abilities.json";
-import itemsData from "@data/items.json";
-import movesData from "@data/moves.json";
-import learnsetsData from "@data/learnsets.json";
-import pokemonData from "@data/pokemon.json";
-import naturesData from "@data/natures.json";
-import typesData from "@data/types.json";
-import conditionsData from "@data/conditions.json";
+import type { BaseStats, StatId } from "@ai-rotom/shared";
 
-export type { BaseStats, PokemonEntry } from "@ai-rotom/shared";
+export type { BaseStats } from "@ai-rotom/shared";
 
-/**
- * 技のカテゴリー。
- * Physical: 物理技 / Special: 特殊技 / Status: 変化技
- */
 export type MoveCategory = "Physical" | "Special" | "Status";
 
-/**
- * ポケモンチャンピオンズの特性データ。
- * nameJa は外部 API に登録されていない特性の場合 null となる。
- */
-export interface AbilityEntry {
-  id: string;
+/** 名前は計算エンジンの表記のまま持つ。 */
+export interface NamedEntry<Id extends string> {
+  id: Id;
   name: string;
-  nameJa: string | null;
+  nameJa: string;
 }
 
-/**
- * ポケモンチャンピオンズの持ち物データ。
- * メガストーンの場合は megaStone / megaEvolves に値が入る。
- * nameJa は外部 API に登録されていない持ち物の場合 null となる。
- */
-export interface ItemEntry {
-  id: string;
-  name: string;
-  nameJa: string | null;
-  /** メガ進化後のポケモン名（例: "Charizard-Mega-X"）。メガストーンでなければ null */
-  megaStone: string | null;
-  /** メガ進化元のポケモン名（例: "Charizard"）。メガストーンでなければ null */
-  megaEvolves: string | null;
+export type AbilityEntry = NamedEntry<AbilityId>;
+export type ItemEntry = NamedEntry<ItemId>;
+export type TypeEntry = NamedEntry<TypeId>;
+
+export interface PokemonEntry extends NamedEntry<PokemonId> {
+  types: readonly TypeId[];
+  baseStats: BaseStats;
+  /** 特性の英語名。隠れ特性があれば最後に並ぶ。 */
+  abilities: readonly string[];
+  /** 特性の日本語名。abilities と同じ並び。 */
+  abilitiesJa: readonly string[];
+  weightkg: number;
 }
 
-/**
- * ポケモンチャンピオンズの技データ。
- * nameJa は外部 API に登録されていない技の場合 null となる。
- */
-export interface MoveEntry {
-  id: string;
-  name: string;
-  nameJa: string | null;
-  type: string;
+export interface MoveEntry extends NamedEntry<MoveId> {
+  type: MoveTypeId;
   category: MoveCategory;
   /** 威力。変化技は 0 */
   basePower: number;
-  /**
-   * 命中率。
-   * 100 などの数値、または必中技の場合は true。
-   */
+  /** 命中率。必中技は true */
   accuracy: number | true;
   priority: number;
-  target: string;
-  flags: string[];
+  /** 複数に当たる範囲。相手 1 体に当たる技と、範囲を持たない変化技は null */
+  range: NonNullable<Move["range"]> | null;
+  flags: readonly NonNullable<Move["flags"]>[number][];
 }
 
-/**
- * ポケモンの learnset マップ。
- * キーはポケモン ID（kebab-case 小文字）、値は技 ID の配列。
- */
-export type LearnsetMap = Record<string, string[]>;
-
-/**
- * 性格による能力補正。
- * plus はステータスが 1.1 倍される能力、minus は 0.9 倍される能力。
- * どちらも null の場合は無補正性格。
- */
-export interface NatureEntry {
-  id: string;
-  name: string;
-  nameJa: string;
-  plus: string | null;
-  minus: string | null;
+export interface NatureEntry extends NamedEntry<NatureId> {
+  /** 1.1 倍になる能力。無補正の性格は null */
+  plus: StatId | null;
+  /** 0.9 倍になる能力。無補正の性格は null */
+  minus: StatId | null;
 }
 
-/**
- * ポケモンのタイプデータ。
- */
-export interface TypeEntry {
-  id: string;
-  name: string;
-  nameJa: string;
+function namedEntries<Id extends string>(
+  kind: CatalogKind,
+  isId: (value: string) => value is Id,
+): NamedEntry<Id>[] {
+  return getCatalog(kind).map(({ id, name }) => {
+    if (!isId(id)) {
+      throw new Error(`Unknown ${kind} id: ${id}`);
+    }
+    return { id, name: name.en, nameJa: name.ja };
+  });
 }
 
-/**
- * バトル中の状態（天候・フィールド・状態異常・サイド効果）のエントリ。
- */
-export interface ConditionEntry {
-  id: string;
-  name: string;
-  nameJa: string;
+function indexById<Entry extends { id: string }>(
+  entries: readonly Entry[],
+): (id: Entry["id"]) => Entry {
+  const byId = new Map<string, Entry>(entries.map((entry) => [entry.id, entry]));
+  return (id) => {
+    const entry = byId.get(id);
+    if (entry === undefined) {
+      throw new Error(`Unknown id: ${id}`);
+    }
+    return entry;
+  };
 }
 
-/**
- * バトル条件データのまとまり。
- * weather: 天候 / terrain: フィールド / status: 状態異常 / sideCondition: サイド効果
- */
-export interface ConditionsData {
-  weather: ConditionEntry[];
-  terrain: ConditionEntry[];
-  status: ConditionEntry[];
-  sideCondition: ConditionEntry[];
+export const championsAbilities: readonly AbilityEntry[] = namedEntries("ability", isAbilityId);
+export const championsItems: readonly ItemEntry[] = namedEntries("item", isItemId);
+export const championsTypes: readonly TypeEntry[] = namedEntries("type", isTypeId);
+
+export const getAbilityEntry = indexById(championsAbilities);
+export const getItemEntry = indexById(championsItems);
+export const getTypeEntry = indexById(championsTypes);
+
+const NEUTRAL_NATURE_ID = "Serious" satisfies NatureId;
+const NO_STAT_POINTS: StatsValues = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
+const HECTOGRAMS_PER_KILOGRAM = 10;
+
+function toPokemonEntry(named: NamedEntry<PokemonId>): PokemonEntry {
+  const real = pokemon(
+    createBuild({ pokemonId: named.id, natureId: NEUTRAL_NATURE_ID, sp: NO_STAT_POINTS }),
+  );
+  if (real === undefined) {
+    throw new Error(`Unknown pokemon id: ${named.id}`);
+  }
+  const { h, a, b, c, d, s } = real.realStats;
+  const abilities = (getPokemonAbilities(named.id) ?? []).map(getAbilityEntry);
+  return {
+    ...named,
+    types: real.types,
+    baseStats: {
+      hp: calculateBaseStat("hp", h),
+      atk: calculateBaseStat("atk", a),
+      def: calculateBaseStat("def", b),
+      spa: calculateBaseStat("spa", c),
+      spd: calculateBaseStat("spd", d),
+      spe: calculateBaseStat("spe", s),
+    },
+    abilities: abilities.map((ability) => ability.name),
+    abilitiesJa: abilities.map((ability) => ability.nameJa),
+    weightkg: real.weightHg / HECTOGRAMS_PER_KILOGRAM,
+  };
 }
 
-export const championsAbilities: AbilityEntry[] =
-  abilitiesData as AbilityEntry[];
-export const championsItems: ItemEntry[] = itemsData as ItemEntry[];
-export const championsMoves: MoveEntry[] = movesData as MoveEntry[];
-export const championsLearnsets: LearnsetMap = learnsetsData as LearnsetMap;
-export const championsPokemon: PokemonEntry[] = pokemonData as PokemonEntry[];
-export const championsNatures: NatureEntry[] = naturesData as NatureEntry[];
-export const championsTypes: TypeEntry[] = typesData as TypeEntry[];
-export const championsConditions: ConditionsData =
-  conditionsData as ConditionsData;
-
-/** 特性 ID → 特性データの Map */
-export const abilitiesById: ReadonlyMap<string, AbilityEntry> = new Map(
-  championsAbilities.map((a) => [a.id, a]),
-);
-
-/** 技 ID → 技データの Map */
-export const movesById: ReadonlyMap<string, MoveEntry> = new Map(
-  championsMoves.map((m) => [m.id, m]),
-);
-
-/** ポケモン ID → ポケモンデータの Map */
-export const pokemonById: ReadonlyMap<string, PokemonEntry> = new Map(
-  championsPokemon.map((p) => [p.id, p]),
-);
-
-/** 性格 ID → 性格データの Map */
-export const naturesById: ReadonlyMap<string, NatureEntry> = new Map(
-  championsNatures.map((n) => [n.id, n]),
-);
-
-/** タイプ ID → タイプデータの Map */
-export const typesById: ReadonlyMap<string, TypeEntry> = new Map(
-  championsTypes.map((t) => [t.id, t]),
-);
-
-export function toDataId(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-/** メガシンカ後のフォルム名の末尾 (例: "-Mega", "-Mega-X")。 */
-const MEGA_FORME_SUFFIX = /-Mega(-[XYZ])?$/;
-
-export const learnsetProvider = {
-  getMoveIds: (pokemonName: string): ReadonlySet<string> => {
-    const id = toDataId(pokemonName);
-    const own = getLearnsetMoveIdSet(id);
-    if (own.size > 0) return own;
-    // メガシンカ後などのフォルムは learnset データが未整備なので、元のポケモンの技プールで代用する。
-    // baseSpecies は性別違いのフォルムを区別しない (Meowstic-F-Mega → Meowstic) ため、
-    // メガシンカ前のフォルム名で先に引く。
-    const preMega = getLearnsetMoveIdSet(
-      toDataId(pokemonName.replace(MEGA_FORME_SUFFIX, "")),
-    );
-    if (preMega.size > 0) return preMega;
-    const baseSpecies = pokemonById.get(id)?.baseSpecies;
-    if (baseSpecies === null || baseSpecies === undefined) return own;
-    return getLearnsetMoveIdSet(toDataId(baseSpecies));
-  },
+const MOVE_CATEGORIES: Readonly<Record<Move["category"], MoveCategory>> = {
+  physical: "Physical",
+  special: "Special",
+  status: "Status",
 };
+const NORMAL_PRIORITY = 0;
 
-/**
- * 指定ポケモンの learnset に含まれる技 ID セットを取得する。
- * 未登録のポケモンは空 Set を返す。
- * learnset JSON の ID は既に {@link toDataId} の形式だが、呼び出し側の
- * 正規化との対称性を保つため念のため通している。
- */
-export function getLearnsetMoveIdSet(
-  pokemonId: string,
-): ReadonlySet<string> {
-  const learnset = championsLearnsets[pokemonId];
-  if (learnset === undefined) return new Set();
-  return new Set(learnset.map(toDataId));
+function toMoveEntry(named: NamedEntry<MoveId>): MoveEntry {
+  const move = getMoves(named.id);
+  if (move === undefined) {
+    throw new Error(`Unknown move id: ${named.id}`);
+  }
+  return {
+    ...named,
+    type: move.type,
+    category: MOVE_CATEGORIES[move.category],
+    basePower: move.power,
+    accuracy: move.accuracy ?? true,
+    priority: move.priority ?? NORMAL_PRIORITY,
+    range: move.range ?? null,
+    flags: move.flags ?? [],
+  };
 }
+
+const NATURE_STATS = [
+  ["a", "atk"],
+  ["b", "def"],
+  ["c", "spa"],
+  ["d", "spd"],
+  ["s", "spe"],
+] as const;
+
+function toNatureEntry(named: NamedEntry<NatureId>): NatureEntry {
+  const modifiers = getNatureModifiers(named.id);
+  const statWith = (multiplier: number): StatId | null =>
+    NATURE_STATS.find(([key]) => modifiers?.[key] === multiplier)?.[1] ?? null;
+  return {
+    ...named,
+    plus: statWith(NATURE_PLUS_MULTIPLIER),
+    minus: statWith(NATURE_MINUS_MULTIPLIER),
+  };
+}
+
+export const championsPokemon: readonly PokemonEntry[] = namedEntries(
+  "pokemon",
+  isPokemonId,
+).map(toPokemonEntry);
+export const championsMoves: readonly MoveEntry[] = namedEntries("move", isMoveId).map(toMoveEntry);
+export const championsNatures: readonly NatureEntry[] = namedEntries("nature", isNatureId).map(
+  toNatureEntry,
+);
+
+/** ID の一覧を文字列で受け取る shared の分析に渡す。 */
+export const movesById: ReadonlyMap<string, MoveEntry> = new Map(
+  championsMoves.map((move) => [move.id, move]),
+);
+
+export const getPokemonEntry = indexById(championsPokemon);
+export const getMoveEntry = indexById(championsMoves);
+export const getNatureEntry = indexById(championsNatures);
+
+export const megaPokemonIds: ReadonlySet<PokemonId> = new Set(
+  championsItems.flatMap((item) => (getMega(item.id) ?? []).map((mega) => mega.megaPokemonId)),
+);

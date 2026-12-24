@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
@@ -16,19 +17,19 @@ import {
   type DamageCalcResult,
   type PriorityMoveInfo,
   type SpeedComparison,
-  UserFacingError,
 } from "@ai-rotom/shared";
-import { movesById, toDataId } from "../../data-store.js";
-import { findPokemonName, moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
-import { calculateAllMoveDamages, resolveSpecifiedMoveNames } from "../../calc/all-moves-damage.js";
+import { movesById } from "../../data-store.js";
+import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
+import { calculateAllMoveDamages, resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
-import { maxTypeMultiplier, type TypeId } from "../../calc/type-matchup.js";
+import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -41,7 +42,7 @@ const TOOL_DESCRIPTION =
   "6v6 パーティ間の全対面（最大 36 エントリ）について、タイプ相性・素早さ比較・最大ダメージ見積もりをマトリクスで返す。選出判断は本ツールが返すデータを元に AI が総合的に行う前提で、ツール側では推奨やスコアリングは行わない。ポケモンチャンピオンズ対応。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
   + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
-  + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
+  + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。覚える技のデータがないポケモンは、技の指定がなければ一覧が空になり、そのことを注意書きで知らせる。"
   + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので、確かめるのには使えない。"
   + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
@@ -158,30 +159,21 @@ export function bestDamageEstimate(
   };
 }
 
-/**
- * ポケモンごとの候補技を英名リストに正規化する（日本語 → 英語）。
- */
+/** ポケモンごとの候補技を、ポケモンの ID で引けるようにする。知らない技は先にエラーにする。 */
 function resolveMovesMap(
   moves: Record<string, string[]> | undefined,
-): Map<string, string[]> {
-  const result = new Map<string, string[]>();
-  if (moves === undefined) return result;
-  for (const [pokemonName, moveList] of Object.entries(moves)) {
-    const englishName = findPokemonName(pokemonName);
-    if (englishName === undefined) {
-      throw new UserFacingError(
-        `moves に指定したポケモン「${pokemonName}」が見つかりません。`,
-      );
-    }
-    const id = toDataId(englishName);
-    result.set(id, resolveSpecifiedMoveNames(moveList));
+): Map<PokemonId, string[]> {
+  const result = new Map<PokemonId, string[]>();
+  for (const [pokemonName, moveList] of Object.entries(moves ?? {})) {
+    resolveSpecifiedMoveIds(moveList);
+    result.set(resolvePokemonId(pokemonName, "moves に指定したポケモン"), moveList);
   }
   return result;
 }
 
 function explicitMovesFor(
-  pokemonId: string,
-  movesMap: Map<string, string[]>,
+  pokemonId: PokemonId,
+  movesMap: Map<PokemonId, string[]>,
 ): string[] | undefined {
   const moves = movesMap.get(pokemonId);
   return moves !== undefined && moves.length > 0 ? moves : undefined;
@@ -190,8 +182,8 @@ function explicitMovesFor(
 export function calculateDamageForMatchup(
   attacker: PokemonInput,
   defender: PokemonInput,
-  attackerId: string,
-  movesMap: Map<string, string[]>,
+  attackerId: PokemonId,
+  movesMap: Map<PokemonId, string[]>,
   conditions?: ConditionsInput,
   turnOrder?: TurnOrderInput,
 ): DamageCalcResult[] {
@@ -222,25 +214,22 @@ export function registerSelectionAnalysisTool(
       interface PartyMemberContext {
         input: PokemonInput;
         profile: PokemonProfile;
-        entryId: string;
+        entryId: PokemonId;
         types: readonly TypeId[];
       }
 
       function buildMemberContext(
         input: PokemonInput,
-        partyMoves: Map<string, string[]>,
+        partyMoves: Map<PokemonId, string[]>,
       ): PartyMemberContext {
         const resolved = resolvePokemon(input);
-        resolveSpecifiedMoveNames(input.moves ?? []);
-        const resolvedName = resolved.englishName;
-        const entryId = toDataId(resolvedName);
-        const nameJa =
-          pokemonNameResolver.toJapanese(resolvedName) ?? resolvedName;
+        resolveSpecifiedMoveIds(input.moves ?? []);
+        const { id: entryId, name, nameJa } = resolved.entry;
         const stats = resolved.pokemon.realStats;
 
         const priorityMoves = extractPriorityMoves({
           learnsetMoveIds: candidateMoveIds(
-            resolvedName,
+            entryId,
             explicitMovesFor(entryId, partyMoves) ?? input.moves,
           ),
           resolveMove: (id) => movesById.get(id),
@@ -248,7 +237,7 @@ export function registerSelectionAnalysisTool(
         });
 
         const profile: PokemonProfile = {
-          name: resolvedName,
+          name,
           nameJa,
           types: [...resolved.pokemon.types],
           actualStats: {
@@ -323,10 +312,17 @@ export function registerSelectionAnalysisTool(
         battleFormat: args.battleFormat,
       };
 
-      return withNotices(
-        output,
-        damageNotices([...args.myParty, ...args.opponentParty], { acceptsFieldConditions: false }),
-      );
+      const myPartyWithMoves = myMembers.map(({ input, entryId }) => ({
+        ...input,
+        moves: explicitMovesFor(entryId, movesMap) ?? input.moves,
+      }));
+
+      return withNotices(output, [
+        ...damageNotices([...args.myParty, ...args.opponentParty], { acceptsFieldConditions: false }),
+        ...uncalculatedDamageNotices("myParty", myPartyWithMoves),
+        ...priorityMovesNotices("myParty", myPartyWithMoves),
+        ...priorityMovesNotices("opponentParty", args.opponentParty),
+      ]);
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

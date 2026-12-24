@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { nameInputSchema, MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { championsPokemon, type PokemonEntry } from "../../data-store.js";
-import { hasEnginePokemon, resolvePokemon } from "../../calc/damage-input.js";
+import { resolvePokemon } from "../../calc/damage-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** デフォルト素早さ計算に使う無補正性格の英名 */
@@ -25,7 +25,6 @@ const TOOL_DESCRIPTION =
   + "さらに「○○族を抜くために spe を何 SP 振れば良いか」のような S 調整振りの提案にも本ツールを起点にすること。"
   + "ポケチャンは 1 SP 単位で振れるため、ブッパ (spe 32 SP 振り切り) 一択ではなく、必要なラインを抜く最小 SP を逆算して残りを別ステに回すのが基本。"
   + "around で指定ポケモン付近、range で実数値範囲を指定できる。省略時は全ポケモンを返す。"
-  + "計算エンジンが未対応のポケモンは一覧に含めず、around に指定するとエラーになる。"
   + "ポケモンチャンピオンズ仕様（Lv50・IV31・SP 0〜32）で計算。";
 
 const rangeSchema = z
@@ -66,7 +65,7 @@ function calculateSpeedStat(name: string, natureEn: string, speStatPoint: number
 function toSpeedTierEntry(entry: PokemonEntry): SpeedTierEntry {
   return {
     pokemon: entry.name,
-    pokemonJa: entry.nameJa ?? entry.name,
+    pokemonJa: entry.nameJa,
     baseSpeed: entry.baseStats.spe,
     finalSpeed: calculateSpeedStat(entry.name, NEUTRAL_NATURE_EN, NO_STAT_POINT),
     withJollyMax: calculateSpeedStat(entry.name, JOLLY_NATURE_EN, MAX_STAT_POINT_PER_STAT),
@@ -77,9 +76,7 @@ function toSpeedTierEntry(entry: PokemonEntry): SpeedTierEntry {
 export function registerSpeedTiersTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const allEntries = championsPokemon
-        .filter((entry) => hasEnginePokemon(entry.name))
-        .map(toSpeedTierEntry);
+      const allEntries = championsPokemon.map(toSpeedTierEntry);
 
       let filtered = allEntries;
 

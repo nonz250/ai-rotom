@@ -57,12 +57,19 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });
 
-  it("計算エンジンが未対応の特性を指定すると、ダメージ計算がエラーになると案内する", () => {
-    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("計算エンジンが未対応の特性"));
+  it.each(["計算エンジンが未対応", "未整備", "pokemon.json", "元のポケモン", "ベースフォーム"])(
+    "以前のデータを前提にした「%s」の案内を残さない",
+    (outdated) => {
+      expect(SERVER_INSTRUCTIONS).not.toContain(outdated);
+    },
+  );
 
-    expect(line).toContain("エラーを返します");
-    expect(line).toContain("通常特性での結果であることをユーザーに伝えて");
-    expect(SERVER_INSTRUCTIONS).not.toContain("ダメージ計算結果に効果が反映されません");
+  it("フォルムを省いた名前でエラーになったら、ユーザーに選んでもらうと案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("フォルムを省いた名前"));
+
+    expect(line).toContain("フォルムまで書いた名前で指定してください");
+    expect(line).toContain("どれかに決めて計算し直さず");
+    expect(line).toContain("ユーザーに選んでもらってください");
   });
 
   it("documents that item effects after being hit are not part of a single damage calculation", () => {
@@ -76,11 +83,41 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("includeResidualDamage");
   });
 
-  it("documents that some pokemon have unmaintained learnset data", () => {
-    // learnset 欠落を「技を覚えない」と誤読させない意図の注記を固定化する。
-    expect(SERVER_INSTRUCTIONS).toContain("未整備");
-    expect(SERVER_INSTRUCTIONS).toContain("learnableMoveCount");
-    expect(SERVER_INSTRUCTIONS).toContain("メガシンカ後");
+  it("ばけのかわが剥がれたミミッキュは、結果の名前ではなく専用の名前で指定し続けると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("ばけのかわが剥がれたあと"));
+
+    expect(line).toContain("name に「ミミッキュ(ばれたすがた)」を渡してください");
+    expect(line).toContain("結果の名前ではなく");
+  });
+
+  it("learnableMoveCount が null なら、技を覚えないのではなくデータがないと案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
+
+    expect(line).toContain("技を覚えないのではなく、データがないという意味です");
+    expect(line).not.toContain("メガシンカ");
+  });
+
+  it.each(["analyze_party_coverage", "compare_parties"])(
+    "覚える技のデータがないポケモンは、%s の攻撃範囲に含まれないと案内する",
+    (toolName) => {
+      const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
+
+      expect(line).toContain(toolName);
+      expect(line).toContain("攻撃範囲に含まれず、注意書きが付きます");
+    },
+  );
+
+  it.each([
+    "calculate_damage_all_moves",
+    "calculate_damage_party_matchup",
+    "analyze_matchup",
+    "analyze_selection",
+  ])("覚える技のデータがないポケモンは、%s が与えるダメージを計算しないと案内する", (toolName) => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
+
+    expect(line).toContain(toolName);
+    expect(line).toContain("そのポケモンが与えるダメージを計算せず、注意書きを付けます");
+    expect(line).toContain("ダメージを与えられないとは判断しないでください");
   });
 
   it("declares the session-wide scope as Pokemon Champions", () => {

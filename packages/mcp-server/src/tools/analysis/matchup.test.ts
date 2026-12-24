@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getLearnsetMoveIdSet, toDataId } from "../../data-store";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import { registerMatchupTool } from "./matchup";
 
@@ -210,6 +210,16 @@ describe("analyze_matchup のダメージ", () => {
     });
   });
 
+  it("覚える技のデータがないポケモンの技を省略すると、そのポケモンの攻撃だけを計算しない", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ガブリアス", moves: ["ストーンエッジ"] },
+      pokemon2: { name: "ネイティオ" },
+    });
+
+    expect(moveNames(output.pokemon1Attacks)).toEqual(["Stone Edge"]);
+    expect(output.pokemon2Attacks).toEqual([]);
+  });
+
   it("技構成を省略すると、覚えない技を含めずに覚える攻撃技を計算する", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "エースバーン" },
@@ -224,7 +234,7 @@ describe("analyze_matchup のダメージ", () => {
     expect(defenderMoves).not.toContain("Hydro Cannon");
   });
 
-  it("覚える技のデータがないメガシンカ後のフォルムは、元のポケモンの覚える技で計算する", async () => {
+  it("メガシンカ後の姿は、覚える技で計算する", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "メガフーディン" },
       pokemon2: { name: "ギャラドス" },
@@ -337,9 +347,8 @@ describe("analyze_matchup の先制技", () => {
 
   it("技構成を指定すると、その中の先制技だけを返し、覚えない技も攻撃の結果に含める", async () => {
     const SHADOW_SNEAK_PRIORITY = 1;
-    const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
-    expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
-    expect(mimikyuMoveIds.has("pound")).toBe(false);
+    expect(getLearnset("Mimikyu")).toContain("Shadow-Sneak");
+    expect(getLearnset("Mimikyu")).not.toContain("Pound");
 
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "ミミッキュ", moves: ["はたく", "かげうち"] },
@@ -419,7 +428,7 @@ describe("analyze_matchup のエラー", () => {
   it.each([
     [{ pokemon1: { name: "ソニック" } }, "ポケモン「ソニック」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-    [{ pokemon1: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ pokemon1: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
   ])("計算できない入力はエラーを返す (%o)", async (override, message) => {
     const { isError, text } = await analyzeMatchup({
       pokemon1: { name: "ガブリアス", moves: ["じしん"] },

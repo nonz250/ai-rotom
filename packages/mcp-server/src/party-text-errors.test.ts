@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeUnreadPart } from "./party-text-errors.js";
+import { describeUnreadPart, toPartyTextMoveName } from "./party-text-errors.js";
 
 describe("describeUnreadPart", () => {
   it.each([
@@ -14,13 +14,24 @@ describe("describeUnreadPart", () => {
     );
   });
 
+  it.each([
+    { written: "Earthquake", firstSuggestion: "じしん" },
+    { written: "Thunderbol", firstSuggestion: "１０まんボルト" },
+  ])("英語名 $written には、候補の先頭に日本語名の $firstSuggestion を出す", ({ written, firstSuggestion }) => {
+    const description = describeUnreadPart({ kind: "moves", line: `じしん / ${written}` });
+
+    expect(description).toContain(
+      `「${written}」を技として読めません。もしかして: ${firstSuggestion}`,
+    );
+  });
+
   it("似た名前の技がなければ、候補を出さない", () => {
     const description = describeUnreadPart({
       kind: "moves",
-      line: "じしん / Earthquake",
+      line: "じしん / zzzzzzzzzzzz",
     });
 
-    expect(description).toContain("「Earthquake」を技として読めません。");
+    expect(description).toContain("「zzzzzzzzzzzz」を技として読めません。");
     expect(description).not.toContain("もしかして");
   });
 
@@ -81,5 +92,19 @@ describe("describeUnreadPart", () => {
     expect(describeUnreadPart({ kind: "moves", line })).toContain(
       "技名がありません",
     );
+  });
+});
+
+describe("toPartyTextMoveName", () => {
+  it.each([
+    ["10まんボルト", "１０まんボルト"],
+    ["DDラリアット", "ＤＤラリアット"],
+    ["１０まんボルト", "１０まんボルト"],
+    ["じしん", "じしん"],
+    ["", ""],
+    ["Earthquake", "じしん"],
+    ["Thunderbolt", "１０まんボルト"],
+  ])("%j を、文章に書ける %j にする", (name, expected) => {
+    expect(toPartyTextMoveName(name)).toBe(expected);
   });
 });

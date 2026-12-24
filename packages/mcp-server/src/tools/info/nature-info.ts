@@ -1,9 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
-import { naturesById, toDataId } from "../../data-store.js";
-import { resolveNatureName } from "../../name-resolvers.js";
+import { getNatureEntry } from "../../data-store.js";
+import { resolveNatureId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
-import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "get_nature_info";
 const TOOL_DESCRIPTION =
@@ -28,14 +27,7 @@ export interface NatureInfoOutput {
 export function registerNatureInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveNatureName(args.name);
-      const entry = naturesById.get(toDataId(englishName));
-
-      if (entry === undefined) {
-        throw new UserFacingError(
-          `性格「${args.name}」はチャンピオンズでは使用できません。`,
-        );
-      }
+      const entry = getNatureEntry(resolveNatureId(args.name));
 
       const output: NatureInfoOutput = {
         name: entry.name,

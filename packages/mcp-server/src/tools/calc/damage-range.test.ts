@@ -496,7 +496,7 @@ describe("analyze_damage_range の耐久調整", () => {
 });
 
 describe("analyze_damage_range の計算できない技", () => {
-  it("計算エンジンに無い技は、0 ダメージ・耐えられる扱いにせず未対応のエラーを返す", async () => {
+  it("チャンピオンズに無い技は、0 ダメージ・耐えられる扱いにせずエラーを返す", async () => {
     const res = await captureHandler()({
       attacker: { name: "ガブリアス" },
       defender: { name: "サーフゴー" },
@@ -504,7 +504,7 @@ describe("analyze_damage_range の計算できない技", () => {
     });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「たいあたり」は計算エンジンが未対応のため計算できません。");
+    expect(res.content[0].text).toContain("技「たいあたり」が見つかりません。");
   });
 
   it("受けたダメージで決まる技は、0 ダメージ・効果がない扱いにせずエラーを返す", async () => {
@@ -574,17 +574,6 @@ describe("analyze_damage_range の効果がない技", () => {
       "技「つるぎのまい」は変化技のためダメージを計算できません。この技を除いて呼び出してください。",
     );
     expect(range.content[0].text).toBe(single.content[0].text);
-  });
-
-  it("計算エンジンが持たない変化技や特性も、未対応ではなく変化技のエラーにする", async () => {
-    const res = await captureHandler()({
-      attacker: { name: "ガブリアス", ability: "いろめがね" },
-      defender: { name: "カビゴン" },
-      moveName: "なきごえ",
-    });
-
-    expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「なきごえ」は変化技のためダメージを計算できません。");
   });
 
   it.each([

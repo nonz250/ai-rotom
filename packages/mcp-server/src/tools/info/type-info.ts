@@ -1,8 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { nameInputSchema, UserFacingError } from "@ai-rotom/shared";
-import { toTypeId, typeEffectiveness } from "../../calc/type-matchup.js";
-import { championsTypes, typesById } from "../../data-store.js";
-import { resolveTypeName } from "../../name-resolvers.js";
+import { nameInputSchema } from "@ai-rotom/shared";
+import { typeEffectiveness } from "../../calc/type-matchup.js";
+import { championsTypes, getTypeEntry } from "../../data-store.js";
+import { resolveTypeId } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_type_info";
@@ -36,21 +36,13 @@ export interface TypeInfoOutput {
 export function registerTypeInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveTypeName(args.type);
-      const typeEntry = typesById.get(englishName.toLowerCase());
-
-      if (typeEntry === undefined) {
-        throw new UserFacingError(
-          `タイプ「${args.type}」のデータが見つかりません。`,
-        );
-      }
-
-      const typeId = toTypeId(englishName);
+      const typeId = resolveTypeId(args.type);
+      const typeEntry = getTypeEntry(typeId);
 
       // 自分が攻撃する時の相性: 18 タイプそれぞれを単一防御タイプとして計算
       const attackingEffectiveness: Record<string, TypeEffectivenessEntry> = {};
       for (const defenderType of championsTypes) {
-        const multiplier = typeEffectiveness(typeId, [toTypeId(defenderType.name)]);
+        const multiplier = typeEffectiveness(typeId, [defenderType.id]);
         attackingEffectiveness[defenderType.name] = {
           multiplier,
           nameJa: defenderType.nameJa,
@@ -60,7 +52,7 @@ export function registerTypeInfoTool(server: McpServer): void {
       // 自分が受ける時の相性: 自分を単一防御タイプとして、各攻撃タイプから計算
       const defendingEffectiveness: Record<string, TypeEffectivenessEntry> = {};
       for (const attackerType of championsTypes) {
-        const multiplier = typeEffectiveness(toTypeId(attackerType.name), [typeId]);
+        const multiplier = typeEffectiveness(attackerType.id, [typeId]);
         defendingEffectiveness[attackerType.name] = {
           multiplier,
           nameJa: attackerType.nameJa,

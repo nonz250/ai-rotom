@@ -1,238 +1,172 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  pokemonNameResolver,
-  abilityNameResolver,
-} from "../../name-resolvers";
-import {
-  championsLearnsets,
-  championsPokemon,
-  pokemonById,
-  toDataId,
-} from "../../data-store";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import { championsPokemon, megaPokemonIds } from "../../data-store";
+import { PREVIOUS_ENGLISH_NAMES } from "../../legacy-pokemon-names.fixture";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
-import { buildPokemonInfoResult, registerPokemonInfoTools } from "./pokemon-info";
+import { registerPokemonInfoTools } from "./pokemon-info";
 
-/**
- * pokemon-info.ts のロジックを直接テストする。
- * MCP ツールの登録はサーバーに依存するため、
- * ここでは pokemon.json ベースのデータ取得ロジックの正しさを検証する。
- */
+type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+
+function captureHandler(toolName: string): ToolHandler {
+  const handlers = new Map<string, ToolHandler>();
+  const mockServer = {
+    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+      handlers.set(name, h);
+      return {} as never;
+    },
+  } as unknown as McpServer;
+  registerPokemonInfoTools(mockServer);
+  return handlers.get(toolName)!;
+}
+
+async function getInfo(name: string) {
+  const { content, isError } = await captureHandler("get_pokemon_info")({ name });
+  if (isError === true) {
+    throw new Error(content[0]!.text);
+  }
+  return JSON.parse(content[0]!.text);
+}
+
+const CHARIZARD_BST = 534;
+const STARMIE_MEGA_ATK = 100;
+const MEGA_POKEMON_COUNT = 86;
+
 describe("get_pokemon_info", () => {
-  describe("日本語名での情報取得", () => {
-    it("日本語名からポケモン情報が取得できる", () => {
-      const inputName = "リザードン";
-      const englishName = pokemonNameResolver.toEnglish(inputName);
-      expect(englishName).toBe("Charizard");
-
-      const entry = pokemonById.get(toDataId(englishName!));
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Charizard");
-      expect(entry!.types).toContain("Fire");
-      expect(entry!.types).toContain("Flying");
-      expect(entry!.baseStats.hp).toBe(78);
-      expect(entry!.baseStats.atk).toBe(84);
-      expect(entry!.baseStats.def).toBe(78);
-      expect(entry!.baseStats.spa).toBe(109);
-      expect(entry!.baseStats.spd).toBe(85);
-      expect(entry!.baseStats.spe).toBe(100);
-    });
-
-    it("特性の日本語名が取得できる", () => {
-      const inputName = "リザードン";
-      const englishName = pokemonNameResolver.toEnglish(inputName)!;
-      const entry = pokemonById.get(toDataId(englishName))!;
-      expect(entry.abilities).toContain("Blaze");
-
-      const abilityJa = abilityNameResolver.toJapanese("Blaze");
-      expect(abilityJa).toBe("もうか");
-    });
-
-    it("別フォルムが存在するポケモンの otherFormes が取得できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("リザードン")!;
-      const entry = pokemonById.get(toDataId(englishName))!;
-      expect(entry.otherFormes).not.toBeNull();
-      expect(entry.otherFormes).toContain("Charizard-Mega-X");
-      expect(entry.otherFormes).toContain("Charizard-Mega-Y");
-    });
-
-    it("learnableMoveCount が learnset の件数と一致する", () => {
-      const englishName = pokemonNameResolver.toEnglish("リザードン")!;
-      const learnset = championsLearnsets[toDataId(englishName)];
-      expect(learnset).toBeDefined();
-      expect(learnset.length).toBeGreaterThan(0);
-    });
-
-    it("メガスターミーの修正後種族値が反映される", () => {
-      // pokemon.json でメガスターミーの atk は 140 → 100 に修正済み
-      const entry = pokemonById.get(toDataId("Starmie-Mega"))!;
-      expect(entry.baseStats.atk).toBe(100);
-      expect(entry.abilities).toContain("Huge Power");
+  it.each(["リザードン", "Charizard"])("%s の情報を、特性の日本語名と種族値の合計を付けて返す", async (name) => {
+    expect(await getInfo(name)).toEqual({
+      name: "Charizard",
+      nameJa: "リザードン",
+      types: ["Fire", "Flying"],
+      baseStats: { hp: 78, atk: 84, def: 78, spa: 109, spd: 85, spe: 100 },
+      bst: CHARIZARD_BST,
+      abilities: ["Blaze", "Solar Power"],
+      abilitiesJa: ["もうか", "サンパワー"],
+      weightkg: 90.5,
+      learnableMoveCount: expect.any(Number),
     });
   });
 
-  describe("Z メガシンカ 3 体", () => {
-    it("メガルカリオZ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Lucario-Mega-Z"))!;
-      expect(entry.types).toEqual(["Fighting", "Steel"]);
-      expect(entry.baseStats.hp).toBe(70);
-      expect(entry.baseStats.atk).toBe(100);
-      expect(entry.baseStats.def).toBe(70);
-      expect(entry.baseStats.spa).toBe(164);
-      expect(entry.baseStats.spd).toBe(70);
-      expect(entry.baseStats.spe).toBe(151);
-      expect(entry.abilities).toEqual(["Aura Guard"]);
-      expect(entry.weightkg).toBe(49.4);
+  it.each(PREVIOUS_ENGLISH_NAMES)(
+    "以前の英語名 %s で引いても、今の英語名 %s を返す",
+    async (previous, current) => {
+      expect((await getInfo(previous)).name).toBe(current);
+    },
+  );
+
+  it("メガスターミーの攻撃の種族値は 100 で、特性はちからもち", async () => {
+    const info = await getInfo("メガスターミー");
+    expect(info.baseStats.atk).toBe(STARMIE_MEGA_ATK);
+    expect(info.abilities).toEqual(["Huge Power"]);
+  });
+
+  it("見つからないポケモンは、似た名前を添えてエラーにする", async () => {
+    await expect(getInfo("リザード")).rejects.toThrow(
+      /ポケモン「リザード」が見つかりません。 もしかして: .*リザードン/,
+    );
+  });
+
+  describe("learnableMoveCount", () => {
+    it("メガシンカ後のポケモンも、覚える技の数を返す", async () => {
+      expect(megaPokemonIds.size).toBe(MEGA_POKEMON_COUNT);
+      for (const { nameJa } of championsPokemon.filter(({ id }) => megaPokemonIds.has(id))) {
+        expect((await getInfo(nameJa)).learnableMoveCount, nameJa).toBeGreaterThan(0);
+      }
+      expect((await getInfo("メガリザードンY")).learnableMoveCount).toBe(
+        (await getInfo("リザードン")).learnableMoveCount,
+      );
     });
 
-    it("メガガブリアスZ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Garchomp-Mega-Z"))!;
-      expect(entry.types).toEqual(["Dragon"]);
-      expect(entry.baseStats.hp).toBe(108);
-      expect(entry.baseStats.atk).toBe(130);
-      expect(entry.baseStats.def).toBe(85);
-      expect(entry.baseStats.spa).toBe(141);
-      expect(entry.baseStats.spd).toBe(85);
-      expect(entry.baseStats.spe).toBe(151);
-      expect(entry.abilities).toEqual(["Levitate"]);
-      expect(entry.weightkg).toBe(99);
-    });
-
-    it("メガアブソルZ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Absol-Mega-Z"))!;
-      expect(entry.types).toEqual(["Dark", "Ghost"]);
-      expect(entry.baseStats.hp).toBe(65);
-      expect(entry.baseStats.atk).toBe(154);
-      expect(entry.baseStats.def).toBe(60);
-      expect(entry.baseStats.spa).toBe(75);
-      expect(entry.baseStats.spd).toBe(60);
-      expect(entry.baseStats.spe).toBe(151);
-      expect(entry.abilities).toEqual(["Sharpness"]);
-      expect(entry.weightkg).toBe(49);
-    });
-
-    it("ルカリオの otherFormes が非 Z メガを先頭にした 2 件になる", () => {
-      const entry = pokemonById.get(toDataId("Lucario"))!;
-      expect(entry.otherFormes).toEqual(["Lucario-Mega", "Lucario-Mega-Z"]);
-    });
-
-    it("ガブリアスの otherFormes が非 Z メガを先頭にした 2 件になる", () => {
-      const entry = pokemonById.get(toDataId("Garchomp"))!;
-      expect(entry.otherFormes).toEqual(["Garchomp-Mega", "Garchomp-Mega-Z"]);
-    });
-
-    it("アブソルの otherFormes が非 Z メガを先頭にした 2 件になる", () => {
-      const entry = pokemonById.get(toDataId("Absol"))!;
-      expect(entry.otherFormes).toEqual(["Absol-Mega", "Absol-Mega-Z"]);
-    });
-
-    it("メガルカリオZ が半角 Z の日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("メガルカリオZ");
-      expect(englishName).toBe("Lucario-Mega-Z");
+    it("null になるのは、覚える技のデータが無いネイティオだけ", async () => {
+      expect(championsPokemon.filter(({ id }) => getLearnset(id) === undefined).map((p) => p.nameJa)).toEqual([
+        "ネイティオ",
+      ]);
+      expect((await getInfo("ネイティオ")).learnableMoveCount).toBeNull();
     });
   });
 
-  describe("ゴリランダー・セグレイブ", () => {
-    it("ゴリランダー の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Rillaboom"))!;
-      expect(entry.types).toEqual(["Grass"]);
-      expect(entry.baseStats.hp).toBe(100);
-      expect(entry.baseStats.atk).toBe(125);
-      expect(entry.baseStats.def).toBe(90);
-      expect(entry.baseStats.spa).toBe(60);
-      expect(entry.baseStats.spd).toBe(70);
-      expect(entry.baseStats.spe).toBe(85);
-      expect(entry.abilities).toEqual(["Overgrow", "Grassy Surge"]);
-      expect(entry.weightkg).toBe(90);
-    });
-
-    it("セグレイブ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Baxcalibur"))!;
-      expect(entry.types).toEqual(["Dragon", "Ice"]);
-      expect(entry.baseStats.hp).toBe(115);
-      expect(entry.baseStats.atk).toBe(145);
-      expect(entry.baseStats.def).toBe(92);
-      expect(entry.baseStats.spa).toBe(75);
-      expect(entry.baseStats.spd).toBe(86);
-      expect(entry.baseStats.spe).toBe(87);
-      expect(entry.abilities).toEqual(["Thermal Exchange", "Ice Body"]);
-      expect(entry.weightkg).toBe(210);
-    });
-
-    it("ゴリランダー が日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("ゴリランダー");
-      expect(englishName).toBe("Rillaboom");
-    });
-
-    it("セグレイブ が日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("セグレイブ");
-      expect(englishName).toBe("Baxcalibur");
-    });
+  describe("メガシンカ後の姿と追加ポケモン", () => {
+    it.each([
+      {
+        nameJa: "メガルカリオZ",
+        name: "Mega Lucario Z",
+        types: ["Fighting", "Steel"],
+        baseStats: { hp: 70, atk: 100, def: 70, spa: 164, spd: 70, spe: 151 },
+        weightkg: 49.4,
+        abilities: ["Aura Guard"],
+      },
+      {
+        nameJa: "メガガブリアスZ",
+        name: "Mega Garchomp Z",
+        types: ["Dragon"],
+        baseStats: { hp: 108, atk: 130, def: 85, spa: 141, spd: 85, spe: 151 },
+        weightkg: 99,
+        abilities: ["Levitate"],
+      },
+      {
+        nameJa: "メガアブソルZ",
+        name: "Mega Absol Z",
+        types: ["Dark", "Ghost"],
+        baseStats: { hp: 65, atk: 154, def: 60, spa: 75, spd: 60, spe: 151 },
+        weightkg: 49,
+        abilities: ["Sharpness"],
+      },
+      {
+        nameJa: "ゴリランダー",
+        name: "Rillaboom",
+        types: ["Grass"],
+        baseStats: { hp: 100, atk: 125, def: 90, spa: 60, spd: 70, spe: 85 },
+        weightkg: 90,
+        abilities: ["Overgrow", "Grassy Surge"],
+      },
+      {
+        nameJa: "セグレイブ",
+        name: "Baxcalibur",
+        types: ["Dragon", "Ice"],
+        baseStats: { hp: 115, atk: 145, def: 92, spa: 75, spd: 86, spe: 87 },
+        weightkg: 210,
+        abilities: ["Thermal Exchange", "Ice Body"],
+      },
+      {
+        nameJa: "ボーマンダ",
+        name: "Salamence",
+        types: ["Dragon", "Flying"],
+        baseStats: { hp: 95, atk: 135, def: 80, spa: 110, spd: 80, spe: 100 },
+        weightkg: 102.6,
+        abilities: ["Intimidate", "Moxie"],
+      },
+      {
+        nameJa: "メガボーマンダ",
+        name: "Mega Salamence",
+        types: ["Dragon", "Flying"],
+        baseStats: { hp: 95, atk: 145, def: 130, spa: 120, spd: 90, spe: 120 },
+        weightkg: 112.6,
+        abilities: ["Aerilate"],
+      },
+      {
+        nameJa: "グソクムシャ",
+        name: "Golisopod",
+        types: ["Bug", "Water"],
+        baseStats: { hp: 75, atk: 125, def: 140, spa: 60, spd: 90, spe: 40 },
+        weightkg: 108,
+        abilities: ["Emergency Exit"],
+      },
+    ])(
+      "$nameJa（$name）の種族値・タイプ・特性・体重を返す",
+      async ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
+        expect(await getInfo(nameJa)).toMatchObject({
+          name,
+          nameJa,
+          types,
+          baseStats,
+          weightkg,
+          abilities,
+        });
+      },
+    );
   });
 
-  describe("ボーマンダ・メガボーマンダ・グソクムシャ", () => {
-    it("ボーマンダ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Salamence"))!;
-      expect(entry.types).toEqual(["Dragon", "Flying"]);
-      expect(entry.baseStats.hp).toBe(95);
-      expect(entry.baseStats.atk).toBe(135);
-      expect(entry.baseStats.def).toBe(80);
-      expect(entry.baseStats.spa).toBe(110);
-      expect(entry.baseStats.spd).toBe(80);
-      expect(entry.baseStats.spe).toBe(100);
-      expect(entry.abilities).toEqual(["Intimidate", "Moxie"]);
-      expect(entry.weightkg).toBe(102.6);
-    });
-
-    it("メガボーマンダ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Salamence-Mega"))!;
-      expect(entry.types).toEqual(["Dragon", "Flying"]);
-      expect(entry.baseStats.hp).toBe(95);
-      expect(entry.baseStats.atk).toBe(145);
-      expect(entry.baseStats.def).toBe(130);
-      expect(entry.baseStats.spa).toBe(120);
-      expect(entry.baseStats.spd).toBe(90);
-      expect(entry.baseStats.spe).toBe(120);
-      expect(entry.abilities).toEqual(["Aerilate"]);
-      expect(entry.weightkg).toBe(112.6);
-    });
-
-    it("グソクムシャ の types / baseStats / abilities / weightkg が取得できる", () => {
-      const entry = pokemonById.get(toDataId("Golisopod"))!;
-      expect(entry.types).toEqual(["Bug", "Water"]);
-      expect(entry.baseStats.hp).toBe(75);
-      expect(entry.baseStats.atk).toBe(125);
-      expect(entry.baseStats.def).toBe(140);
-      expect(entry.baseStats.spa).toBe(60);
-      expect(entry.baseStats.spd).toBe(90);
-      expect(entry.baseStats.spe).toBe(40);
-      expect(entry.abilities).toEqual(["Emergency Exit"]);
-      expect(entry.weightkg).toBe(108);
-    });
-
-    it("ボーマンダの otherFormes が [Salamence-Mega] になる", () => {
-      const entry = pokemonById.get(toDataId("Salamence"))!;
-      expect(entry.otherFormes).toEqual(["Salamence-Mega"]);
-    });
-
-    it("ボーマンダ が日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("ボーマンダ");
-      expect(englishName).toBe("Salamence");
-    });
-
-    it("メガボーマンダ が日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("メガボーマンダ");
-      expect(englishName).toBe("Salamence-Mega");
-    });
-
-    it("グソクムシャ が日本語名で解決できる", () => {
-      const englishName = pokemonNameResolver.toEnglish("グソクムシャ");
-      expect(englishName).toBe("Golisopod");
-    });
-  });
-
-  describe("追加ポケモン 27 種の基礎データ", () => {
-    // 件数が多いため table-driven に統一する
+  describe("追加ポケモン 27 種", () => {
     it.each([
       {
         nameJa: "プクリン",
@@ -252,7 +186,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "アローラペルシアン",
-        name: "Persian-Alola",
+        name: "Alolan Persian",
         types: ["Dark"],
         baseStats: { hp: 65, atk: 60, def: 60, spa: 75, spd: 65, spe: 115 },
         weightkg: 33,
@@ -260,7 +194,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "カモネギ",
-        name: "Farfetch'd",
+        name: "Farfetch’d",
         types: ["Normal", "Flying"],
         baseStats: { hp: 52, atk: 90, def: 55, spa: 58, spd: 62, spe: 60 },
         weightkg: 15,
@@ -316,7 +250,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "ストリンダー(ハイ)",
-        name: "Toxtricity",
+        name: "Toxtricity (Amped Form)",
         types: ["Electric", "Poison"],
         baseStats: { hp: 75, atk: 98, def: 70, spa: 114, spd: 70, spe: 75 },
         weightkg: 40,
@@ -324,7 +258,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "ストリンダー(ロー)",
-        name: "Toxtricity-Low-Key",
+        name: "Low Key Toxtricity",
         types: ["Electric", "Poison"],
         baseStats: { hp: 75, atk: 98, def: 70, spa: 114, spd: 70, spe: 75 },
         weightkg: 40,
@@ -348,7 +282,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "ネギガナイト",
-        name: "Sirfetch'd",
+        name: "Sirfetch’d",
         types: ["Fighting"],
         baseStats: { hp: 62, atk: 135, def: 95, spa: 68, spd: 82, spe: 65 },
         weightkg: 117,
@@ -372,7 +306,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "イエッサン(メス)",
-        name: "Indeedee-F",
+        name: "Female Indeedee",
         types: ["Psychic", "Normal"],
         baseStats: { hp: 70, atk: 55, def: 65, spa: 95, spd: 105, spe: 85 },
         weightkg: 28,
@@ -396,7 +330,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "イキリンコ(グリーンフェザー)",
-        name: "Squawkabilly",
+        name: "Squawkabilly (Green Plumage)",
         types: ["Normal", "Flying"],
         baseStats: { hp: 82, atk: 96, def: 51, spa: 45, spd: 51, spe: 92 },
         weightkg: 2.4,
@@ -404,7 +338,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "イキリンコ(ブルーフェザー)",
-        name: "Squawkabilly-Blue",
+        name: "Squawkabilly (Blue Plumage)",
         types: ["Normal", "Flying"],
         baseStats: { hp: 82, atk: 96, def: 51, spa: 45, spd: 51, spe: 92 },
         weightkg: 2.4,
@@ -412,7 +346,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "イキリンコ(イエローフェザー)",
-        name: "Squawkabilly-Yellow",
+        name: "Squawkabilly (Yellow Plumage)",
         types: ["Normal", "Flying"],
         baseStats: { hp: 82, atk: 96, def: 51, spa: 45, spd: 51, spe: 92 },
         weightkg: 2.4,
@@ -420,7 +354,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "イキリンコ(ホワイトフェザー)",
-        name: "Squawkabilly-White",
+        name: "Squawkabilly (White Plumage)",
         types: ["Normal", "Flying"],
         baseStats: { hp: 82, atk: 96, def: 51, spa: 45, spd: 51, spe: 92 },
         weightkg: 2.4,
@@ -436,7 +370,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "メガグソクムシャ",
-        name: "Golisopod-Mega",
+        name: "Mega Golisopod",
         types: ["Bug", "Steel"],
         baseStats: { hp: 75, atk: 150, def: 175, spa: 70, spd: 120, spe: 40 },
         weightkg: 148,
@@ -444,7 +378,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "メガセグレイブ",
-        name: "Baxcalibur-Mega",
+        name: "Mega Baxcalibur",
         baseStats: {
           hp: 115,
           atk: 175,
@@ -458,70 +392,16 @@ describe("get_pokemon_info", () => {
         abilities: ["Thermal Exchange"],
       },
     ])(
-      "$nameJa（$name）の types / baseStats / abilities / weightkg が取得でき、日本語名で解決できる",
-      ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
-        const englishName = pokemonNameResolver.toEnglish(nameJa);
-        expect(englishName).toBe(name);
-
-        const entry = pokemonById.get(toDataId(englishName!));
-        expect(entry).toBeDefined();
-        expect(entry!.types).toEqual(types);
-        expect(entry!.baseStats).toEqual(baseStats);
-        expect(entry!.weightkg).toBe(weightkg);
-        expect(entry!.abilities).toEqual(abilities);
-      },
-    );
-  });
-
-  describe("新フォルムの otherFormes / baseSpecies", () => {
-    it("ペルシアンの otherFormes が [Persian-Alola] になる", () => {
-      const entry = pokemonById.get(toDataId("Persian"))!;
-      expect(entry.otherFormes).toEqual(["Persian-Alola"]);
-    });
-
-    it("ストリンダー(ハイ)の otherFormes が [Toxtricity-Low-Key] になる", () => {
-      const entry = pokemonById.get(toDataId("Toxtricity"))!;
-      expect(entry.otherFormes).toEqual(["Toxtricity-Low-Key"]);
-    });
-
-    it("イエッサン(オス)の otherFormes が [Indeedee-F] になる", () => {
-      const entry = pokemonById.get(toDataId("Indeedee"))!;
-      expect(entry.otherFormes).toEqual(["Indeedee-F"]);
-    });
-
-    it("イキリンコ(グリーンフェザー)の otherFormes が他 3 フェザーになる", () => {
-      const entry = pokemonById.get(toDataId("Squawkabilly"))!;
-      expect(entry.otherFormes).toEqual([
-        "Squawkabilly-Blue",
-        "Squawkabilly-White",
-        "Squawkabilly-Yellow",
-      ]);
-    });
-
-    it("グソクムシャの otherFormes が [Golisopod-Mega] になる", () => {
-      const entry = pokemonById.get(toDataId("Golisopod"))!;
-      expect(entry.otherFormes).toEqual(["Golisopod-Mega"]);
-    });
-
-    it("セグレイブの otherFormes が [Baxcalibur-Mega] になる", () => {
-      const entry = pokemonById.get(toDataId("Baxcalibur"))!;
-      expect(entry.otherFormes).toEqual(["Baxcalibur-Mega"]);
-    });
-
-    it.each([
-      { name: "Persian-Alola", baseSpecies: "Persian" },
-      { name: "Toxtricity-Low-Key", baseSpecies: "Toxtricity" },
-      { name: "Indeedee-F", baseSpecies: "Indeedee" },
-      { name: "Squawkabilly-Blue", baseSpecies: "Squawkabilly" },
-      { name: "Squawkabilly-White", baseSpecies: "Squawkabilly" },
-      { name: "Squawkabilly-Yellow", baseSpecies: "Squawkabilly" },
-      { name: "Golisopod-Mega", baseSpecies: "Golisopod" },
-      { name: "Baxcalibur-Mega", baseSpecies: "Baxcalibur" },
-    ])(
-      "$name の baseSpecies が $baseSpecies になる",
-      ({ name, baseSpecies }) => {
-        const entry = pokemonById.get(toDataId(name))!;
-        expect(entry.baseSpecies).toBe(baseSpecies);
+      "$nameJa（$name）の種族値・タイプ・特性・体重を返す",
+      async ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
+        expect(await getInfo(nameJa)).toMatchObject({
+          name,
+          nameJa,
+          types,
+          baseStats,
+          weightkg,
+          abilities,
+        });
       },
     );
   });
@@ -602,7 +482,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "メガラティアス",
-        name: "Latias-Mega",
+        name: "Mega Latias",
         types: ["Dragon", "Psychic"],
         baseStats: { hp: 80, atk: 100, def: 120, spa: 140, spd: 150, spe: 110 },
         weightkg: 52,
@@ -618,7 +498,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "メガラティオス",
-        name: "Latios-Mega",
+        name: "Mega Latios",
         types: ["Dragon", "Psychic"],
         baseStats: { hp: 80, atk: 130, def: 100, spa: 160, spd: 120, spe: 110 },
         weightkg: 70,
@@ -642,7 +522,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "メガヒードラン",
-        name: "Heatran-Mega",
+        name: "Mega Heatran",
         types: ["Fire", "Steel"],
         baseStats: { hp: 91, atk: 120, def: 106, spa: 175, spd: 141, spe: 67 },
         weightkg: 570,
@@ -690,7 +570,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "ゲッコウガ(きずなへんげ)",
-        name: "Greninja-Bond",
+        name: "Greninja (Battle Bond)",
         types: ["Water", "Dark"],
         baseStats: { hp: 72, atk: 95, def: 67, spa: 103, spd: 71, spe: 122 },
         weightkg: 40,
@@ -710,7 +590,7 @@ describe("get_pokemon_info", () => {
         types: ["Dragon"],
         baseStats: { hp: 200, atk: 100, def: 50, spa: 100, spd: 50, spe: 80 },
         weightkg: 200,
-        abilities: ["Dragon's Maw"],
+        abilities: ["Dragon’s Maw"],
       },
       {
         nameJa: "タギングル",
@@ -738,7 +618,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "シャリタツ(そったすがた)",
-        name: "Tatsugiri",
+        name: "Tatsugiri (Curly Form)",
         types: ["Dragon", "Water"],
         baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
         weightkg: 8,
@@ -746,7 +626,7 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "シャリタツ(たれたすがた)",
-        name: "Tatsugiri-Droopy",
+        name: "Tatsugiri (Droopy Form)",
         types: ["Dragon", "Water"],
         baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
         weightkg: 8,
@@ -754,132 +634,33 @@ describe("get_pokemon_info", () => {
       },
       {
         nameJa: "シャリタツ(のびたすがた)",
-        name: "Tatsugiri-Stretchy",
+        name: "Tatsugiri (Stretchy Form)",
         types: ["Dragon", "Water"],
         baseStats: { hp: 68, atk: 50, def: 60, spa: 120, spd: 95, spe: 82 },
         weightkg: 8,
         abilities: ["Commander", "Storm Drain"],
       },
       {
-        nameJa: "メガシャリタツ(そったすがた)",
-        name: "Tatsugiri-Curly-Mega",
-        types: ["Dragon", "Water"],
-        baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
-        weightkg: 24,
-        abilities: ["Special Order"],
-      },
-      {
-        nameJa: "メガシャリタツ(たれたすがた)",
-        name: "Tatsugiri-Droopy-Mega",
-        types: ["Dragon", "Water"],
-        baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
-        weightkg: 24,
-        abilities: ["Special Order"],
-      },
-      {
-        nameJa: "メガシャリタツ(のびたすがた)",
-        name: "Tatsugiri-Stretchy-Mega",
+        nameJa: "メガシャリタツ",
+        name: "Mega Tatsugiri",
         types: ["Dragon", "Water"],
         baseStats: { hp: 68, atk: 65, def: 90, spa: 135, spd: 125, spe: 92 },
         weightkg: 24,
         abilities: ["Special Order"],
       },
     ])(
-      "$nameJa（$name）の types / baseStats / abilities / weightkg が取得でき、日本語名で解決できる",
-      ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
-        const englishName = pokemonNameResolver.toEnglish(nameJa);
-        expect(englishName).toBe(name);
-
-        const entry = pokemonById.get(toDataId(englishName!));
-        expect(entry!.types).toEqual(types);
-        expect(entry!.baseStats).toEqual(baseStats);
-        expect(entry!.weightkg).toBe(weightkg);
-        expect(entry!.abilities).toEqual(abilities);
+      "$nameJa（$name）の種族値・タイプ・特性・体重を返す",
+      async ({ nameJa, name, types, baseStats, weightkg, abilities }) => {
+        expect(await getInfo(nameJa)).toMatchObject({
+          name,
+          nameJa,
+          types,
+          baseStats,
+          weightkg,
+          abilities,
+        });
       },
     );
-
-    it.each([
-      { name: "Latias", otherFormes: ["Latias-Mega"] },
-      { name: "Latios", otherFormes: ["Latios-Mega"] },
-      { name: "Heatran", otherFormes: ["Heatran-Mega"] },
-      { name: "Greninja", otherFormes: ["Greninja-Bond", "Greninja-Mega"] },
-      {
-        name: "Tatsugiri",
-        otherFormes: [
-          "Tatsugiri-Droopy",
-          "Tatsugiri-Stretchy",
-          "Tatsugiri-Curly-Mega",
-          "Tatsugiri-Droopy-Mega",
-          "Tatsugiri-Stretchy-Mega",
-        ],
-      },
-    ])("$name の otherFormes が追加したフォルムを指す", ({ name, otherFormes }) => {
-      expect(pokemonById.get(toDataId(name))!.otherFormes).toEqual(otherFormes);
-    });
-
-    it.each([
-      { name: "Latias-Mega", baseSpecies: "Latias" },
-      { name: "Latios-Mega", baseSpecies: "Latios" },
-      { name: "Heatran-Mega", baseSpecies: "Heatran" },
-      { name: "Greninja-Bond", baseSpecies: "Greninja" },
-      { name: "Tatsugiri-Droopy", baseSpecies: "Tatsugiri" },
-      { name: "Tatsugiri-Stretchy", baseSpecies: "Tatsugiri" },
-      { name: "Tatsugiri-Curly-Mega", baseSpecies: "Tatsugiri" },
-      { name: "Tatsugiri-Droopy-Mega", baseSpecies: "Tatsugiri" },
-      { name: "Tatsugiri-Stretchy-Mega", baseSpecies: "Tatsugiri" },
-    ])("$name の baseSpecies が $baseSpecies になる", ({ name, baseSpecies }) => {
-      expect(pokemonById.get(toDataId(name))!.baseSpecies).toBe(baseSpecies);
-    });
-  });
-
-  describe("英語名での情報取得", () => {
-    it("英語名からポケモン情報が取得できる", () => {
-      const inputName = "Garchomp";
-      expect(pokemonNameResolver.hasEnglishName(inputName)).toBe(true);
-
-      const entry = pokemonById.get(toDataId(inputName));
-      expect(entry).toBeDefined();
-      expect(entry!.name).toBe("Garchomp");
-      expect(entry!.types).toContain("Dragon");
-      expect(entry!.types).toContain("Ground");
-    });
-
-    it("英語名から日本語名が逆引きできる", () => {
-      const nameJa = pokemonNameResolver.toJapanese("Garchomp");
-      expect(nameJa).toBe("ガブリアス");
-    });
-  });
-
-  describe("存在しないポケモン", () => {
-    it("存在しない日本語名で toEnglish が undefined を返す", () => {
-      const result = pokemonNameResolver.toEnglish("ソニック");
-      expect(result).toBeUndefined();
-    });
-
-    it("存在しない英語名で hasEnglishName が false を返す", () => {
-      const result = pokemonNameResolver.hasEnglishName("Sonic");
-      expect(result).toBe(false);
-    });
-
-    it("類似候補が提示される", () => {
-      const suggestions = pokemonNameResolver.suggestSimilar("リザード");
-      expect(suggestions.length).toBeGreaterThan(0);
-    });
-  });
-
-  describe("learnset 追補後の learnableMoveCount", () => {
-    it("追加ポケモンの learnableMoveCount が数値になる", () => {
-      const entry = pokemonById.get(toDataId("Cinderace"))!;
-      const result = buildPokemonInfoResult(entry);
-      expect(result.learnableMoveCount).not.toBeNull();
-      expect(result.learnableMoveCount).toBeGreaterThan(0);
-    });
-
-    it("メガシンカ後のフォルムは learnset を持たないため learnableMoveCount が null のまま", () => {
-      const entry = pokemonById.get(toDataId("Starmie-Mega"))!;
-      const result = buildPokemonInfoResult(entry);
-      expect(result.learnableMoveCount).toBeNull();
-    });
   });
 });
 
@@ -944,28 +725,14 @@ describe("search_pokemon", () => {
   });
 
   describe("条件なしの検索", () => {
-    it("pokemon.json に 1 件以上のエントリが存在する", () => {
+    it("ポケモンが 1 匹以上いる", () => {
       expect(championsPokemon.length).toBeGreaterThan(0);
     });
   });
 });
 
-type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
-
-function captureSearchHandler(): ToolHandler {
-  const handlers = new Map<string, ToolHandler>();
-  const mockServer = {
-    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-      handlers.set(name, h);
-      return {} as never;
-    },
-  } as unknown as McpServer;
-  registerPokemonInfoTools(mockServer);
-  return handlers.get("search_pokemon")!;
-}
-
 async function search(args: unknown) {
-  const { content } = await captureSearchHandler()(args);
+  const { content } = await captureHandler("search_pokemon")(args);
   const texts = content.map((item) => item.text);
   return {
     names: (JSON.parse(texts[0]!) as { name: string }[]).map((result) => result.name),
@@ -1036,7 +803,7 @@ describe("search_pokemon の打ち切りの注意書き", () => {
   });
 
   it("タイプ名の誤りでエラーにするときは、注意書きを付けない", async () => {
-    const { content, isError } = await captureSearchHandler()({ type: "みずず" });
+    const { content, isError } = await captureHandler("search_pokemon")({ type: "みずず" });
 
     expect(isError).toBe(true);
     expect(content).toHaveLength(1);

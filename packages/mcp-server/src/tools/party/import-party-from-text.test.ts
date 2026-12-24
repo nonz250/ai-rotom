@@ -9,11 +9,11 @@ import {
 } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
-import { learnsetProvider, toDataId } from "../../data-store.js";
 import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
-import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
+import { resolveMoveId, resolvePokemonId } from "../../name-resolvers.js";
 import type { PartyStoreIO } from "./import-party-from-text.js";
 import {
   registerImportPartyFromTextTool,
@@ -914,6 +914,17 @@ describe("読めない部分がある文章", () => {
     },
   );
 
+  it("読めても知らない技には、書き写すとそのまま登録できる表記で候補を出す", async () => {
+    const error = await importError(rotomWith("ハイドロポンプ / １０まんボルド"));
+
+    const suggestion = /もしかして: ([^,]+)/.exec(error)?.[1];
+    expect(suggestion).toBe("１０まんボルト");
+    const { isError } = parseResult(
+      await handler({ text: rotomWith(`ハイドロポンプ / ${suggestion}`), name: "メインパ" }),
+    );
+    expect(isError).toBeFalsy();
+  });
+
   it("ポケモンの間に空行がなければ、登録せずに空行を入れるよう案内する", async () => {
     const error = await importError(
       `${garchompWith("じしん")}\n${READABLE_BLOCK}`,
@@ -1144,14 +1155,9 @@ describe("AI に見せる入力の例", () => {
       { storeIO: store.io },
     );
     const member = party.members[0]!;
-    const learnable = learnsetProvider.getMoveIds(
-      pokemonNameResolver.toEnglish(member.name)!,
-    );
 
-    const unlearnable = member.moves!.filter(
-      (move) => !learnable.has(toDataId(moveNameResolver.toEnglish(move)!)),
+    expect(getLearnset(resolvePokemonId(member.name))).toEqual(
+      expect.arrayContaining(member.moves!.map((move) => resolveMoveId(move))),
     );
-
-    expect(unlearnable).toEqual([]);
   });
 });
