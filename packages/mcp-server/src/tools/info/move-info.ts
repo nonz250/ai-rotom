@@ -8,7 +8,7 @@ import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "get_move_info";
 const TOOL_DESCRIPTION =
-  "ポケモンの技の詳細情報（タイプ・威力・命中率・分類・優先度・効果説明）を取得する。対戦で使う技の仕様を確認したいときに使用する。ポケモンチャンピオンズ対応。";
+  "ポケモンの技の詳細情報（タイプ・分類・威力・命中率・優先度・対象・性質）を取得する。対戦で使う技の仕様を確認したいときに使用する。ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
   name: nameInputSchema.describe("技名（日本語 or 英語）"),
@@ -26,13 +26,9 @@ export interface MoveInfoOutput {
   category: MoveCategory;
   basePower: number | null;
   accuracy: number | true;
-  pp: number;
   priority: number;
   target: string;
   flags: string[];
-  descJa: string | null;
-  descEn: string;
-  shortDescEn: string;
 }
 
 /**
@@ -84,13 +80,9 @@ export function registerMoveInfoTool(server: McpServer): void {
         category: entry.category,
         basePower: normalizeBasePower(entry.category, entry.basePower),
         accuracy: entry.accuracy,
-        pp: entry.pp,
         priority: entry.priority,
         target: entry.target,
         flags: [...entry.flags],
-        descJa: null,
-        descEn: entry.desc,
-        shortDescEn: entry.shortDesc,
       };
 
       return withHint({ type: "text" as const, text: JSON.stringify(output) });

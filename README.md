@@ -127,7 +127,7 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 |---|---|
 | `get_pokemon_info` | ポケモンの基本情報（種族値・タイプ・特性） |
 | `get_pokemon_summary` | ポケモンの総合プロファイル（防御相性・覚える技の集計・実数値） |
-| `get_move_info` | 技の情報 |
+| `get_move_info` | 技の情報（タイプ・分類・威力・命中・優先度・対象・性質） |
 | `get_ability_info` | 特性の情報 |
 | `get_item_info` | 持ち物の情報 |
 | `get_nature_info` | 性格の plus/minus |

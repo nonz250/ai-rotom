@@ -232,6 +232,10 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("calculate_damage_all_moves");
   });
 
+  it("技の PP を案内しない", () => {
+    expect(SERVER_INSTRUCTIONS).not.toContain("PP");
+  });
+
   it("guides AI to propose purpose-driven SP allocation instead of 32-max-out", () => {
     // ポケチャンの SP 仕様 (1 SP 単位 / 合計 66) を活かして、
     // 目的駆動の SP 振り提案 (ブッパではなく刻み) を AI に促す方針を固定化する。

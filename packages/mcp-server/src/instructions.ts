@@ -87,7 +87,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 - 覚える技一覧 → get_learnset
 
 ### 技・攻撃まわり (「○○の威力は？」「電気タイプで威力高い技は？」「攻撃範囲は？」等)
-- 技の威力 / タイプ / 効果 / PP → get_move_info
+- 技の威力 / タイプ / 分類 / 命中 / 優先度 → get_move_info
 - ある技を覚えるポケモン一覧 → search_pokemon_by_move
 - 個体 / パーティの攻撃範囲 → get_pokemon_summary / analyze_party_coverage
 - ダメージ計算 → calculate_damage_single (1 対 1 単発) / calculate_damage_all_moves (1 対 1 全技) / calculate_damage_party_matchup (6v6)
