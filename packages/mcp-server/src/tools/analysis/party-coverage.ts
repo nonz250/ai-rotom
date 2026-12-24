@@ -64,6 +64,8 @@ const STATUS_CATEGORY: MoveCategory = "Status";
 /** 特性を省いたことの注意書きで、特性の補正を入れていない結果を指す呼び名 */
 const COVERAGE_LABEL = "攻撃範囲";
 
+const NO_SPECIFIED_MOVES = 0;
+
 /**
  * どの技で攻撃範囲を調べたか。
  * null は、技の指定も覚える技のデータもなく、調べていないことを表す。
@@ -300,7 +302,7 @@ function updateBestAttackers(
 }
 
 function moveSourceOf(pokemonId: PokemonId, specifiedMoves: readonly string[]): MoveSource {
-  if (specifiedMoves.length > 0) return "specified";
+  if (specifiedMoves.length > NO_SPECIFIED_MOVES) return "specified";
   return getLearnset(pokemonId) === undefined ? null : "learnset";
 }
 
