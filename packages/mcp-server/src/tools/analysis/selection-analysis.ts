@@ -27,8 +27,9 @@ import {
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier, type TypeId } from "../../calc/type-matchup.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
   MOVES_OPTIONAL,
@@ -321,7 +322,7 @@ export function registerSelectionAnalysisTool(
         battleFormat: args.battleFormat,
       };
 
-      return withHint({ type: "text" as const, text: JSON.stringify(output) });
+      return withNotices(output, damageNotices([...args.myParty, ...args.opponentParty]));
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

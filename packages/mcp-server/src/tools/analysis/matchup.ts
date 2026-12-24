@@ -22,8 +22,9 @@ import {
 } from "../../calc/damage-assumptions.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
   MOVES_OPTIONAL,
@@ -188,7 +189,7 @@ export function registerMatchupTool(
           typeSummary,
         };
 
-        return withHint({ type: "text" as const, text: JSON.stringify(output) });
+        return withNotices(output, damageNotices([args.pokemon1, args.pokemon2]));
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
