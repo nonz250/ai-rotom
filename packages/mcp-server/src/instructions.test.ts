@@ -180,6 +180,13 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("含めない");
   });
 
+  it("弱点を調べるツールは、フェアリーオーラのポケモンが受けるフェアリーの倍率に補正を含めると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- フェアリーオーラは"));
+
+    expect(line).toContain("弱点を調べるツール");
+    expect(line).toContain("この特性のポケモンが受けるフェアリーの倍率にも含める");
+  });
+
   it("no longer lists ability in the list of omissible fields", () => {
     // 旧表現「evs・nature・ability 等を省略してよい」から ability を外し、
     // evs / nature のみ省略許容であることを保証する。

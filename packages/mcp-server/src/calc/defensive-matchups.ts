@@ -6,7 +6,7 @@ import { championsTypes, getAbilityEntry } from "../data-store.js";
 import { assumedAbility } from "./assumed-ability.js";
 
 /**
- * 弱点を返すツールに共通する、特性の扱いと倍率に含めない効果の説明。
+ * 弱点を返すツールに共通する、特性の扱いと、倍率に含める効果と含めない効果の説明。
  * @param abilityField 判定に使った特性を返す項目
  */
 export function describeDefensiveMatchups(abilityField: string): string {
@@ -16,6 +16,7 @@ export function describeDefensiveMatchups(abilityField: string): string {
     + `特性が 2 つ以上あるポケモンは特性の補正を入れず、タイプ相性だけで判定し、${abilityField} を null にして注意書きで知らせる。`
     + "1 倍より大きい倍率を弱点に、1 倍より小さい倍率を耐性に入れる。"
     + "持ち物・天候・フィールド・攻撃側の特性と、マルチスケイルのように攻撃のタイプ以外の条件で決まる特性の効果は、倍率に含めない。"
+    + "フェアリーオーラは場の全員のフェアリー技を強めるので、この特性のポケモンが受けるフェアリーの倍率にも含める。"
   );
 }
 

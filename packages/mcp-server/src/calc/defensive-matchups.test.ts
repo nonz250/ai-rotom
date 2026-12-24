@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
-import { defensiveMatchups, unadjustedAbilityNotices } from "./defensive-matchups";
+import { defensiveMatchups, describeDefensiveMatchups, unadjustedAbilityNotices } from "./defensive-matchups";
 
 const HALF = 0.5;
 const DOUBLE = 2;
@@ -8,6 +8,8 @@ const QUADRUPLE = 4;
 /** ハードロックとフィルターが抜群の倍率に掛ける補正 */
 const SOLID_ROCK_MODIFIER = 0.75;
 const DRY_SKIN_FIRE_MODIFIER = 1.25;
+/** フェアリーオーラがフェアリー技の威力に掛ける補正 */
+const FAIRY_AURA_MODIFIER = 5448 / 4096;
 
 function weaknessesOf(pokemonId: PokemonId, ability?: string): Record<string, number> {
   const { weaknesses } = defensiveMatchups(pokemonId, ability);
@@ -57,6 +59,15 @@ describe("defensiveMatchups", () => {
     expect(weaknessesOf("Dragonite", "マルチスケイル").Ice).toBe(QUADRUPLE);
   });
 
+  it("フェアリーオーラのメガフラエッテは、等倍のフェアリーが補正の分だけ弱点になる", () => {
+    expect(defensiveMatchups("Mega-Floette", undefined).ability?.nameJa).toBe("フェアリーオーラ");
+    expect(weaknessesOf("Mega-Floette")).toEqual({
+      Poison: DOUBLE,
+      Steel: DOUBLE,
+      Fairy: FAIRY_AURA_MODIFIER,
+    });
+  });
+
   it("ポケモンが持てない特性も、指定どおりに反映する", () => {
     const { ability, immunities } = defensiveMatchups("Snorlax", "ふゆう");
 
@@ -69,6 +80,14 @@ describe("defensiveMatchups", () => {
       { type: "Fire", multiplier: HALF },
       { type: "Ice", multiplier: HALF },
     ]);
+  });
+});
+
+describe("describeDefensiveMatchups", () => {
+  it("フェアリーオーラの補正を、受けるフェアリーの倍率に含めることを書く", () => {
+    expect(describeDefensiveMatchups("ability")).toContain(
+      "フェアリーオーラは場の全員のフェアリー技を強めるので、この特性のポケモンが受けるフェアリーの倍率にも含める。",
+    );
   });
 });
 
