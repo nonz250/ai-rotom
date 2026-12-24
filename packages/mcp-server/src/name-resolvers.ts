@@ -111,13 +111,8 @@ export function resolveMoveId(
   return id;
 }
 
-/** 知らない特性を無視して分析を続けるツールで使う。 */
-export function findAbilityId(name: string): AbilityId | undefined {
-  return abilityNameResolver.findId(name);
-}
-
 export function resolveAbilityId(name: string, label: string = ABILITY_LABEL): AbilityId {
-  const id = findAbilityId(name);
+  const id = abilityNameResolver.findId(name);
   if (id === undefined) {
     throw notFoundError(abilityNameResolver, name, label);
   }

@@ -6,15 +6,10 @@ export * from "./analysis/stat-calculator";
 export * from "./analysis/speed-comparator";
 export * from "./analysis/priority-moves";
 export * from "./analysis/party-stats";
-export * from "./analysis/offensive-ability-overrides";
 export * from "./schemas/pokemon-input";
 export * from "./schemas/stats";
 export * from "./schemas/party";
-export type {
-  BaseStats,
-  TypeName,
-} from "./types/pokemon.js";
-export { TYPE_NAMES } from "./types/pokemon.js";
+export type { BaseStats } from "./types/pokemon.js";
 export type { Party, PartyMember, PartiesFile } from "./types/party.js";
 
 // ダメージ計算モジュール。

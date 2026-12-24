@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { isEnglishName, normalizeName, UserFacingError } from "@ai-rotom/shared";
 import { championsPokemon, getAbilityEntry, getItemEntry } from "./data-store";
 import {
-  findAbilityId,
   resolveAbilityId,
   resolveItemId,
   resolveMoveId,
@@ -289,14 +288,6 @@ describe("resolveAbilityId / resolveItemId / resolveNatureId", () => {
     expect(() => resolve("zzzzzzzzzzzz")).toThrow(
       new UserFacingError(`${label}「zzzzzzzzzzzz」が見つかりません。`),
     );
-  });
-});
-
-describe("findAbilityId", () => {
-  it("日本語名と英語名を引き、知らない名前はエラーにせず undefined を返す", () => {
-    expect(findAbilityId("さめはだ")).toBe("Rough-Skin");
-    expect(findAbilityId("Rough Skin")).toBe("Rough-Skin");
-    expect(findAbilityId("さめはた")).toBeUndefined();
   });
 });
 
