@@ -18,7 +18,7 @@ export type UnreadPart =
   | { kind: "afterMoves"; lines: string[] };
 
 export function describeUnreadHeading(firstLine: string): string {
-  return `「${firstLine}」で始まる文章から、ポケモン名、特性、能力補正の行を、例の順に読み取れません。名前は日本語名で書き、@ と : と空白は半角で書きます。`;
+  return `「${firstLine}」で始まる文章から、ポケモン名、特性、能力補正の行を、例の順に読み取れません。名前は日本語名で書き、@ と : と空白は半角で書きます。テラスタイプの行があれば省きます。`;
 }
 
 export function describeUnreadPart(part: UnreadPart): string {

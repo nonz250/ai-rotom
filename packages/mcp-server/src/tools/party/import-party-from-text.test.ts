@@ -985,6 +985,20 @@ Adamant Nature
     expect(error).not.toContain("を技として読めません");
   });
 
+  it("テラスタイプの行だけが誤っていれば省くよう案内し、省いた文章は登録できる", async () => {
+    const [name, ...rest] = garchompWith(FOUR_MOVES).split("\n");
+
+    const error = await importError(
+      [name, "テラスタイプ: 炎", ...rest].join("\n"),
+    );
+    const { isError } = parseResult(
+      await handler({ text: [name, ...rest].join("\n"), name: "メインパ" }),
+    );
+
+    expect(error).toContain("テラスタイプの行があれば省きます");
+    expect(isError).toBe(false);
+  });
+
   it("前半の行が読めないポケモンと技が読めないポケモンがいれば、両方を 1 つのエラーで返す", async () => {
     const error = await importError(
       ["ガブリアス", rotomWith("10まんボルト")].join("\n\n"),
