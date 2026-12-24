@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { movesById, toDataId } from "../../data-store";
+import { championsMoves, movesById, toDataId } from "../../data-store";
 import { moveNameResolver } from "../../name-resolvers";
 import { registerMoveInfoTool, type MoveInfoOutput } from "./move-info";
 
@@ -10,16 +10,21 @@ const MAKE_IT_RAIN_ACCURACY = 95;
 const ROCK_SLIDE_BASE_POWER = 75;
 const NORMAL_PRIORITY = 0;
 const ACCELEROCK_PRIORITY = 1;
+const UNFIXED_BASE_POWER = 0;
+const ICICLE_SPEAR_BASE_POWER_PER_HIT = 25;
+const TRIPLE_AXEL_FIRST_HIT_BASE_POWER = 20;
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
   isError?: boolean;
 }>;
 
-function captureHandler(): ToolHandler {
+function captureTool(): { description: string; handler: ToolHandler } {
+  let description = "";
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    tool: (_name: string, d: string, _schema: unknown, h: ToolHandler) => {
+      description = d;
       handler = h;
       return {} as never;
     },
@@ -28,11 +33,11 @@ function captureHandler(): ToolHandler {
   if (handler === undefined) {
     throw new Error("get_move_info handler was not registered.");
   }
-  return handler;
+  return { description, handler };
 }
 
 async function getMoveInfo(name: string): Promise<MoveInfoOutput> {
-  const res = await captureHandler()({ name });
+  const res = await captureTool().handler({ name });
   if (res.isError === true) {
     throw new Error(res.content[0].text);
   }
@@ -71,10 +76,55 @@ describe("get_move_info の結果", () => {
   });
 
   it("知らない技はエラーにする", async () => {
-    const res = await captureHandler()({ name: "ないわざ" });
+    const res = await captureTool().handler({ name: "ないわざ" });
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("技「ないわざ」が見つかりません");
+  });
+});
+
+describe("get_move_info の威力の読み方", () => {
+  const ZERO_BASE_POWER_MOVES = {
+    威力が条件で決まる技: [
+      "ふくろだたき", "エレキボール", "じたばた", "なげつける", "くさむすび", "ジャイロボール", "ハードプレス",
+      "ヒートスタンプ", "ヘビーボンバー", "けたぐり", "きしかいせい", "はきだす", "にぎりつぶす",
+    ],
+    固定ダメージの技: ["ナイトヘッド", "ちきゅうなげ"],
+    "受けたダメージや HP でダメージが決まる技": [
+      "カウンター", "ミラーコート", "メタルバースト", "ほうふく", "がむしゃら", "いのちがけ", "いかりのまえば",
+    ],
+    一撃必殺の技: ["じわれ", "ハサミギロチン", "つのドリル", "ぜったいれいど"],
+  };
+
+  it("威力 0 で返る攻撃技は、ツールの説明に挙げた種類のどれかに当てはまる", () => {
+    const zeroBasePowerMoves = championsMoves
+      .filter((move) => move.category !== "Status" && move.basePower === UNFIXED_BASE_POWER)
+      .map((move) => move.nameJa);
+
+    expect(zeroBasePowerMoves.sort()).toEqual(Object.values(ZERO_BASE_POWER_MOVES).flat().sort());
+    const { description } = captureTool();
+    for (const kind of Object.keys(ZERO_BASE_POWER_MOVES)) {
+      expect(description).toContain(kind);
+    }
+    expect(description).toContain("ダメージが無いという意味ではない");
+  });
+
+  it("威力が条件で決まる攻撃技は、変化技の null と区別して 0 を返す", async () => {
+    expect((await getMoveInfo("けたぐり")).basePower).toBe(UNFIXED_BASE_POWER);
+  });
+
+  it.each([
+    ["つららばり", ICICLE_SPEAR_BASE_POWER_PER_HIT],
+    ["トリプルアクセル", TRIPLE_AXEL_FIRST_HIT_BASE_POWER],
+  ])("連続技の %s は、合計ではなく 1 発分の威力 %i を返す", async (name, basePower) => {
+    expect((await getMoveInfo(name)).basePower).toBe(basePower);
+  });
+
+  it("連続技の威力が 1 発分で、回数を返さないことをツールの説明に書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain("連続技の basePower は 1 発分の威力");
+    expect(description).toContain("連続技かどうかと攻撃の回数は返さない");
   });
 });
 
