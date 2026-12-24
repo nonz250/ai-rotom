@@ -19,8 +19,7 @@ export type UnreadPart =
   | { kind: "afterMoves"; lines: string[] };
 
 /** ポケモン名、特性、能力補正の行がそろわず、解析を始められなかった文章を説明する。 */
-export function describeUnreadHeading(block: string): string {
-  const firstLine = block.split("\n")[0]!.trim();
+export function describeUnreadHeading(firstLine: string): string {
   return `「${firstLine}」で始まる文章から、ポケモン名、特性、能力補正の行を、例の順に読み取れません。名前は日本語名で書き、@ と : と空白は半角で書きます。`;
 }
 
@@ -33,7 +32,7 @@ export function describeUnreadPart(part: UnreadPart): string {
     case "moves":
       return describeMovesLine(part.line);
     case "afterMoves":
-      return `技の行の後ろにある${part.lines.map((line) => `「${line}」`).join("")}を読めません。技は 1 行にまとめ、メモは memo に渡します。`;
+      return `技の行の後ろにある${part.lines.map((line) => `「${line}」`).join("")}を読めません。技は 1 行にまとめ、次のポケモンの前には空行を入れます。メモは memo に渡します。`;
   }
 }
 

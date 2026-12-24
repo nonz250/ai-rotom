@@ -140,7 +140,10 @@ export function parsePokesolTextMultiple(
       result = parse(lines.join("\n"));
     } catch {
       // ライブラリの例外の文面は文法の内部の情報で、直し方がわからないので使わない。
-      problems.push(`ブロック ${blockNumber}: ${describeUnreadHeading(block)}`);
+      const firstLine = lines[0] ?? block;
+      problems.push(
+        `ブロック ${blockNumber}: ${describeUnreadHeading(firstLine)}`,
+      );
       return;
     }
     const unreadPart = findUnreadPart(lines, result);

@@ -785,6 +785,15 @@ describe("読めない部分がある文章", () => {
     },
   );
 
+  it("ポケモンの間に空行がなければ、登録せずに空行を入れるよう案内する", async () => {
+    const error = await importError(
+      `${garchompWith("じしん")}\n${READABLE_BLOCK}`,
+    );
+
+    expect(error).toContain("技の行の後ろにある「ギャラドス」");
+    expect(error).toContain("次のポケモンの前には空行を入れます");
+  });
+
   it.each([
     {
       scenario: "英語の書式で書いた",
@@ -809,6 +818,11 @@ Adamant Nature
       scenario: "コロンが全角である",
       text: "ガブリアス\n特性：さめはだ\n能力補正：いじっぱり",
       firstLine: "ガブリアス",
+    },
+    {
+      scenario: "コメントの次の行から英語で書いた",
+      text: "// 先発\nGarchomp @ Choice Scarf",
+      firstLine: "Garchomp @ Choice Scarf",
     },
     {
       scenario: "コメントしかない",
