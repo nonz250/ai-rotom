@@ -21,7 +21,6 @@ export interface AbilitySearchResultAbility {
   id: string;
   name: string;
   nameJa: string | null;
-  shortDesc: string;
 }
 
 export interface AbilitySearchResultPokemon {
@@ -90,7 +89,6 @@ export function registerSearchByAbilityTool(server: McpServer): void {
           id: abilityEntry.id,
           name: abilityEntry.name,
           nameJa: abilityEntry.nameJa,
-          shortDesc: abilityEntry.shortDesc,
         },
         pokemon: matchedPokemon,
       };
