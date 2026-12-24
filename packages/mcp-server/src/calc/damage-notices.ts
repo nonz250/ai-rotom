@@ -72,7 +72,8 @@ function fieldChangeNotices(
   if (!acceptsFieldConditions) {
     return [
       `${subject}このツールでは反映できません。`
-        + `calculate_damage_all_moves などで conditions.${condition} に ${value} を指定すると、${label}を入れたダメージを計算できます。`,
+        + `calculate_damage_all_moves などで conditions.${condition} に ${value} を指定すると、${label}を入れたダメージを計算できます。`
+        + "ダブルでは conditions.battleFormat に doubles も指定します。",
     ];
   }
   const specified = conditions?.[condition];

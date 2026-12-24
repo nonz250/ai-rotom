@@ -21,7 +21,7 @@ const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions は、1 回の呼び出しで計算するすべての対面に掛かります。";
 const TORKOAL_UNSUPPORTED_NOTICE =
-  "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。";
+  "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。ダブルでは conditions.battleFormat に doubles も指定します。";
 
 function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput): string[] {
   return damageNotices(inputs, { conditions, acceptsFieldConditions: true });
@@ -336,6 +336,23 @@ describe("ダメージを計算するツールの注意書き", () => {
 
       expect(isError).toBe(false);
       expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(["singles", "doubles"])(
+    "analyze_selection は battleFormat が %s でも、ダブルで足す指定を含む同じ文で知らせる",
+    async (battleFormat) => {
+      const { isError, texts } = await callTool(SELECTION_TOOL_NAME, {
+        myParty: [{ ...TORKOAL, moves: [MOVE_NAME] }],
+        opponentParty: [OPPONENT],
+        battleFormat,
+      });
+
+      expect(isError).toBe(false);
+      expect(texts.slice(1)).toEqual([
+        `注意\n- ${TORKOAL_UNSUPPORTED_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
     },
   );
 
