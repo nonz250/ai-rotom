@@ -76,6 +76,12 @@ describe("resolvePokemon", () => {
     expect(pokemon.itemId).toBe("Life-Orb");
   });
 
+  it("計算エンジンが持たない特性は、効果を無視して計算せず未対応のエラーにする", () => {
+    expect(() => resolvePokemon({ name: "ガブリアス", ability: "いろめがね" })).toThrow(
+      "特性「いろめがね」は計算エンジンが未対応のため計算できません。",
+    );
+  });
+
   it.each([
     ["ビビヨン(ファンシーなもよう)", "Vivillon"],
     ["カエンジシ", "Pyroar-Male"],

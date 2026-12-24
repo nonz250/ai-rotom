@@ -43,11 +43,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });
 
-  it("documents that some abilities are not reflected in damage calculation", () => {
-    // 計算エンジンが一部特性に未対応であることと、get_ability_info での確認を促す
-    // 注記が instructions に存在することを固定化する。
-    expect(SERVER_INSTRUCTIONS).toContain("計算エンジンが未対応");
-    expect(SERVER_INSTRUCTIONS).toContain("get_ability_info");
+  it("計算エンジンが未対応の特性を指定すると、ダメージ計算がエラーになると案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("計算エンジンが未対応の特性"));
+
+    expect(line).toContain("エラーを返します");
+    expect(line).toContain("通常特性での結果であることをユーザーに伝えて");
+    expect(SERVER_INSTRUCTIONS).not.toContain("ダメージ計算結果に効果が反映されません");
   });
 
   it("documents that item effects after being hit are not part of a single damage calculation", () => {
