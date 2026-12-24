@@ -74,7 +74,7 @@ export interface SearchByTypeEffectivenessOutput {
 }
 
 /**
- * 指定ポケモンが、指定タイプの攻撃技を learnsets 内に持つかを判定する。
+ * 指定ポケモンが、指定タイプの攻撃技を覚えるかを判定する。
  * Status 技は除外する。
  */
 function hasAttackingMoveOfType(

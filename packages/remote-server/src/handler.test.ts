@@ -564,6 +564,24 @@ describe("handleRequest の MCP 応答", () => {
     expect(body.result.isError).toBeUndefined();
     expect(JSON.parse(body.result.content[0].text).name).toBe("Garchomp");
   });
+
+  it("ウォッシュロトムの覚える技に、10まんボルト、ボルトチェンジ、おにび、ハイドロポンプを含めて返す", async () => {
+    const res = await handleRequest(
+      mcpRequest(
+        "/mcp",
+        rpc("tools/call", { name: "get_learnset", arguments: { name: "ウォッシュロトム" } }),
+        BEARER,
+      ),
+      ENV,
+    );
+    const body = await res.json();
+
+    expect(body.result.isError).toBeUndefined();
+    const { moves } = JSON.parse(body.result.content[0].text) as { moves: { ja: string }[] };
+    expect(moves.map((move) => move.ja)).toEqual(
+      expect.arrayContaining(["10まんボルト", "ボルトチェンジ", "おにび", "ハイドロポンプ"]),
+    );
+  });
 });
 
 describe("handleRequest の技構成の要求", () => {
