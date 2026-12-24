@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 import type { ZodType } from "zod";
+import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { championsPokemon } from "../../data-store";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
@@ -878,6 +879,125 @@ describe("analyze_party_coverage の、特性と技の仕様の反映", () => {
       "防御側の特性、持ち物、天候、フィールド、技が失敗する条件は、カバレッジの倍率に含めない",
     );
     expect(coverageTool.description).toContain("固定ダメージの技と一撃必殺の技も、タイプ相性の倍率で数える");
+  });
+});
+
+describe("analyze_party_coverage の、メンバーの技の指定", () => {
+  const EARTHQUAKE_SUPER_EFFECTIVE = ["Electric", "Fire", "Poison", "Rock", "Steel"];
+  const GARCHOMP = { name: "ガブリアス", ability: "さめはだ" };
+  const SNORLAX = { name: "カビゴン", ability: "めんえき" };
+
+  function attackingTypesOf(output: PartyCoverageOutput): string[] {
+    return output.attackingTypes.map(({ type }) => type);
+  }
+
+  function superEffectiveTypesOf(output: PartyCoverageOutput): string[] {
+    return output.coverage
+      .filter(({ maxMultiplier }) => maxMultiplier > EFFECTIVE_THRESHOLD)
+      .map(({ defenderType }) => defenderType)
+      .sort();
+  }
+
+  it("メンバーに指定した技だけで調べる", async () => {
+    const { output } = await callCoverage({ myParty: [{ ...GARCHOMP, moves: ["じしん"] }] });
+
+    expect(output.members[0].moveSource).toBe("specified");
+    expect(attackingTypesOf(output)).toEqual(["Ground"]);
+    expect(superEffectiveTypesOf(output)).toEqual(EARTHQUAKE_SUPER_EFFECTIVE);
+  });
+
+  it.each([
+    ["メンバーの moves を空にする", { myParty: [{ ...GARCHOMP, moves: [] }] }],
+    ["引数の moves を空にする", { myParty: [GARCHOMP], moves: { ガブリアス: [] } }],
+  ])("%sと、省略したときと同じく覚える攻撃技すべてで調べる", async (_label, args) => {
+    const { output: omitted } = await callCoverage({ myParty: [GARCHOMP] });
+    const { output } = await callCoverage(args);
+
+    expect(omitted.members[0].moveSource).toBe("learnset");
+    expect(attackingTypesOf(omitted)).toEqual(expect.arrayContaining(["Dragon", "Fire", "Ground"]));
+    expect(output).toEqual(omitted);
+  });
+
+  it("変化技だけを指定したメンバーは、攻撃のタイプにも倍率にも何も足さない", async () => {
+    const attacker = { ...GARCHOMP, moves: ["じしん"] };
+    const { output: alone } = await callCoverage({ myParty: [attacker] });
+    const { output } = await callCoverage({
+      myParty: [attacker, { ...SNORLAX, moves: ["つるぎのまい"] }],
+    });
+
+    expect(output.members[1].moveSource).toBe("specified");
+    expect(output.attackingTypes).toEqual(alone.attackingTypes);
+    expect(output.coverage).toEqual(alone.coverage);
+    expect(output.dualTypeCoverage).toEqual(alone.dualTypeCoverage);
+  });
+
+  it("覚えない技でも、存在する技なら指定どおりに調べる", async () => {
+    const learnset = getLearnset("Snorlax") ?? [];
+    expect(learnset.length).toBeGreaterThan(0);
+    expect(learnset).not.toContain("Freeze-Dry");
+
+    const { output } = await callCoverage({ myParty: [{ ...SNORLAX, moves: ["フリーズドライ"] }] });
+
+    expect(attackingTypesOf(output)).toEqual(["Ice"]);
+  });
+
+  it("引数の moves とメンバーの moves の両方があれば、引数の moves を使う", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ ...GARCHOMP, moves: ["げきりん"] }],
+      moves: { ガブリアス: ["じしん"] },
+    });
+
+    expect(attackingTypesOf(output)).toEqual(["Ground"]);
+  });
+
+  it("引数の moves が空の配列なら、メンバーの moves を使う", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ ...GARCHOMP, moves: ["げきりん"] }],
+      moves: { ガブリアス: [] },
+    });
+
+    expect(output.members[0].moveSource).toBe("specified");
+    expect(attackingTypesOf(output)).toEqual(["Dragon"]);
+  });
+
+  it.each([
+    ["メンバーの moves", { myParty: [{ ...GARCHOMP, moves: ["じしそ"] }] }],
+    [
+      "引数の moves で上書きされるメンバーの moves",
+      { myParty: [{ ...GARCHOMP, moves: ["じしそ"] }], moves: { ガブリアス: ["げきりん"] } },
+    ],
+    ["パーティにいないポケモンの moves", { myParty: [GARCHOMP], moves: { カビゴン: ["じしそ"] } }],
+  ])("%s に存在しない技があれば、似た名前の候補を付けてエラーにする", async (_label, args) => {
+    await expect(callCoverage(args)).rejects.toThrow(/技「じしそ」が見つかりません。 もしかして: .*じしん/);
+  });
+
+  it("同じポケモンが 2 匹いて技が違えば、それぞれの技で調べる", async () => {
+    const { output } = await callCoverage({
+      myParty: [
+        { ...GARCHOMP, moves: ["じしん"] },
+        { ...GARCHOMP, moves: ["げきりん"] },
+      ],
+    });
+
+    expect(attackingTypesOf(output)).toEqual(["Dragon", "Ground"]);
+  });
+
+  it("覚える技のデータがないネイティオは、技を指定しなければ moveSource が null になり、指定すれば調べる", async () => {
+    const xatu = { name: "ネイティオ", ability: "マジックミラー" };
+    const { output: unchecked } = await callCoverage({ myParty: [xatu] });
+    const { output: checked } = await callCoverage({ myParty: [{ ...xatu, moves: ["サイコキネシス"] }] });
+
+    expect(unchecked.members[0].moveSource).toBeNull();
+    expect(unchecked.attackingTypes).toEqual([]);
+    expect(checked.members[0].moveSource).toBe("specified");
+    expect(attackingTypesOf(checked)).toEqual(["Psychic"]);
+  });
+
+  it("説明に、技を選ぶ順番と moveSource の意味を書く", () => {
+    expect(coverageTool.description).toContain(
+      "技は、引数の moves、myParty 各メンバーの moves、覚える攻撃技すべての順に、指定のあるものを使う",
+    );
+    expect(coverageTool.description).toContain("どの技で調べたかを members の moveSource に返す");
   });
 });
 

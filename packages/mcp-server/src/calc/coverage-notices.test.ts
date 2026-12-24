@@ -65,7 +65,7 @@ function coverageNotice(nameJa: string): string {
 }
 
 function comparisonNotice(key: string, nameJa: string): string {
-  return `- ${key} の${nameJa}は覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。analyze_party_coverage に ${key} のパーティを渡し、moves に${nameJa}の技を指定すると、技を含めた攻撃範囲を調べられます。`;
+  return `- ${key} の${nameJa}は覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。${key} の${nameJa}の moves に技を指定すると、カバレッジに含められます。`;
 }
 
 describe("analyze_party_coverage の、覚える技のデータがないポケモンの注意書き", () => {
@@ -93,6 +93,21 @@ describe("analyze_party_coverage の、覚える技のデータがないポケ�
         moves: { [name]: ["サイコキネシス"] },
       }),
     ).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("メンバーの moves に技を指定すると知らせない", async () => {
+    expect(
+      await textsAfterResult(analyzePartyCoverage, { myParty: [{ ...XATU, moves: ["サイコキネシス"] }] }),
+    ).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it.each([
+    ["メンバーの moves", { myParty: [{ ...XATU, moves: [] }] }],
+    ["引数の moves", { myParty: [XATU], moves: { ネイティオ: [] } }],
+  ])("%s が 0 件なら、省略したときと同じく知らせる", async (_label, args) => {
+    const [notices] = await textsAfterResult(analyzePartyCoverage, args);
+
+    expect(notices).toBe(`注意\n${coverageNotice("ネイティオ")}`);
   });
 
   it("一部のポケモンの技だけを指定すると、指定のないポケモンだけを知らせる", async () => {
@@ -131,6 +146,15 @@ describe("compare_parties の、覚える技のデータがないポケモンの
       `注意\n${comparisonNotice(key, "ネイティオ")}`,
       TOOL_RESPONSE_HINT_TEXT,
     ]);
+  });
+
+  it("技を指定した側は知らせず、指定していない側だけを知らせる", async () => {
+    const [notices] = await textsAfterResult(compareParties, {
+      partyA: [{ ...XATU, moves: ["サイコキネシス"] }],
+      partyB: [XATU],
+    });
+
+    expect(notices).toBe(`注意\n${comparisonNotice("partyB", "ネイティオ")}`);
   });
 
   it("両方のパーティにいれば、同じポケモンでもパーティごとに知らせる", async () => {

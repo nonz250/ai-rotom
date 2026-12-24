@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { MAX_MOVES_PER_MEMBER, MAX_NAME_LENGTH, MAX_PARTY_MEMBERS } from "./party";
 import {
   conditionsSchema,
+  coveragePokemonSchema,
   damagePokemonSchema,
   includeResidualDamageSchema,
   MIN_CURRENT_HP,
@@ -13,30 +14,33 @@ import {
 
 const MOVE_NAMES = ["じしん", "げきりん", "ストーンエッジ", "つるぎのまい", "ほのおのキバ"];
 
-describe("pokemonWithMovesSchema.moves", () => {
+describe.each([
+  ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+  ["coveragePokemonSchema", coveragePokemonSchema],
+])("%s.moves", (_label, schema) => {
   it("技を 4 個まで指定できる", () => {
     const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER);
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス", moves }).success).toBe(true);
+    expect(schema.safeParse({ name: "ガブリアス", moves }).success).toBe(true);
   });
 
   it("技を 5 個以上指定すると拒否する", () => {
     const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER + 1);
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス", moves }).success).toBe(false);
+    expect(schema.safeParse({ name: "ガブリアス", moves }).success).toBe(false);
   });
 
   it("技の指定は省略できる", () => {
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス" }).success).toBe(true);
+    expect(schema.safeParse({ name: "ガブリアス" }).success).toBe(true);
   });
 
   it("空文字の技名を拒否する", () => {
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス", moves: [""] }).success).toBe(false);
+    expect(schema.safeParse({ name: "ガブリアス", moves: [""] }).success).toBe(false);
   });
 
   it("技名は最大文字数まで受け付け、超えると拒否する", () => {
     const atLimit = "あ".repeat(MAX_NAME_LENGTH);
     const overLimit = "あ".repeat(MAX_NAME_LENGTH + 1);
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス", moves: [atLimit] }).success).toBe(true);
-    expect(pokemonWithMovesSchema.safeParse({ name: "ガブリアス", moves: [overLimit] }).success).toBe(false);
+    expect(schema.safeParse({ name: "ガブリアス", moves: [atLimit] }).success).toBe(true);
+    expect(schema.safeParse({ name: "ガブリアス", moves: [overLimit] }).success).toBe(false);
   });
 });
 
@@ -48,6 +52,13 @@ describe("pokemonSchema", () => {
 
   it("ダメージを計算しないツールに反映されたと誤解させないよう、スロースタートの解除を取り除く", () => {
     const parsed = pokemonSchema.parse({ name: "レジギガス", slowStartEnded: true });
+    expect(parsed).not.toHaveProperty("slowStartEnded");
+  });
+});
+
+describe("coveragePokemonSchema", () => {
+  it("攻撃範囲のツールに反映されたと誤解させないよう、スロースタートの解除を取り除く", () => {
+    const parsed = coveragePokemonSchema.parse({ name: "レジギガス", slowStartEnded: true });
     expect(parsed).not.toHaveProperty("slowStartEnded");
   });
 });
@@ -85,6 +96,7 @@ describe.each([
   ["pokemonSchema", pokemonSchema],
   ["damagePokemonSchema", damagePokemonSchema],
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+  ["coveragePokemonSchema", coveragePokemonSchema],
 ])("%s の文字列項目", (_label, schema) => {
   it.each(POKEMON_STRING_FIELDS)("%s は最大文字数まで受け付ける", (field) => {
     const input = { name: "ガブリアス", [field]: NAME_AT_LIMIT };

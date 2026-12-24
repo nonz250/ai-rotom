@@ -112,7 +112,7 @@ const damageStateFields = {
 };
 
 /**
- * ダメージを計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
+ * ダメージも攻撃範囲も計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
  * moves と、ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
  */
 export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
@@ -135,6 +135,19 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
     .optional()
     .describe(
       "技構成（日本語 or 英語、最大 4）。攻撃側として全技計算するときは指定した技だけを計算する。省略時は習得技すべてで計算する。",
+    ),
+});
+
+/**
+ * 攻撃範囲を調べるツール向けのポケモン入力スキーマ。
+ * pokemonWithMovesSchema を使わないのは、スロースタートの解除を受け付けると、AI が指定を反映されたものと誤解するため。
+ */
+export const coveragePokemonSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  moves: movesInputSchema
+    .optional()
+    .describe(
+      "攻撃範囲を調べる技（日本語 or 英語、最大 4）。指定した技だけで調べる。省略するか空にすると、覚える攻撃技すべてで調べる。",
     ),
 });
 

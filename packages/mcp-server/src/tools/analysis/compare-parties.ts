@@ -8,7 +8,7 @@ import {
   MAX_PARTY_MEMBERS,
   MAX_PARTY_NAME_LENGTH,
   MIN_PARTY_MEMBERS,
-  pokemonSchema,
+  coveragePokemonSchema,
   type NumericStats,
   type PokemonInput,
 } from "@ai-rotom/shared";
@@ -33,10 +33,13 @@ import {
   OFFENSIVE_MATCHUPS_DESCRIPTION,
 } from "../../calc/offensive-matchups.js";
 import {
+  describeMoveSource,
   EFFECTIVE_THRESHOLD,
   resolveCoverageMembers,
   singleTypeCoverage,
+  uncheckedMemberNames,
   type CoverageMember,
+  type MoveSource,
 } from "./party-coverage.js";
 
 const NO_STAT_POINT = 0;
@@ -48,8 +51,9 @@ const TOOL_NAME = "compare_parties";
 const TOOL_DESCRIPTION =
   "2 つのパーティ (A / B) の統計差分を比較する。メンバー差分・タイプ分布・弱点/耐性/カバレッジ集合・素早さ分布・種族値合計の構造化データを 1 コールで返す。"
   + " パーティ改修案の比較や入れ替え検討に使用する。優劣判定は行わず、差分データのみを返す (解釈は AI 側の責務)。"
-  + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
-  + " 覚える技のデータがないポケモンはカバレッジに含めず、どちらのパーティのポケモンかを注意書きで知らせる。"
+  + " カバレッジは、各メンバーの moves に指定した技だけで調べる。moves を省略するか空にすると、覚える攻撃技すべてで調べる。"
+  + describeMoveSource("partyA.members と partyB.members の moveSource")
+  + " 覚える技のデータがないポケモンの技を指定しないと、そのポケモンをカバレッジに含めず、どちらのパーティのポケモンかを注意書きで知らせる。"
   + ` ${describeDefensiveMatchups("partyA.members と partyB.members の ability")}`
   + OFFENSIVE_MATCHUPS_DESCRIPTION
   + "差分の resistances には無効のタイプも含める。"
@@ -66,12 +70,12 @@ const labelsSchema = z
 
 const inputSchema = {
   partyA: z
-    .array(pokemonSchema)
+    .array(coveragePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("比較対象のパーティ A"),
   partyB: z
-    .array(pokemonSchema)
+    .array(coveragePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("比較対象のパーティ B"),
@@ -89,6 +93,7 @@ interface MemberRef {
 interface PartyMemberSummary extends MemberRef {
   /** 弱点・耐性・カバレッジの判定に使った特性。特性の補正を入れていなければ null */
   ability: AbilityRef | null;
+  moveSource: MoveSource;
 }
 
 interface PartySummary {
@@ -197,12 +202,17 @@ function partyBaseStatsTotal(members: readonly ResolvedMember[]): number {
 
 function buildPartySummary(
   members: readonly ResolvedMember[],
+  coverageMembers: readonly CoverageMember[],
   label: string | undefined,
 ): PartySummary {
   const speeds = members.map((m) => calculateMemberSpeed(m.input));
   return {
     label: label ?? null,
-    members: members.map((m) => ({ ...m.memberRef, ability: m.matchups.ability })),
+    members: members.map((m, index) => ({
+      ...m.memberRef,
+      ability: m.matchups.ability,
+      moveSource: coverageMembers[index].moveSource,
+    })),
     baseStatsTotal: partyBaseStatsTotal(members),
     speedStats: computeNumericStats(speeds),
   };
@@ -341,8 +351,8 @@ export function comparePartiesAnalysis(args: {
   const coverageMembersA = resolveCoverageMembers({ myParty: args.partyA }, offensiveMatchups);
   const coverageMembersB = resolveCoverageMembers({ myParty: args.partyB }, offensiveMatchups);
 
-  const partyASummary = buildPartySummary(membersA, args.labels?.partyA);
-  const partyBSummary = buildPartySummary(membersB, args.labels?.partyB);
+  const partyASummary = buildPartySummary(membersA, coverageMembersA, args.labels?.partyA);
+  const partyBSummary = buildPartySummary(membersB, coverageMembersB, args.labels?.partyB);
 
   const matchupsA = membersA.map((m) => m.matchups);
   const matchupsB = membersB.map((m) => m.matchups);
@@ -398,7 +408,8 @@ export function registerComparePartiesTool(server: McpServer): void {
           ],
           COMPARISON_LABEL,
         ),
-        ...comparisonCoverageNotices(args),
+        ...comparisonCoverageNotices("partyA", uncheckedMemberNames(output.partyA.members)),
+        ...comparisonCoverageNotices("partyB", uncheckedMemberNames(output.partyB.members)),
       ]);
     } catch (error: unknown) {
       return toErrorResponse(error);

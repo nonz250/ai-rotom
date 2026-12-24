@@ -41,30 +41,26 @@ export function learnableMovesNotices(name: string): string[] {
   );
 }
 
-export function partyCoverageNotices({
-  myParty,
-  moves = {},
-}: {
-  myParty: readonly PokemonInput[];
-  moves?: Record<string, string[]>;
-}): string[] {
-  const idsWithMoves = new Set(Object.keys(moves).map((name) => resolvePokemonId(name)));
-  const membersWithoutMoves = myParty.filter(({ name }) => !idsWithMoves.has(resolvePokemonId(name)));
-  return namesWithoutLearnset(membersWithoutMoves).map(
+/** @param uncheckedNames 覚える技のデータも技の指定もなく、攻撃範囲を調べていないポケモンの日本語名 */
+export function partyCoverageNotices(uncheckedNames: readonly string[]): string[] {
+  return uncheckedNames.map(
     (nameJa) =>
       `${nameJa}は覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。`
       + `moves に${nameJa}の技を指定すると、攻撃範囲に含められます。`,
   );
 }
 
+/**
+ * @param field ポケモンを渡した引数の名前
+ * @param uncheckedNames 覚える技のデータも技の指定もなく、カバレッジを調べていないポケモンの日本語名
+ */
 export function comparisonCoverageNotices(
-  parties: Record<"partyA" | "partyB", readonly PokemonInput[]>,
+  field: "partyA" | "partyB",
+  uncheckedNames: readonly string[],
 ): string[] {
-  return (["partyA", "partyB"] as const).flatMap((key) =>
-    namesWithoutLearnset(parties[key]).map(
-      (nameJa) =>
-        `${key} の${nameJa}は覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。`
-        + `analyze_party_coverage に ${key} のパーティを渡し、moves に${nameJa}の技を指定すると、技を含めた攻撃範囲を調べられます。`,
-    ),
+  return uncheckedNames.map(
+    (nameJa) =>
+      `${field} の${nameJa}は覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。`
+      + `${field} の${nameJa}の moves に技を指定すると、カバレッジに含められます。`,
   );
 }
