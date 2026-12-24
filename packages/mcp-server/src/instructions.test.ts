@@ -244,6 +244,13 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(section).toContain("ユーザーに確かめ");
   });
 
+  it("メガストーンとポケモンの対応も、ツールで取得できないものとして案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("本サーバーのツールでは取得できません"));
+
+    expect(line).toContain("メガストーンとポケモンの対応");
+    expect(line).toContain("記憶で断定せず、ユーザーに確かめてください");
+  });
+
   it("技の対象と性質を get_move_info で調べるよう案内する", () => {
     const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.endsWith("→ get_move_info"));
 
