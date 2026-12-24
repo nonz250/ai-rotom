@@ -13,6 +13,8 @@ const ACCELEROCK_PRIORITY = 1;
 const UNFIXED_BASE_POWER = 0;
 const ICICLE_SPEAR_BASE_POWER_PER_HIT = 25;
 const TRIPLE_AXEL_FIRST_HIT_BASE_POWER = 20;
+const WATER_SPOUT_FULL_HP_BASE_POWER = 150;
+const STORED_POWER_UNBOOSTED_BASE_POWER = 20;
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -118,6 +120,17 @@ describe("get_move_info の威力の読み方", () => {
     ["トリプルアクセル", TRIPLE_AXEL_FIRST_HIT_BASE_POWER],
   ])("連続技の %s は、合計ではなく 1 発分の威力 %i を返す", async (name, basePower) => {
     expect((await getMoveInfo(name)).basePower).toBe(basePower);
+  });
+
+  it.each([
+    ["しおふき", WATER_SPOUT_FULL_HP_BASE_POWER],
+    ["アシストパワー", STORED_POWER_UNBOOSTED_BASE_POWER],
+  ])("条件で威力が変わる %s は %i を返し、変わる技があることをツールの説明に書く", async (name, basePower) => {
+    expect((await getMoveInfo(name)).basePower).toBe(basePower);
+
+    const { description } = captureTool();
+    expect(description).toContain(name);
+    expect(description).toContain("条件で威力が変わる技があり、変わるかどうかは返さない");
   });
 
   it("連続技の威力が 1 発分で、回数を返さないことをツールの説明に書く", () => {
