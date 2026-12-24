@@ -56,7 +56,7 @@ function megaEvolutionNotices(nameJa: string, { build }: ResolvedPokemon): strin
   const megaNames = pokemonNamesOf(mega.megaPokemonId).map((name) => `「${name}」`);
   return [
     `${nameJa}は${engineNameJa("item", build.itemId)}を持っていますが、メガシンカ前の能力で計算しています。`
-      + `メガシンカ後は、name に${megaNames.join("か")}を指定すると計算できます。`,
+      + `メガシンカ後は、name に${megaNames.join("か")}、ability に「${engineNameJa("ability", mega.abilityId)}」を指定すると計算できます。`,
   ];
 }
 

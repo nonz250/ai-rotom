@@ -15,7 +15,7 @@ const MOVE_NAME = "かえんほうしゃ";
 const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ" };
 const CHARIZARD_WITH_STONE_Y: PokemonInput = { name: "リザードン", item: "リザードナイトＹ" };
 const CHARIZARD_Y_NOTICE =
-  "リザードンはリザードナイトYを持っていますが、メガシンカ前の能力で計算しています。メガシンカ後は、name に「メガリザードンY」を指定すると計算できます。";
+  "リザードンはリザードナイトYを持っていますが、メガシンカ前の能力で計算しています。メガシンカ後は、name に「メガリザードンY」、ability に「ひでり」を指定すると計算できます。";
 
 const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
@@ -28,7 +28,12 @@ function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput
 }
 
 function namesInNotice(notice: string): string[] {
-  return [...notice.matchAll(/「(.+?)」/g)].map((match) => match[1]!.normalize("NFKC"));
+  const [beforeAbility] = notice.split("、ability に");
+  return [...beforeAbility!.matchAll(/「(.+?)」/g)].map((match) => match[1]!.normalize("NFKC"));
+}
+
+function abilityInNotice(notice: string): string | undefined {
+  return /ability に「(.+?)」/.exec(notice)?.[1];
 }
 
 describe("damageNotices のメガシンカの注意書き", () => {
@@ -65,22 +70,27 @@ describe("damageNotices のメガシンカの注意書き", () => {
   });
 
   it.each(MEGA_STONES)(
-    "%s を対応するポケモンに持たせると、メガシンカ後のポケモンとして計算できる名前を示す",
+    "%s を対応するポケモンに持たせると、メガシンカ後のポケモンとして計算できる名前と特性を示す",
     (item) => {
       const megas = getMega(resolvePokemon({ ...OPPONENT, item }).build.itemId!) ?? [];
       const holders = championsPokemon.flatMap((entry) => {
         const engineId = findEnginePokemonId(entry.name);
         const mega = megas.find(({ pokemonId }) => pokemonId === engineId);
-        return mega === undefined ? [] : [{ name: entry.name, megaPokemonId: mega.megaPokemonId }];
+        return mega === undefined ? [] : [{ name: entry.name, mega }];
       });
       expect(holders).not.toEqual([]);
 
-      for (const { name, megaPokemonId } of holders) {
+      for (const { name, mega } of holders) {
         const notice = noticesOf([{ name, item }]).find((text) => text.includes("メガシンカ前"));
         const megaNames = namesInNotice(notice ?? "");
+        const ability = abilityInNotice(notice ?? "");
+        expect(ability).toBeDefined();
         expect(megaNames).not.toEqual([]);
         for (const megaName of megaNames) {
-          expect(resolvePokemon({ name: megaName }).build.pokemonId).toBe(megaPokemonId);
+          expect(resolvePokemon({ name: megaName, ability }).build).toMatchObject({
+            pokemonId: mega.megaPokemonId,
+            abilityId: mega.abilityId,
+          });
         }
       }
     },
