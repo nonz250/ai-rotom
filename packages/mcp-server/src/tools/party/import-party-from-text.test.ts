@@ -1,7 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import type { ZodType } from "zod";
-import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
+import {
+  CURRENT_PARTY_SCHEMA_VERSION,
+  MAX_PARTY_MEMBERS,
+  MAX_STAT_POINT_PER_STAT,
+  MAX_STAT_POINT_TOTAL,
+} from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
@@ -577,6 +582,234 @@ describe("正しい書き方の文章の登録", () => {
     );
 
     expect(store.current().parties[0]!.members[0]!.moves).toEqual(moves);
+  });
+});
+
+const READABLE_BLOCK = `ギャラドス
+特性: いかく
+能力補正: ようき
+たきのぼり`;
+
+function garchompWith(...lines: string[]): string {
+  return ["ガブリアス", "特性: さめはだ", "能力補正: いじっぱり", ...lines].join(
+    "\n",
+  );
+}
+
+function rotomWith(...lines: string[]): string {
+  return [
+    "ウォッシュロトム",
+    "特性: ふゆう",
+    "能力補正: ひかえめ",
+    ...lines,
+  ].join("\n");
+}
+
+const FOUR_MOVES = "じしん / ドラゴンクロー / がんせきふうじ / ステルスロック";
+
+describe("読めない部分がある文章", () => {
+  let handler: ToolHandler;
+  let store: ReturnType<typeof createInMemoryStore>;
+
+  beforeEach(() => {
+    const fake = createFakeServer();
+    store = createInMemoryStore();
+    registerImportPartyFromTextTool(fake.server, { storeIO: store.io });
+    handler = fake.handlers.get("import_party_from_text")!;
+  });
+
+  async function importError(text: string): Promise<string> {
+    const save = vi.spyOn(store.io, "save");
+    const { data, isError } = parseResult(await handler({ text, name: "メインパ" }));
+    expect(isError).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+    save.mockRestore();
+    return String(data.error);
+  }
+
+  it.each([
+    {
+      scenario: "2 つ目の技の数字が半角である",
+      text: rotomWith("ハイドロポンプ / 10まんボルト / ボルトチェンジ / トリック"),
+      block: "ブロック 1（ウォッシュロトム）",
+      problem: "「10まんボルト」を技として読めません。もしかして: １０まんボルト",
+      rule: "技名の数字と英字は全角で",
+    },
+    {
+      scenario: "先頭の技の数字が半角である",
+      text: rotomWith("10まんボルト / ハイドロポンプ / ボルトチェンジ / トリック"),
+      block: "ブロック 1（ウォッシュロトム）",
+      problem: "「10まんボルト」を技として読めません。もしかして: １０まんボルト",
+      rule: "技名の数字と英字は全角で",
+    },
+    {
+      scenario: "SP が 0 のステータスに括弧を付けている",
+      text: garchompWith("170(2)-200(32)-115(0)-90(0)-100(0)-167(32)", FOUR_MOVES),
+      block: "ブロック 1（ガブリアス）",
+      problem:
+        "「170(2)-200(32)-115(0)-90(0)-100(0)-167(32)」を実数値と SP の行として読めません",
+      rule: "SP が 0 のステータスには括弧を付けません",
+    },
+    {
+      scenario: "技が 5 つある",
+      text: garchompWith(`${FOUR_MOVES} / つるぎのまい`),
+      block: "ブロック 1（ガブリアス）",
+      problem: `「${FOUR_MOVES} / つるぎのまい」に技が 5 つあります`,
+      rule: "技は 4 つまでです",
+    },
+    {
+      scenario: "数字を半角にすると別の技名で始まる",
+      text: `ポリゴンＺ\n特性: てきおうりょく\n能力補正: ひかえめ\nテクスチャー2`,
+      block: "ブロック 1（ポリゴンＺ）",
+      problem:
+        "「テクスチャー2」を技として読めません。もしかして: テクスチャー２",
+      rule: "技名の数字と英字は全角で",
+    },
+  ])("$scenario なら、登録せずに直す場所と書き方を返す", async ({ text, block, problem, rule }) => {
+    const error = await importError(text);
+
+    expect(error).toContain("パーティを登録していません");
+    expect(error).toContain(block);
+    expect(error).toContain(problem);
+    expect(error).toContain(rule);
+    expect(error).toContain(exampleInTextDescription());
+  });
+
+  it.each([
+    {
+      scenario: "最後のステータスだけが (0) である",
+      text: garchompWith("185(2)-200(32)-115-90-105-154(0)", FOUR_MOVES),
+      problem: "「185(2)-200(32)-115-90-105-154(0)」を実数値と SP の行として",
+    },
+    {
+      scenario: "実数値が 5 つしかない",
+      text: garchompWith("185-200-115-90-105", FOUR_MOVES),
+      problem: "「185-200-115-90-105」を実数値と SP の行として",
+    },
+    {
+      scenario: "実数値が 7 つある",
+      text: garchompWith("185-200-115-90-105-154-1", FOUR_MOVES),
+      problem: "「185-200-115-90-105-154-1」を実数値と SP の行として",
+    },
+    {
+      scenario: "実数値の行を全角で書いた",
+      text: garchompWith("１８５（２）－２００－１１５－９０－１０５－１５４", FOUR_MOVES),
+      problem: "を実数値と SP の行として",
+    },
+    {
+      scenario: "実数値の後ろに文字がある",
+      text: garchompWith("185-200-115-90-105-154 最速", FOUR_MOVES),
+      problem: "「185-200-115-90-105-154 最速」を実数値と SP の行として",
+    },
+    {
+      scenario: "実数値が、数値に直すと元の表記に戻らない桁数である",
+      text: garchompWith("99999999999999999999999-200-115-90-105-154"),
+      problem: "「99999999999999999999999-200-115-90-105-154」を実数値と SP の行として",
+    },
+    {
+      scenario: "技の行の後ろに実数値の行がある",
+      text: garchompWith(FOUR_MOVES, "185-200-115-90-105-154"),
+      problem: "「185-200-115-90-105-154」を実数値と SP の行として",
+    },
+    {
+      scenario: "技の区切りが全角である",
+      text: garchompWith("じしん ／ ドラゴンクロー"),
+      problem: "「じしん ／ ドラゴンクロー」を技として読めません",
+    },
+    {
+      scenario: "技の行の末尾に余分な区切りがある",
+      text: garchompWith("じしん /"),
+      problem: "「じしん /」の区切りの / の前か後ろに技名がありません",
+    },
+    {
+      scenario: "技を 1 行に 1 つずつ書いた",
+      text: garchompWith("じしん", "ドラゴンクロー", "ステルスロック"),
+      problem: "技の行の後ろにある「ドラゴンクロー」「ステルスロック」を読めません",
+    },
+    {
+      scenario: "技の行の後ろにメモの行がある",
+      text: garchompWith(FOUR_MOVES, "メモ: 先発"),
+      problem: "技の行の後ろにある「メモ: 先発」を読めません",
+    },
+    {
+      scenario: "技の行の後ろに区切り線がある",
+      text: garchompWith(FOUR_MOVES, "-----"),
+      problem: "技の行の後ろにある「-----」を読めません",
+    },
+    {
+      scenario: "性格を片仮名で書いた",
+      text: `ガブリアス\n特性: さめはだ\n能力補正: イジッパリ\n${FOUR_MOVES}`,
+      problem: "「能力補正: イジッパリ」の性格を読めません",
+    },
+    {
+      scenario: "性格の途中から片仮名で書いた",
+      text: `ガブリアス\nテラスタイプ:\n特性: さめはだ\n能力補正: いじッパリ`,
+      problem: "「能力補正: いじッパリ」の性格を読めません",
+    },
+  ])("$scenario なら、登録せずにエラーを返す", async ({ text, problem }) => {
+    expect(await importError(text)).toContain(problem);
+  });
+
+  it.each([{ unreadableBlock: 2 }, { unreadableBlock: MAX_PARTY_MEMBERS }])(
+    "$unreadableBlock 匹目だけが読めないときも、1 匹も登録せず、同名のパーティを元のまま残す",
+    async ({ unreadableBlock }) => {
+      await handler({ text: READABLE_BLOCK, name: "メインパ" });
+      const saved = store.current();
+      const blocks = [
+        ...Array.from({ length: unreadableBlock - 1 }, () => READABLE_BLOCK),
+        rotomWith("10まんボルト"),
+      ];
+
+      const error = await importError(blocks.join("\n\n"));
+
+      expect(error).toContain(`ブロック ${unreadableBlock}（ウォッシュロトム）`);
+      expect(store.current()).toEqual(saved);
+      expect(store.current().parties[0]!.members[0]!.name).toBe("ギャラドス");
+    },
+  );
+
+  it("読めないポケモンが離れて 2 匹いれば、両方の直す場所を 1 つのエラーで返す", async () => {
+    const error = await importError(
+      [
+        rotomWith("10まんボルト"),
+        READABLE_BLOCK,
+        garchompWith("テクスチャー2"),
+      ].join("\n\n"),
+    );
+
+    expect(error).toContain("ブロック 1（ウォッシュロトム）");
+    expect(error).toContain("「10まんボルト」");
+    expect(error).not.toContain("ブロック 2");
+    expect(error).toContain("ブロック 3（ガブリアス）");
+    expect(error).toContain("「テクスチャー2」");
+  });
+
+  it.each([
+    { sp: MAX_STAT_POINT_PER_STAT + 1, statsLine: "185(33)-165-115-90-105-122" },
+    {
+      sp: MAX_STAT_POINT_TOTAL + 1,
+      statsLine: "185(32)-165(32)-115(3)-90-105-122",
+    },
+  ])("SP が上限を超えて $sp なら、能力ポイントのエラーを返す", async ({ statsLine }) => {
+    const error = await importError(garchompWith(statsLine));
+
+    expect(error).toContain("能力ポイント");
+    expect(error).not.toContain("読めない部分");
+  });
+
+  it.each([
+    { sp: 1, statsLine: "183-165-115-90-105-123(1)" },
+    {
+      sp: MAX_STAT_POINT_PER_STAT,
+      statsLine: "183-165-115-90-105-154(32)",
+    },
+  ])("最後のステータスの SP が $sp なら登録する", async ({ sp, statsLine }) => {
+    const { isError } = parseResult(
+      await handler({ text: garchompWith(statsLine), name: "メインパ" }),
+    );
+
+    expect(isError).toBe(false);
+    expect(store.current().parties[0]!.members[0]!.evs!.spe).toBe(sp);
   });
 });
 

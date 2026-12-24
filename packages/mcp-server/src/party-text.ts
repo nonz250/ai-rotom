@@ -1,6 +1,11 @@
 import { parse, type PokesolTextParseReult } from "@pokesol/pokesol-text-parser-ts";
 import type { EvsInput, PartyMember } from "@ai-rotom/shared";
 import { UserFacingError } from "@ai-rotom/shared";
+import {
+  buildUnreadableTextMessage,
+  describeUnreadPart,
+  type UnreadPart,
+} from "./party-text-errors.js";
 
 /** ポケソルテキストで性格を省略した場合のデフォルト。 */
 export const DEFAULT_NATURE_NAME = "まじめ";
@@ -18,26 +23,134 @@ export function splitPokesolTextBlocks(text: string): string[] {
     .filter((block) => block.length > 0);
 }
 
+const COMMENT_MARK = "//";
+const TERASTAL_LABEL = "テラスタイプ";
+
+/** 全角で書いた行も実数値の行として案内するため、NFKC で半角に直してから照合する。 */
+const STATS_LIKE_LINE = /^(?=.*\d)[\d()\s\p{Dash}]+$/u;
+
+/**
+ * 解析のライブラリと同じ前処理をして、行に分ける。
+ * 先に済ませておかないと、ライブラリが読み飛ばすコメントを読み残しと取り違える。
+ */
+function toMeaningfulLines(block: string): string[] {
+  return block
+    .split("\n")
+    .map((line) => line.split(COMMENT_MARK)[0]!.trim())
+    .filter((line) => line.length > 0);
+}
+
+function removeSpaces(text: string): string {
+  return text.replace(/[ \t]/g, "");
+}
+
+function rebuildStat(actual: number | null, sp: number): string {
+  return sp === 0 ? `${actual}` : `${actual}(${sp})`;
+}
+
+/** 解析の結果から、ライブラリが読んだ行を空白なしで組み立て直す。 */
+function rebuildLines(
+  result: PokesolTextParseReult,
+  hasTerastalLine: boolean,
+): { front: string[]; stats: string[]; moves: string[] } {
+  const { pokemonName, itemName, actualValue, evs, moveNames } = result;
+  const [ability, ...previousAbilities] = result.abilityNames;
+  const front = [
+    itemName === null ? `${pokemonName}` : `${pokemonName}@${itemName}`,
+    ...(hasTerastalLine
+      ? [`${TERASTAL_LABEL}:${result.terastalName ?? ""}`]
+      : []),
+    `特性:${ability ?? ""}${previousAbilities.map((name) => `(${name ?? ""})`).join("")}`,
+    `能力補正:${result.natureName ?? ""}`,
+  ];
+  const stats =
+    actualValue.hp === null
+      ? []
+      : [
+          [
+            rebuildStat(actualValue.hp, evs.hp),
+            rebuildStat(actualValue.attack, evs.attack),
+            rebuildStat(actualValue.defense, evs.defense),
+            rebuildStat(actualValue.specialAttack, evs.specialAttack),
+            rebuildStat(actualValue.specialDefense, evs.specialDefense),
+            rebuildStat(actualValue.speed, evs.speed),
+          ].join("-"),
+        ];
+  const moves = moveNames.length === 0 ? [] : [moveNames.join("/")];
+  return { front, stats, moves };
+}
+
+/**
+ * ライブラリが読み残した部分を探す。
+ *
+ * ライブラリは読めない部分に当たると、そこまでの結果を成功として返す。読み残したことも
+ * 読み終えた位置も知らせないので、結果から文章を組み立て直して元の文章と比べる。
+ */
+function findUnreadPart(
+  lines: string[],
+  result: PokesolTextParseReult,
+): UnreadPart | null {
+  // 値が空のテラスタイプの行は、解析の結果では行がないときと区別できない。
+  const hasTerastalLine = lines[1]?.startsWith(TERASTAL_LABEL) ?? false;
+  const { front, stats, moves } = rebuildLines(result, hasTerastalLine);
+  const readLines = [...front, ...stats, ...moves];
+
+  const unreadIndex = lines.findIndex(
+    (line, index) => removeSpaces(line) !== readLines[index],
+  );
+  if (unreadIndex === -1) {
+    return null;
+  }
+
+  const line = lines[unreadIndex]!;
+  if (unreadIndex < front.length) {
+    return { kind: "nature", line };
+  }
+  // 途中まで実数値として読めた行は、後ろに文字が続いていても実数値の行として案内する。
+  const isPartlyReadStats = stats.length > 0 && unreadIndex === front.length;
+  if (isPartlyReadStats || STATS_LIKE_LINE.test(line.normalize("NFKC"))) {
+    return { kind: "stats", line };
+  }
+  if (moves.length > 0 && unreadIndex >= readLines.length) {
+    return { kind: "afterMoves", lines: lines.slice(unreadIndex) };
+  }
+  return { kind: "moves", line };
+}
+
 /**
  * 複数ポケモンのポケソルテキストを一括パースする。
- * いずれかのブロックが失敗した場合は、ブロック番号 (1-indexed) を
- * 付けたエラーで throw する (部分成功は許容しない)。
+ * 読めない部分が 1 つでもあれば、全員分の説明を 1 つのエラーにまとめて throw する
+ * (部分成功は許容しない)。最初の 1 匹で止めると、同じ書き間違いが続く文章を
+ * 1 匹ずつしか直せない。
  */
 export function parsePokesolTextMultiple(
   text: string,
 ): PokesolTextParseReult[] {
-  const blocks = splitPokesolTextBlocks(text);
   const results: PokesolTextParseReult[] = [];
-  blocks.forEach((block, index) => {
+  const problems: string[] = [];
+  splitPokesolTextBlocks(text).forEach((block, index) => {
+    const blockNumber = index + 1;
+    const lines = toMeaningfulLines(block);
+    let result: PokesolTextParseReult;
     try {
-      results.push(parse(block));
+      result = parse(lines.join("\n"));
     } catch (error: unknown) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new UserFacingError(
-        `ブロック ${index + 1} のパースに失敗しました: ${reason}`,
+        `ブロック ${blockNumber} のパースに失敗しました: ${reason}`,
       );
     }
+    const unreadPart = findUnreadPart(lines, result);
+    if (unreadPart !== null) {
+      problems.push(
+        `ブロック ${blockNumber}（${result.pokemonName}）: ${describeUnreadPart(unreadPart)}`,
+      );
+    }
+    results.push(result);
   });
+  if (problems.length > 0) {
+    throw new UserFacingError(buildUnreadableTextMessage(problems));
+  }
   return results;
 }
 
