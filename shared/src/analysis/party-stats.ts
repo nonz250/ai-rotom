@@ -79,45 +79,6 @@ export function classifyPokemonTypeMatchups(
   return { weaknesses, resistances, immunities };
 }
 
-/**
- * パーティ全メンバーの「弱点タイプ」のユニーク集合を返す。
- * あるタイプに対して 2 倍以上の弱点を持つメンバーが 1 体でもいれば含まれる。
- */
-export function collectPartyWeaknessTypes(
-  memberTypes: readonly (readonly string[])[],
-  typeChart: TypeChart,
-): Set<string> {
-  const result = new Set<string>();
-  for (const types of memberTypes) {
-    const { weaknesses } = classifyPokemonTypeMatchups(types, typeChart);
-    for (const w of weaknesses) {
-      result.add(w.type);
-    }
-  }
-  return result;
-}
-
-/**
- * パーティ全メンバーの「耐性タイプ (半減・無効)」のユニーク集合を返す。
- * あるタイプに対して半減以下の耐性を持つメンバーが 1 体でもいれば含まれる。
- */
-export function collectPartyResistanceTypes(
-  memberTypes: readonly (readonly string[])[],
-  typeChart: TypeChart,
-): Set<string> {
-  const result = new Set<string>();
-  for (const types of memberTypes) {
-    const { resistances, immunities } = classifyPokemonTypeMatchups(types, typeChart);
-    for (const r of resistances) {
-      result.add(r.type);
-    }
-    for (const t of immunities) {
-      result.add(t);
-    }
-  }
-  return result;
-}
-
 /** 攻撃タイプごとの倍率を、弱点・耐性・無効に分ける。結果は渡した並びのまま返す。 */
 export function classifyTypeMultipliers<Type extends string>(
   multipliers: readonly TypeMultiplier<Type>[],
@@ -131,6 +92,25 @@ export function classifyTypeMultipliers<Type extends string>(
       .filter(({ multiplier }) => multiplier === IMMUNE_MULTIPLIER)
       .map(({ type }) => type),
   };
+}
+
+/** メンバーのどれか 1 匹でも弱点にするタイプを集める。 */
+export function collectPartyWeaknessTypes(
+  members: readonly PokemonTypeMatchups[],
+): Set<string> {
+  return new Set(members.flatMap(({ weaknesses }) => weaknesses.map(({ type }) => type)));
+}
+
+/** メンバーのどれか 1 匹でも、耐性を持つか無効にするタイプを集める。 */
+export function collectPartyResistanceTypes(
+  members: readonly PokemonTypeMatchups[],
+): Set<string> {
+  return new Set(
+    members.flatMap(({ resistances, immunities }) => [
+      ...resistances.map(({ type }) => type),
+      ...immunities,
+    ]),
+  );
 }
 
 /** 数値配列の基本統計量。 */

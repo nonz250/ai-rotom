@@ -54,10 +54,11 @@ async function textsAfterResult(handler: ToolHandler, args: unknown): Promise<st
   return rest.map(({ text }) => text);
 }
 
-const XATU = { name: "ネイティオ" };
-const GARCHOMP = { name: "ガブリアス" };
+/** 特性を決めておくのは、特性を省いたことの注意書きを混ぜないため。 */
+const XATU = { name: "ネイティオ", ability: "マジックミラー" };
+const GARCHOMP = { name: "ガブリアス", ability: "さめはだ" };
 const CHARIZARD = { name: "Charizard" };
-const PIKACHU = { name: "ピカチュウ" };
+const PIKACHU = { name: "ピカチュウ", ability: "せいでんき" };
 
 function coverageNotice(nameJa: string): string {
   return `- ${nameJa}は覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。moves に${nameJa}の技を指定すると、攻撃範囲に含められます。`;

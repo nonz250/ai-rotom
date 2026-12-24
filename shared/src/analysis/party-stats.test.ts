@@ -6,6 +6,7 @@ import {
   collectPartyResistanceTypes,
   collectPartyWeaknessTypes,
   computeNumericStats,
+  type PokemonTypeMatchups,
   type TypeChart,
 } from "./party-stats";
 
@@ -116,19 +117,39 @@ describe("classifyTypeMultipliers", () => {
   });
 });
 
-describe("collectPartyWeaknessTypes", () => {
-  it("メンバーのどれか 1 体でも 2 倍以上を受けるタイプを集める", () => {
-    const set = collectPartyWeaknessTypes([["Fire", "Flying"], ["Grass"]], typeChart);
+const FIRE_FLYING_MATCHUPS: PokemonTypeMatchups = {
+  weaknesses: [
+    { type: "Rock", multiplier: QUADRUPLE },
+    { type: "Water", multiplier: DOUBLE },
+  ],
+  resistances: [
+    { type: "Grass", multiplier: QUARTER },
+    { type: "Fire", multiplier: HALF },
+  ],
+  immunities: ["Ground"],
+};
+const GRASS_MATCHUPS: PokemonTypeMatchups = {
+  weaknesses: [{ type: "Fire", multiplier: DOUBLE }],
+  resistances: [
+    { type: "Grass", multiplier: HALF },
+    { type: "Water", multiplier: HALF },
+  ],
+  immunities: [],
+};
 
-    expect([...set].sort()).toEqual(["Electric", "Fire", "Rock", "Water"].sort());
+describe("collectPartyWeaknessTypes", () => {
+  it("メンバーのどれか 1 匹でも弱点にするタイプを、重ねずに集める", () => {
+    const set = collectPartyWeaknessTypes([FIRE_FLYING_MATCHUPS, GRASS_MATCHUPS, GRASS_MATCHUPS]);
+
+    expect([...set].sort()).toEqual(["Fire", "Rock", "Water"]);
   });
 });
 
 describe("collectPartyResistanceTypes", () => {
-  it("メンバーのどれか 1 体でも半減以下か無効にするタイプを集める", () => {
-    const set = collectPartyResistanceTypes([["Fire", "Flying"], ["Grass"]], typeChart);
+  it("メンバーのどれか 1 匹でも耐性を持つか無効にするタイプを、重ねずに集める", () => {
+    const set = collectPartyResistanceTypes([FIRE_FLYING_MATCHUPS, GRASS_MATCHUPS]);
 
-    expect([...set].sort()).toEqual(["Electric", "Fire", "Grass", "Ground", "Water"].sort());
+    expect([...set].sort()).toEqual(["Fire", "Grass", "Ground", "Water"]);
   });
 });
 
