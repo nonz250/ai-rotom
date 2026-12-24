@@ -50,7 +50,7 @@ export function resolveEnglishName(resolver: NameResolver, name: string, label: 
   return englishName;
 }
 
-/** 見つからないときの文面をツールが決める場合に使う。 */
+/** analyze_selection の moves のキーでだけ使う。前からのエラーの文言を保つため、似た名前の候補を出さない。 */
 export function findPokemonName(name: string): string | undefined {
   return findEnglishName(pokemonNameResolver, name);
 }
