@@ -183,6 +183,8 @@ ${indentLines(POKESOL_TEXT_EXAMPLE)}
 
 - 対話で得た情報を JSON 化して save_party を直接呼ばない (ハルシネーションリスク軽減のため必ずポケソルテキスト経由)。
 - ユーザー確認なしに save / import を実行しない。
+  - ユーザーが保存に同意した文章がエラーになり、表記の誤りだけを直して呼び直すときは、改めて確認しなくてよい。
+  - 技を取り違えるおそれがあるときは、呼び直す前に確認する。
 `.trim();
 
 export const SERVER_INSTRUCTIONS = `${CORE_INSTRUCTIONS}\n\n${PARTY_STORAGE_INSTRUCTIONS}`;

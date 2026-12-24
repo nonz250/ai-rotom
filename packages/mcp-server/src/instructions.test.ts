@@ -344,6 +344,15 @@ describe("PARTY_STORAGE_INSTRUCTIONS", () => {
     expect(PARTY_STORAGE_INSTRUCTIONS).toContain("全員分を渡し直すこと");
     expect(PARTY_STORAGE_INSTRUCTIONS).toContain("どの技かをユーザーに確認する");
   });
+
+  it("保存の前の確認を求め、表記の誤りだけを直した呼び直しだけを例外にする", () => {
+    const [, mustRules] = PARTY_STORAGE_INSTRUCTIONS.split("### 絶対に守ること");
+
+    expect(mustRules).toContain("ユーザー確認なしに save / import を実行しない");
+    expect(mustRules).toContain("ユーザーが保存に同意した文章");
+    expect(mustRules).toContain("表記の誤りだけを直して呼び直すとき");
+    expect(mustRules).toContain("技を取り違えるおそれがあるときは、呼び直す前に確認する");
+  });
 });
 
 describe("CORE_INSTRUCTIONS", () => {
