@@ -522,7 +522,9 @@ describe("analyze_selection の moves 引数", () => {
     });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("ガブリアスス");
+    expect(res.content[0].text).toContain(
+      "moves に指定したポケモン「ガブリアスス」が見つかりません。",
+    );
   });
 
   it("name をメガシンカ後の名前に変えたら、キーも同じ名前に変えると指定した技で計算する", async () => {

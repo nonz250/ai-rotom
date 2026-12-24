@@ -10,6 +10,7 @@ import {
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
+import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
 import { learnsetProvider, toDataId } from "../../data-store.js";
 import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
 import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
@@ -294,6 +295,39 @@ describe("import_party_from_text tool", () => {
     expect(isError).toBe(true);
     expect(String(data.error)).toContain("ポケモン名");
     expect(String(data.error)).toContain("見つかりません");
+  });
+
+  it.each([
+    ["ポケモン名", { pokemon: "でたらめ" }],
+    ["持ち物", { item: "でたらめ" }],
+    ["特性", { ability: "でたらめ" }],
+    ["性格", { nature: "でたらめ" }],
+    ["技", { move: "でたらめ" }],
+  ])("2 匹目の%sが未知なら、ブロック番号と項目の名前を付けたエラー応答", async (label, unknown) => {
+    const { pokemon, item, ability, nature, move } = {
+      pokemon: "ガブリアス",
+      item: "こだわりスカーフ",
+      ability: "さめはだ",
+      nature: "いじっぱり",
+      move: "じしん",
+      ...unknown,
+    };
+    const text = `${POKESOL_TEXT_EXAMPLE}
+
+${pokemon} @ ${item}
+特性: ${ability}
+能力補正: ${nature}
+185(2)-200(32)-115-90-105-154(32)
+${move}`;
+    const result = await handlers.get("import_party_from_text")!({
+      text,
+      name: "未知パ",
+    });
+    const { data, isError } = parseResult(result);
+    expect(isError).toBe(true);
+    expect(String(data.error)).toMatch(
+      new RegExp(`^ブロック 2: ${label}「でたらめ」が見つかりません。`),
+    );
   });
 
   it("パーサーが throw するケース (不正 syntax) はブロック番号付きエラー応答", async () => {
