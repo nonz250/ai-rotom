@@ -275,7 +275,7 @@ describe("analyze_selection の、覚える技のデータがないポケモン�
 
 describe("get_pokemon_summary の、覚える技のデータがないポケモンの注意書き", () => {
   it("覚える技が 0 件なのは、データがないためだと知らせる", async () => {
-    expect(await textsAfterResult(getPokemonSummary, { name: "Xatu" })).toEqual(
+    expect(await textsAfterResult(getPokemonSummary, { ...XATU, name: "Xatu" })).toEqual(
       noticeText(
         "- ネイティオは覚える技のデータがないため、learnableMoves を 0 件にしています。技を覚えないという意味ではありません。",
       ),
