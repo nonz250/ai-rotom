@@ -26,7 +26,7 @@ export function describeUnreadPart(part: UnreadPart): string {
     case "nature":
       return `「${part.line}」の性格を読めません。性格は「いじっぱり」のように名前だけを平仮名で書き、空白は半角にします。`;
     case "stats":
-      return `「${part.line}」を実数値と SP の行として読めません。HP・攻撃・防御・特攻・特防・素早さの順に、6 つの実数値を半角の - で区切り、能力補正の行の次に書きます。SP は実数値の後ろに半角で (32) のように書き、SP が 0 のステータスには括弧を付けません。`;
+      return `「${part.line}」を実数値と SP の行として読めません。HP・攻撃・防御・特攻・特防・素早さの順に、6 つの実数値を半角の - で区切り、能力補正の行の次に書きます。SP は実数値の後ろに半角で (32) のように書き、SP が 0 のステータスには括弧を付けません。- と括弧の前後には空白を入れません。`;
     case "moves":
       return describeMovesLine(part.line);
     case "nextPokemon":

@@ -53,6 +53,15 @@ describe("describeUnreadPart", () => {
     expect(description).toContain("空白は半角で書きます");
   });
 
+  it.each([
+    { line: "185(2) - 200(32) - 115 - 90 - 105 - 154(32)" },
+    { line: "185 (2)-200 (32)-115-90-105-154 (32)" },
+  ])("$line には、- と括弧の前後に空白を入れないと示す", ({ line }) => {
+    expect(describeUnreadPart({ kind: "stats", line })).toContain(
+      "- と括弧の前後には空白を入れません",
+    );
+  });
+
   it("技が 5 つなら、書いた数と上限だけを示す", () => {
     const line =
       "じしん / ドラゴンクロー / がんせきふうじ / ステルスロック / 10まんボルト";
