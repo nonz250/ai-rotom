@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { UserFacingError } from "@ai-rotom/shared";
-import { getAbilityEntry, getItemEntry } from "./data-store";
+import { isEnglishName, normalizeName, UserFacingError } from "@ai-rotom/shared";
+import { championsPokemon, getAbilityEntry, getItemEntry } from "./data-store";
 import {
   findAbilityId,
   resolveAbilityId,
@@ -120,6 +120,19 @@ describe("resolvePokemonId", () => {
 
   it("以前の英語名を候補に加えても、今の英語名は候補に残る", () => {
     expect(() => resolvePokemonId("pyroar")).toThrow("もしかして: Pyroar, Pyroar ♂, Pyroar ♀");
+  });
+
+  it.each([
+    ["Pyroar♂", "Pyroar ♂"],
+    ["Pyroar♀", "Pyroar ♀"],
+    ["Pyroa ♂", "Pyroar ♂"],
+  ])("性別の記号を含む英語名を打ち間違えた %s には、%s を最初に示す", (name, suggestion) => {
+    expect(() => resolvePokemonId(name)).toThrow(`もしかして: ${suggestion},`);
+  });
+
+  it("英語名はすべて英語名として、日本語名はどれも英語名でないとして扱う", () => {
+    expect(championsPokemon.filter(({ name }) => !isEnglishName(normalizeName(name)))).toEqual([]);
+    expect(championsPokemon.filter(({ nameJa }) => isEnglishName(normalizeName(nameJa)))).toEqual([]);
   });
 
   it.each([

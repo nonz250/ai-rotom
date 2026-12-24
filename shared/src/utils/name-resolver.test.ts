@@ -138,11 +138,11 @@ describe("NameResolver 全角・半角の表記ゆれ", () => {
 });
 
 describe("isEnglishName", () => {
-  it.each(["Garchomp", "Farfetch'd", "Tauros-Paldea-Aqua"])("%s は英語名として扱う", (name) => {
+  it.each(["Garchomp", "Farfetch'd", "Tauros-Paldea-Aqua", "Pyroar ♂", "Pyroar♀"])("%s は英語名として扱う", (name) => {
     expect(isEnglishName(name)).toBe(true);
   });
 
-  it.each(["", "ガブリアス", "メガリザードンX"])("%j は英語名として扱わない", (name) => {
+  it.each(["", "ガブリアス", "メガリザードンX", "ニャオニクス(オス)", "カエンジシ♂"])("%j は英語名として扱わない", (name) => {
     expect(isEnglishName(name)).toBe(false);
   });
 });

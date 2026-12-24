@@ -10,10 +10,11 @@ export interface NameEntry<Id extends string = string> {
 
 const DEFAULT_MAX_SUGGESTIONS = 3;
 
-const ASCII_ONLY = /^[ -~]+$/;
+// Pyroar ♂ のように、ASCII にない性別の記号を含む英語名がある。
+const ENGLISH_NAME = /^[ -~♂♀]+$/;
 
 export function isEnglishName(name: string): boolean {
-  return ASCII_ONLY.test(name);
+  return ENGLISH_NAME.test(name);
 }
 
 /**
@@ -60,8 +61,12 @@ export class NameResolver<Id extends string = string> {
     const isEnglish = isEnglishName(normalizedInput);
     const comparedInput = normalizedInput.toLowerCase();
 
-    return this.entries
-      .flatMap(({ ja, en, otherEn = [] }) => (isEnglish ? [en, ...otherEn] : [ja]))
+    // 同じ近さなら前にあるものが先に残る。以前の英語名 Pyroar はオスを指すので、Pyroar♀ には今の英語名を先に示す。
+    const candidates = isEnglish
+      ? [...this.entries.map(({ en }) => en), ...this.entries.flatMap(({ otherEn = [] }) => otherEn)]
+      : this.entries.map(({ ja }) => ja);
+
+    return candidates
       .map((candidate) => ({
         name: candidate,
         distance: levenshteinDistance(comparedInput, normalizeName(candidate).toLowerCase()),
