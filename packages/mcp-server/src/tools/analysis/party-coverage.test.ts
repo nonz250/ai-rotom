@@ -107,7 +107,7 @@ describe("analyze_party_coverage logic", () => {
       );
     });
 
-    it("計算機が持たないイッカネズミ(4ひきかぞく) もエラーにせず、名前を解決して技のタイプで分析する", () => {
+    it("括弧を含む日本語名のイッカネズミ(4ひきかぞく)も、技のタイプで分析する", () => {
       const out = analyzePartyCoverage({
         myParty: [{ name: "イッカネズミ(4ひきかぞく)" }],
         moves: { "イッカネズミ(4ひきかぞく)": ["Population Bomb"] },

@@ -185,21 +185,82 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toBe("確定 2 発");
   });
 
-  it("メテオビームはためるときに上がる特攻を足さず、boosts で特攻 +1 を指定したときにその分を出す", async () => {
-    const meteorBeam = async (boosts?: { spa: number }) =>
-      (
-        await single({
-          attacker: { name: "ガブリアス", boosts },
-          defender: { name: "カビゴン" },
-          moveName: "メテオビーム",
-        })
-      ).output;
+  describe("ためるときに特攻が上がる技", () => {
+    // 無振りのガブリアスの特攻は、ランク 0 で 100、+1 で 150、+2 で 200、+6 で 400。カビゴンのとくぼうは 130。
+    // 最大ダメージは floor(floor(22 * 威力 * 特攻 / 130) / 50) + 2 で、最小はその 0.85 倍になる。
+    const METEOR_BEAM_AT_PLUS_1 = [52, 62];
+    const METEOR_BEAM_AT_PLUS_2 = [70, 83];
+    const METEOR_BEAM_AT_PLUS_6 = [139, 164];
+    const ELECTRO_SHOT_AT_PLUS_1 = [57, 68];
+    const ELECTRO_SHOT_AT_PLUS_2 = [76, 90];
+    const ONE_RANK_UP = 1;
+    const MAX_RANK = 6;
 
-    const withoutBoost = await meteorBeam();
-    const withBoost = await meteorBeam({ spa: 1 });
+    async function chargeMove(moveName: string, spa?: number) {
+      const { output } = await single({
+        attacker: { name: "ガブリアス", boosts: spa === undefined ? undefined : { spa } },
+        defender: { name: "カビゴン" },
+        moveName,
+      });
+      return output;
+    }
 
-    expect([withoutBoost.min, withoutBoost.max]).toEqual([35, 42]);
-    expect([withBoost.min, withBoost.max]).toEqual([52, 62]);
+    it.each([
+      ["メテオビーム", METEOR_BEAM_AT_PLUS_1],
+      ["エレクトロビーム", ELECTRO_SHOT_AT_PLUS_1],
+    ])("%s は、boosts を指定しなくても特攻 +1 のダメージになる", async (moveName, expected) => {
+      const output = await chargeMove(moveName);
+
+      expect([output.min, output.max]).toEqual(expected);
+    });
+
+    it.each([
+      ["メテオビーム", METEOR_BEAM_AT_PLUS_2],
+      ["エレクトロビーム", ELECTRO_SHOT_AT_PLUS_2],
+    ])("%s に boosts で特攻 +1 を指定すると、ためる前のランクとして扱い特攻 +2 のダメージになる", async (moveName, expected) => {
+      const output = await chargeMove(moveName, ONE_RANK_UP);
+
+      expect([output.min, output.max]).toEqual(expected);
+    });
+
+    it("ためる前の特攻が上限の +6 なら、+6 のまま計算する", async () => {
+      const output = await chargeMove("メテオビーム", MAX_RANK);
+
+      expect([output.min, output.max]).toEqual(METEOR_BEAM_AT_PLUS_6);
+    });
+
+    it("確定数は、使うたびに特攻がさらに上がる前提で数える", async () => {
+      // 1 回目 52 - 62、2 回目 70 - 83、3 回目 87 - 103 で、HP 235 に 3 回の合計は 209 - 248。
+      // 1 回目のダメージを繰り返す前提なら確定 5 発になる。
+      const output = await chargeMove("メテオビーム");
+
+      expect(output.koChance).toMatch(/^確定 4 発 \/ 乱数 3 発 \(/);
+    });
+  });
+
+  it("わるあがきはタイプのない技として、ノーマルタイプが使ってもゴーストタイプに等倍・タイプ不一致で当たる", async () => {
+    // 威力 50、カビゴンのこうげき 130、ゲンガーのぼうぎょ 80 で、補正はかからない。
+    const STRUGGLE_RANGE = [31, 37];
+
+    const { output } = await single({
+      attacker: { name: "カビゴン" },
+      defender: { name: "ゲンガー" },
+      moveName: "わるあがき",
+    });
+
+    expect([output.min, output.max]).toEqual(STRUGGLE_RANGE);
+    expect(output).toMatchObject({
+      moveType: "Typeless",
+      typeMultiplier: 1,
+      isStab: false,
+      hasNoEffect: false,
+    });
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ためるときに上がる特攻は計算に入るので boosts にはためる前のランクを指定すると書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "メテオビーム・エレクトロビームは、ためるときに上がる特攻を自動で計算に入れるので、boosts にはためる前のランクを指定する。",
+    );
   });
 
   it("きあいのタスキを持つ満タンの防御側は 1 発では倒れない", async () => {
@@ -416,11 +477,11 @@ describe("calculate_damage_all_moves のダメージと確定数", () => {
   });
 
   it.each([
-    [{ attacker: { name: "ガブリアス", moves: ["わるあがき"] } }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+    [{ attacker: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしんx"] } }, "技「じしんx」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ attacker: { name: "ガブリアス", moves: ["じしん"], status: "foo" } }, "状態異常「foo」が見つかりません。"],
-    [{ defender: { name: "イッカネズミ(4ひきかぞく)" } }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
+    [{ defender: { name: "カビゴンx" } }, "ポケモン「カビゴンx」が見つかりません。"],
   ])("計算できない入力は、技を除いた結果にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler("calculate_damage_all_moves")({
       attacker: { name: "ガブリアス", moves: ["じしん"] },
@@ -514,9 +575,8 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
 
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
-    [{ opponentParty: [{ name: "イッカネズミ(4ひきかぞく)" }] }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-    [{ myParty: [{ name: "ガブリアス", moves: ["わるあがき"] }] }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
   ])("計算できない入力は、対面を除いた結果にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler("calculate_damage_party_matchup")({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],

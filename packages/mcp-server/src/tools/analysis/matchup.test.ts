@@ -361,6 +361,39 @@ describe("analyze_matchup の先制技", () => {
     expect(moveNames(output.pokemon1PriorityMoves)).toEqual(["Shadow Sneak"]);
     expect(moveNames(output.pokemon1Attacks)).toEqual(["Shadow Sneak"]);
   });
+
+  describe("相手に効かない先制技", () => {
+    const dragonite = { name: "カイリュー", moves: ["しんそく", "げきりん", "まもる"] };
+
+    it.each([
+      ["先制技を防ぐ特性", { name: "アマージョ", ability: "じょおうのいげん" }, undefined],
+      ["サイコフィールド", { name: "カビゴン" }, { terrain: "Psychic" }],
+      ["タイプ相性", { name: "ゲンガー" }, undefined],
+    ])("%sで効かない先制技は、攻撃の結果から外れ、先制技の一覧には残る", async (_label, pokemon2, conditions) => {
+      const output = await analyzeMatchupOutput({ pokemon1: dragonite, pokemon2, conditions });
+
+      expect(moveNames(output.pokemon1Attacks)).toEqual(["Outrage"]);
+      expect(moveNames(output.pokemon1PriorityMoves)).toEqual(["Protect", "Extreme Speed"]);
+    });
+
+    it.each([
+      ["先制技を防ぐ特性がない相手", { name: "カビゴン" }, undefined],
+      ["サイコフィールドでも地面にいない相手", { name: "リザードン" }, { terrain: "Psychic" }],
+    ])("%sには、先制の攻撃技は攻撃の結果にも残り、変化技は先制技の一覧だけに載る", async (_label, pokemon2, conditions) => {
+      const output = await analyzeMatchupOutput({ pokemon1: dragonite, pokemon2, conditions });
+
+      expect(moveNames(output.pokemon1Attacks)).toEqual(["Outrage", "Extreme Speed"]);
+      expect(moveNames(output.pokemon1PriorityMoves)).toEqual(["Protect", "Extreme Speed"]);
+    });
+  });
+
+  it("ツールの説明に、先制技の一覧は効かない技も含むことと、効くかどうかの確かめ方を書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain("先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。");
+    expect(description).toContain("PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。");
+    expect(description).toContain("変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。");
+  });
 });
 
 describe("analyze_matchup のタイプ相性の要約", () => {
@@ -385,9 +418,8 @@ describe("analyze_matchup のタイプ相性の要約", () => {
 describe("analyze_matchup のエラー", () => {
   it.each([
     [{ pokemon1: { name: "ソニック" } }, "ポケモン「ソニック」が見つかりません。"],
-    [{ pokemon2: { name: "イッカネズミ(4ひきかぞく)" } }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
-    [{ pokemon1: { name: "ガブリアス", moves: ["わるあがき"] } }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+    [{ pokemon1: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
   ])("計算できない入力はエラーを返す (%o)", async (override, message) => {
     const { isError, text } = await analyzeMatchup({
       pokemon1: { name: "ガブリアス", moves: ["じしん"] },

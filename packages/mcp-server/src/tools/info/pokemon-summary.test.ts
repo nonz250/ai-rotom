@@ -20,9 +20,6 @@ const DOUBLE = 2;
 const HALF = 0.5;
 const QUARTER = 0.25;
 
-/** 新しい計算機が持たないポケモン。種族値は同じでも重さが違うので、別のフォルムに読み替えない。 */
-const POKEMON_NOT_IN_CALCULATOR: ReadonlySet<string> = new Set(["Maushold-Four"]);
-
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
   const mockServer = {
@@ -120,11 +117,10 @@ describe("get_pokemon_summary", () => {
       expect(derivedStats).toEqual(EXPECTED);
     });
 
-    it("新しい計算機が持つ全ポケモンで、実数値が pokemon.json の種族値から出した値になる", async () => {
+    it("pokemon.json の全ポケモンで、実数値が pokemon.json の種族値から出した値になる", async () => {
       // 式そのものはガブリアスのテストで仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
       const mismatches: string[] = [];
       for (const pokemon of championsPokemon) {
-        if (POKEMON_NOT_IN_CALCULATOR.has(pokemon.name)) continue;
         const { basic, derivedStats } = await getSummary(pokemon.name);
         expect(basic.baseStats).toEqual(pokemon.baseStats);
         for (const stat of STAT_IDS) {
@@ -167,15 +163,6 @@ describe("get_pokemon_summary", () => {
   });
 
   describe("エラー", () => {
-    it("新しい計算機が持たないポケモンは、calculate_stats と同じく未対応のエラーにする", async () => {
-      for (const name of POKEMON_NOT_IN_CALCULATOR) {
-        const res = await callTool({ name });
-
-        expect(res.isError).toBe(true);
-        expect(res.text).toContain("未対応");
-      }
-    });
-
     it("データにないポケモン名はエラーにする", async () => {
       const res = await callTool({ name: "ソニック" });
 

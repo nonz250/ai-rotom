@@ -203,6 +203,16 @@ describe("comparePartiesAnalysis", () => {
       expect(out.partyB.speedStats.max).toBe(BRAVE_NO_SP_SPEED);
     });
 
+    it("イッカネズミ(4ひきかぞく) の素早さの実数値を出す", () => {
+      // 素早さの種族値は 111 で、無振り無補正の実数値は種族値 + 20。
+      const MAUSHOLD_FOUR_SPEED = 131;
+      const out = comparePartiesAnalysis({
+        partyA: [{ name: "イッカネズミ(4ひきかぞく)" }],
+        partyB: [GARCHOMP],
+      });
+      expect(out.partyA.speedStats.max).toBe(MAUSHOLD_FOUR_SPEED);
+    });
+
     it("素早さ以外の能力ポイントは素早さの実数値に影響しない", () => {
       const NEUTRAL_NO_SP_SPEED = 122;
       const out = comparePartiesAnalysis({
@@ -248,15 +258,6 @@ describe("comparePartiesAnalysis", () => {
           partyB: [CHARIZARD],
         }),
       ).toThrow(/性格「ようきな」が見つかりません/);
-    });
-
-    it("計算機が持たないイッカネズミ(4ひきかぞく) は素早さを出せないので未対応のエラーになる", () => {
-      expect(() =>
-        comparePartiesAnalysis({
-          partyA: [{ name: "イッカネズミ(4ひきかぞく)" }],
-          partyB: [CHARIZARD],
-        }),
-      ).toThrow("ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。");
     });
   });
 

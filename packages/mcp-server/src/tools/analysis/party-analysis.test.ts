@@ -102,7 +102,7 @@ describe("analyze_party_weakness", () => {
       expect(withUnknown).toEqual(withoutAbility);
     });
 
-    it("タイプ相性だけで出すので、新しい計算機が持たないイッカネズミ(4ひきかぞく)も分析する", async () => {
+    it("イッカネズミ(4ひきかぞく)を、ノーマルタイプの相性で分析する", async () => {
       const [maushold] = (await analyze([{ name: "Maushold-Four" }])).members;
 
       expect(maushold.types).toEqual(["Normal"]);

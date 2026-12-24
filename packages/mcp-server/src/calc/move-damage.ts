@@ -9,6 +9,7 @@ import {
 } from "@nonz250/pokemon-damage-calculator";
 import type {
   CalculateDamageInput,
+  DamageFactors,
   KnockOutDamage,
   Move,
   MoveId,
@@ -74,6 +75,13 @@ function isDamageChangingOnRepeat(moveId: MoveId, moveEnglishName: string): bool
     move?.hitPowerFormula === HELD_ITEM_HIT_POWER
   );
 }
+
+type AttackCategory = Exclude<MoveCategory, "Status">;
+
+const ATTACK_CATEGORIES: Readonly<Record<DamageFactors["moveCategory"], AttackCategory>> = {
+  physical: "Physical",
+  special: "Special",
+};
 
 function toPercent(value: number, maxHp: number): number {
   return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
@@ -169,6 +177,7 @@ function buildResult(
   attacker: ResolvedPokemon,
   defender: ResolvedPokemon,
   moveEnglishName: string,
+  factors: DamageFactors | undefined,
   rolls: number[],
   koChance: string,
 ): DamageCalcResult {
@@ -182,7 +191,6 @@ function buildResult(
   const typeMultiplier = hasNoEffect
     ? NO_EFFECT_MULTIPLIER
     : (calculateTypeEffectiveness(input) ?? NO_EFFECT_MULTIPLIER);
-  const factors = calculateDamageFactors(input);
   const isStab = factors?.isStab ?? false;
   const toJapanese = (name: string) => pokemonNameResolver.toJapanese(name) ?? name;
   const description =
@@ -212,7 +220,8 @@ function buildResult(
 export interface MoveDamage {
   input: CalculateDamageInput;
   defender: ResolvedPokemon;
-  moveCategory: Exclude<MoveCategory, "Status">;
+  /** 計算に使った分類。シェルアームズは相手や能力のランクによって物理技にも特殊技にもなる。 */
+  moveCategory: AttackCategory;
   /** 技 1 回で防御側を倒す確率。 */
   ohkoChance: number;
   /** 確定で倒せる技の回数。倒しきれなければ 0。 */
@@ -233,7 +242,7 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
 
   // ほかのダメージ計算のツールと同じく、ポケモンの入力を確かめてから変化技のエラーにする。
   // バトル条件と状態異常はほかのツールより厳しく確かめるので、変化技でも誤りを先に返す。
-  // 計算エンジンが持たないフォルムでも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
+  // 計算エンジンが持たない技や特性でも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
   if (moveEntry.category === "Status") {
     assertValidPokemonInput(args.attacker);
     assertValidPokemonInput(args.defender);
@@ -259,6 +268,7 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
   };
   const rolls = calculateDamage(input);
+  const factors = calculateDamageFactors(input);
   const maxDamage = Math.max(...rolls);
   const hp = defender.pokemon.currentHp ?? defender.pokemon.realStats.h;
   const { ohkoChance, nHitKo, koChance } = summarizeKnockOut(
@@ -271,9 +281,9 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
   return {
     input,
     defender,
-    moveCategory: moveEntry.category,
+    moveCategory: factors === undefined ? moveEntry.category : ATTACK_CATEGORIES[factors.moveCategory],
     ohkoChance,
     nHitKo,
-    result: buildResult(input, attacker, defender, move.englishName, rolls, koChance),
+    result: buildResult(input, attacker, defender, move.englishName, factors, rolls, koChance),
   };
 }

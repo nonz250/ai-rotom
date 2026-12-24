@@ -278,6 +278,64 @@ describe("analyze_damage_range のダメージと確定数", () => {
   });
 });
 
+describe("analyze_damage_range の技の分類", () => {
+  // 無振りのガラルヤドランは、こうげきと特攻がどちらも 120。
+  const SPECIAL_ATTACK_RANKS_UP = 2;
+
+  it("シェルアームズは、特殊技より物理技のほうが強い相手には Physical を返す", async () => {
+    // カビゴンはぼうぎょ 85、とくぼう 130 なので、威力 90 の物理技として計算した値が大きい。
+    const PHYSICAL_RANGE = [72, 85];
+
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Physical");
+    expect([output.damage.min, output.damage.max]).toEqual(PHYSICAL_RANGE);
+  });
+
+  it("シェルアームズは、特攻のランクが上がって特殊技のほうが強くなれば Special を返す", async () => {
+    // 特攻 +2 は 240 で、とくぼう 130 のカビゴンにも特殊技として計算した値が大きくなる。
+    const SPECIAL_RANGE = [94, 112];
+
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン", boosts: { spa: SPECIAL_ATTACK_RANKS_UP } },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Special");
+    expect([output.damage.min, output.damage.max]).toEqual(SPECIAL_RANGE);
+  });
+
+  it("シェルアームズは、物理技と特殊技の強さが等しければ Special を返す", async () => {
+    // ドラパルトは、ぼうぎょととくぼうがどちらも 95。
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "ドラパルト" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Special");
+  });
+
+  it.each([
+    ["じしん", "Physical"],
+    ["りゅうのはどう", "Special"],
+    ["いかりのまえば", "Physical"],
+  ])("分類が変わらない %s は、技の分類どおり %s を返す", async (moveName, expected) => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName,
+    });
+
+    expect(output.moveCategory).toBe(expected);
+  });
+});
+
 describe("analyze_damage_range の耐久調整", () => {
   it("1 発を確定で耐える HP と防御の SP の合計の最小を返す", async () => {
     const { output } = await analyze({
@@ -412,6 +470,20 @@ describe("analyze_damage_range の耐久調整", () => {
     },
   );
 
+  it("シェルアームズは、SP の振り方で物理技と特殊技が入れ替わるので耐久の SP 配分を null にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+    expect(captureDescription()).toContain(
+      "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。",
+    );
+  });
+
   it("SP を振り切っても耐えられないときは null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
@@ -504,15 +576,15 @@ describe("analyze_damage_range の効果がない技", () => {
     expect(range.content[0].text).toBe(single.content[0].text);
   });
 
-  it("計算エンジンが持たない変化技やフォルムも、未対応ではなく変化技のエラーにする", async () => {
+  it("計算エンジンが持たない変化技や特性も、未対応ではなく変化技のエラーにする", async () => {
     const res = await captureHandler()({
-      attacker: { name: "イッカネズミ(4ひきかぞく)" },
+      attacker: { name: "ガブリアス", ability: "いろめがね" },
       defender: { name: "カビゴン" },
-      moveName: "ミルクのみ",
+      moveName: "なきごえ",
     });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「ミルクのみ」は変化技のためダメージを計算できません。");
+    expect(res.content[0].text).toContain("技「なきごえ」は変化技のためダメージを計算できません。");
   });
 
   it.each([

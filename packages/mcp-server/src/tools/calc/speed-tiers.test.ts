@@ -17,9 +17,6 @@ const AROUND_WINDOW = 10;
 /** 素早さに振らないときの能力ポイント */
 const NO_STAT_POINT = 0;
 
-/** 新しい計算機が持たないポケモン。種族値は同じでも重さが違うので、別のフォルムに読み替えない。 */
-const POKEMON_NOT_IN_CALCULATOR: ReadonlySet<string> = new Set(["Maushold-Four"]);
-
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
   const mockServer = {
@@ -78,12 +75,11 @@ describe("list_speed_tiers", () => {
       expect(entry).toMatchObject(EXPECTED);
     });
 
-    it("新しい計算機が持つ全ポケモンで、3 列が pokemon.json の素早さの種族値から出した値になる", async () => {
+    it("pokemon.json の全ポケモンで、3 列が pokemon.json の素早さの種族値から出した値になる", async () => {
       // 式そのものは上の 2 体で仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
       const entries = await listSpeedTiers({});
       const mismatches: string[] = [];
       for (const pokemon of championsPokemon) {
-        if (POKEMON_NOT_IN_CALCULATOR.has(pokemon.name)) continue;
         const base = pokemon.baseStats.spe;
         const expected = {
           baseSpeed: base,
@@ -120,13 +116,10 @@ describe("list_speed_tiers", () => {
       }
     });
 
-    it("新しい計算機が持たないポケモンは一覧に含めず、それ以外の pokemon.json の全ポケモンを返す", async () => {
-      const listed = new Set((await listSpeedTiers({})).map((e) => e.pokemon));
+    it("pokemon.json の全ポケモンを 1 回ずつ返す", async () => {
+      const listed = (await listSpeedTiers({})).map((e) => e.pokemon);
 
-      for (const name of POKEMON_NOT_IN_CALCULATOR) {
-        expect(listed.has(name)).toBe(false);
-      }
-      expect(listed.size).toBe(championsPokemon.length - POKEMON_NOT_IN_CALCULATOR.size);
+      expect(listed.sort()).toEqual(championsPokemon.map((p) => p.name).sort());
     });
   });
 
@@ -135,7 +128,6 @@ describe("list_speed_tiers", () => {
       // ガブリアスの無振り無補正は 122 なので、種族値から出した無振り無補正が 112〜132 のポケモン。
       const GARCHOMP_FINAL_SPEED = 122;
       const expected = championsPokemon
-        .filter((p) => !POKEMON_NOT_IN_CALCULATOR.has(p.name))
         .filter(
           (p) =>
             Math.abs(calculateStatValue("spe", p.baseStats.spe, NO_STAT_POINT, null, null) - GARCHOMP_FINAL_SPEED) <=
@@ -147,15 +139,6 @@ describe("list_speed_tiers", () => {
 
       expect(entries.map((e) => e.pokemon).sort()).toEqual(expected.sort());
       expect(entries.map((e) => e.pokemon)).toContain("Garchomp");
-    });
-
-    it("新しい計算機が持たないポケモンを指定すると、未対応のエラーにする", async () => {
-      for (const name of POKEMON_NOT_IN_CALCULATOR) {
-        const res = await callTool({ around: name });
-
-        expect(res.isError).toBe(true);
-        expect(res.text).toContain("未対応");
-      }
     });
 
     it("データにないポケモン名はエラーにする", async () => {

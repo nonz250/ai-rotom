@@ -188,6 +188,31 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[0].damageEstimate).toBeNull();
   });
 
+  it("先制技を防ぐ特性の相手には damageEstimate から先制技が外れ、priorityMoves には残る", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "カイリュー", moves: ["しんそく"] }],
+      opponentParty: [{ name: "アマージョ", ability: "じょおうのいげん" }, { name: "カビゴン" }],
+    });
+
+    expect(output.myParty[0].priorityMoves.map((move: { move: string }) => move.move)).toEqual([
+      "Extreme Speed",
+    ]);
+    expect(output.matchupMatrix[0].damageEstimate).toBeNull();
+    expect(output.matchupMatrix[1].damageEstimate.move.name).toBe("Extreme Speed");
+  });
+
+  it("ツールの説明に、priorityMoves は効かない技も含むことと、効くかどうかの確かめ方を書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain("先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。");
+    expect(description).toContain(
+      "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。",
+    );
+    expect(description).toContain(
+      "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。",
+    );
+  });
+
   it("myParty の moves と moves のどちらで技構成を指定しても、覚えない技でエラーにせず、先制技と damageEstimate を技構成の技から出す", async () => {
     const mimikyuMoveIds = getLearnsetMoveIdSet(toDataId("Mimikyu"));
     expect(mimikyuMoveIds.has("shadowsneak")).toBe(true);
@@ -238,9 +263,8 @@ describe("analyze_selection のマトリクス", () => {
 describe("analyze_selection のエラー", () => {
   it.each([
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
-    [{ opponentParty: [{ name: "イッカネズミ(4ひきかぞく)" }] }, "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。"],
-    [{ myParty: [{ name: "ガブリアス", moves: ["わるあがき"] }] }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
-    [{ moves: { ガブリアス: ["わるあがき"] } }, "技「わるあがき」は計算エンジンが未対応のため計算できません。"],
+    [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
+    [{ moves: { ガブリアス: ["たいあたり"] } }, "技「たいあたり」は計算エンジンが未対応のため計算できません。"],
   ])("計算できない入力は、対面を null にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler()({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],
