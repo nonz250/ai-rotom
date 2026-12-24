@@ -23,16 +23,17 @@ import {
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
   mapPokesolResultToPartyMember,
+  parsePokesolTextMultiple,
   splitPokesolTextBlocks,
 } from "../../party-text.js";
-import { parse } from "@pokesol/pokesol-text-parser-ts";
 
 const TOOL_NAME = "import_party_from_text";
 const TOOL_DESCRIPTION =
-  "ポケソルテキスト (Showdown 風に 1 匹あたり 3〜6 行・複数匹は空行区切り) からパーティを一括取り込みして保存する (upsert)。各メンバーはポケモン名 / 特性 / 性格 / 技 / 持ち物をポケチャン内の既知データと照合する。エラーがある場合は部分保存せず全体を失敗させる。";
+  "ポケソルテキスト (1 匹あたり 3〜6 行・複数匹は空行区切り) からパーティを一括取り込みして保存する (upsert)。各メンバーはポケモン名 / 特性 / 性格 / 技 / 持ち物をポケチャン内の既知データと照合する。読めない部分や未知の名前があれば、1 匹も保存せずに、直す場所と書き方をエラーで返す。";
 
 /** ポケソルテキスト入力の最大文字数 (6 匹 × 数百文字 + メモ想定)。 */
 const MAX_POKESOL_TEXT_LENGTH = 8000;
@@ -72,7 +73,7 @@ const inputSchema = {
       message: `ポケソルテキストは ${MAX_POKESOL_TEXT_LENGTH} 文字以下で指定してください。`,
     })
     .describe(
-      "ポケソルテキスト。1 匹あたり 3〜6 行 (ポケモン名[@持ち物] / テラスタイプ行 省略可 / 特性 / 能力補正 / 実数値(SP) 省略可 / 技 省略可)。複数匹は空行で区切る。",
+      `ポケソルテキスト。1 匹あたり 3〜6 行 (ポケモン名[@持ち物] / テラスタイプ行 省略可 / 特性 / 能力補正 / 実数値(SP) 省略可 / 技 省略可)。複数匹は空行で区切る。SP が 0 のステータスには括弧を付けない。技名の数字と英字は全角で書く。例:\n${POKESOL_TEXT_EXAMPLE}`,
     ),
   name: z
     .string()
@@ -170,17 +171,8 @@ export function runImportPartyFromText(
 
   const warnings: string[] = [];
   const members: PartyMember[] = [];
-  blocks.forEach((block, index) => {
+  parsePokesolTextMultiple(input.text).forEach((parsed, index) => {
     const blockNumber = index + 1;
-    let parsed;
-    try {
-      parsed = parse(block);
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new UserFacingError(
-        `ブロック ${blockNumber} のパースに失敗しました: ${reason}`,
-      );
-    }
     const mapped = mapPokesolResultToPartyMember(parsed, blockNumber);
     validateMemberNames(mapped.member, blockNumber);
     members.push(mapped.member);

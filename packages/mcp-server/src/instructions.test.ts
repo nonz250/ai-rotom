@@ -389,6 +389,27 @@ describe("SERVER_INSTRUCTIONS", () => {
   });
 });
 
+describe("PARTY_STORAGE_INSTRUCTIONS", () => {
+  it("取り込みのツールに、読めない Showdown 形式の文章を渡す案内をしない", () => {
+    expect(PARTY_STORAGE_INSTRUCTIONS).not.toContain("Showdown");
+    expect(PARTY_STORAGE_INSTRUCTIONS).toContain("ほかの形式の文章");
+  });
+
+  it("取り込みのエラーは文章を直して呼び直し、技を取り違えるおそれがあればユーザーに確認するよう案内する", () => {
+    expect(PARTY_STORAGE_INSTRUCTIONS).toContain("全員分を渡し直すこと");
+    expect(PARTY_STORAGE_INSTRUCTIONS).toContain("どの技かをユーザーに確認する");
+  });
+
+  it("保存の前の確認を求め、表記の誤りだけを直した呼び直しだけを例外にする", () => {
+    const [, mustRules] = PARTY_STORAGE_INSTRUCTIONS.split("### 絶対に守ること");
+
+    expect(mustRules).toContain("ユーザー確認なしに save / import を実行しない");
+    expect(mustRules).toContain("ユーザーが保存に同意した文章");
+    expect(mustRules).toContain("表記の誤りだけを直して呼び直すとき");
+    expect(mustRules).toContain("技を取り違えるおそれがあるときは、呼び直す前に確認する");
+  });
+});
+
 describe("CORE_INSTRUCTIONS", () => {
   it("SERVER_INSTRUCTIONS の先頭部分と一致する", () => {
     expect(SERVER_INSTRUCTIONS.startsWith(CORE_INSTRUCTIONS)).toBe(true);

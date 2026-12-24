@@ -1,10 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  abilityNameResolver,
+  itemNameResolver,
+  moveNameResolver,
+  natureNameResolver,
+  pokemonNameResolver,
+} from "./name-resolvers.js";
+import {
   DEFAULT_NATURE_NAME,
   mapPokesolResultToPartyMember,
   parsePokesolTextMultiple,
   splitPokesolTextBlocks,
 } from "./party-text.js";
+
+type ParsedPokemon = ReturnType<typeof parsePokesolTextMultiple>[number];
+
+/** 技がないことを表すデータ上の名前。技として書く名前ではないので、文章では読めなくてよい。 */
+const NO_MOVE_NAME = "(技なし)";
 
 describe("splitPokesolTextBlocks", () => {
   it("空行で複数ブロックに分割する", () => {
@@ -134,6 +146,48 @@ describe("parsePokesolTextMultiple", () => {
 能力補正: いじっぱり`;
     const results = parsePokesolTextMultiple(text);
     expect(results[0]!.moveNames).toEqual([]);
+  });
+
+  it.each([
+    {
+      label: "ポケモン",
+      names: pokemonNameResolver.allJapaneseNames(),
+      toText: (name: string) => `${name}\n特性: さめはだ\n能力補正: いじっぱり`,
+      read: (result: ParsedPokemon) => result.pokemonName,
+    },
+    {
+      label: "持ち物",
+      names: itemNameResolver.allJapaneseNames(),
+      toText: (name: string) =>
+        `ガブリアス @ ${name}\n特性: さめはだ\n能力補正: いじっぱり`,
+      read: (result: ParsedPokemon) => result.itemName,
+    },
+    {
+      label: "特性",
+      names: abilityNameResolver.allJapaneseNames(),
+      toText: (name: string) => `ガブリアス\n特性: ${name}\n能力補正: いじっぱり`,
+      read: (result: ParsedPokemon) => result.abilityNames[0],
+    },
+    {
+      label: "性格",
+      names: natureNameResolver.allJapaneseNames(),
+      toText: (name: string) => `ガブリアス\n特性: さめはだ\n能力補正: ${name}`,
+      read: (result: ParsedPokemon) => result.natureName,
+    },
+    {
+      label: "技",
+      names: moveNameResolver
+        .allJapaneseNames()
+        .filter((name) => name !== NO_MOVE_NAME),
+      toText: (name: string) =>
+        `ガブリアス\n特性: さめはだ\n能力補正: いじっぱり\n${name}`,
+      read: (result: ParsedPokemon) => result.moveNames[0],
+    },
+  ])("データにある$labelの日本語名を、すべて書いたとおりに読む", ({ names, toText, read }) => {
+    expect(names).not.toHaveLength(0);
+    for (const name of names) {
+      expect(read(parsePokesolTextMultiple(toText(name))[0]!)).toBe(name);
+    }
   });
 });
 

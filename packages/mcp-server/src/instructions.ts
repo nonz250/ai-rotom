@@ -2,6 +2,7 @@ import {
   MAX_STAT_POINT_PER_STAT,
   MAX_STAT_POINT_TOTAL,
 } from "@ai-rotom/shared";
+import { POKESOL_TEXT_EXAMPLE } from "./pokesol-text-example.js";
 
 /**
  * パーティの保存先を持たない環境でも共通で使う instructions。
@@ -117,6 +118,12 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 - 一方で、育成データ (evs・nature) が不明な場合は省略してよい (デフォルト値で計算)。
 `.trim();
 
+const EXAMPLE_INDENT = "    ";
+
+function indentLines(text: string): string {
+  return text.replace(/^/gm, EXAMPLE_INDENT);
+}
+
 /** パーティ保存系ツール (save_party 等) の使い方。保存系ツールを登録するサーバーでだけ渡す。 */
 export const PARTY_STORAGE_INSTRUCTIONS = `
 ## パーティデータの扱い
@@ -133,8 +140,8 @@ export const PARTY_STORAGE_INSTRUCTIONS = `
 
 ### テキスト一括投入の場合 (ケース A)
 
-- ユーザーが Showdown 風 or ポケソルテキストを貼り付けた → import_party_from_text を呼ぶ (原文をそのまま渡す)。
-- ユーザーがゲーム内画面のスクショを添付した → 画像から build を読み取り、下記の対話ケース (B) と同じ手順でポケソルテキストに整理してから import_party_from_text を呼ぶ。
+- ユーザーがポケソルテキストを貼り付けた → import_party_from_text を呼ぶ (原文をそのまま渡す)。
+- ユーザーがほかの形式の文章を貼り付けたか、ゲーム内画面のスクショを添付した → 内容を読み取り、下記の整理ステップのとおりポケソルテキストに整理し、ユーザーに確認を取ってから import_party_from_text を呼ぶ。
 
 ### 対話で埋める場合 (ケース B)
 
@@ -152,16 +159,16 @@ export const PARTY_STORAGE_INSTRUCTIONS = `
 - 対話で情報が揃ったら、必ずポケソルテキスト形式にまとめて表示し、ユーザーに確認を取ること:
 
 例:
-    ガブリアス @ こだわりスカーフ
-    特性: さめはだ
-    能力補正: いじっぱり
-    170(2)-200(32)-115(0)-90(0)-100(0)-167(32)
-    じしん / ドラゴンクロー / つのドリル / いわなだれ
+${indentLines(POKESOL_TEXT_EXAMPLE)}
 
+- SP が 0 のステータスには括弧を付けない。
+- 技名の数字と英字は、１０まんボルトのように全角で書く。
 - 実数値が不明な場合は calculate_stats を呼んで補完する (パーサー仕様上、実数値行は省略可能だが、ユーザー確認用に含めることを推奨)。
 - 複数匹の場合は空行区切りで並べる。
 - ユーザー確認後 import_party_from_text(text, name, memo) を呼ぶ。
-- パーサーがエラーを返した場合は、原因を提示してユーザーに修正を確認する。
+- 読めない部分があると、import_party_from_text は 1 匹も登録せずにエラーを返す。エラーを読んで文章を直し、全員分を渡し直すこと。
+  - 全角と半角の違いや、SP が 0 のステータスに付けた (0) のような表記の誤りは、AI が直して呼び直す。
+  - 技を取り違えるおそれがあるときは、エラーの候補から選ばず、どの技かをユーザーに確認する。
 
 ### 質問の書き方ルール
 
@@ -174,6 +181,8 @@ export const PARTY_STORAGE_INSTRUCTIONS = `
 
 - 対話で得た情報を JSON 化して save_party を直接呼ばない (ハルシネーションリスク軽減のため必ずポケソルテキスト経由)。
 - ユーザー確認なしに save / import を実行しない。
+  - ユーザーが保存に同意した文章がエラーになり、表記の誤りだけを直して呼び直すときは、改めて確認しなくてよい。
+  - 技を取り違えるおそれがあるときは、呼び直す前に確認する。
 `.trim();
 
 export const SERVER_INSTRUCTIONS = `${CORE_INSTRUCTIONS}\n\n${PARTY_STORAGE_INSTRUCTIONS}`;
