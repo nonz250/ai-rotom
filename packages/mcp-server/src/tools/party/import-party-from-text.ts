@@ -26,9 +26,9 @@ import {
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
   mapPokesolResultToPartyMember,
+  parsePokesolTextMultiple,
   splitPokesolTextBlocks,
 } from "../../party-text.js";
-import { parse } from "@pokesol/pokesol-text-parser-ts";
 
 const TOOL_NAME = "import_party_from_text";
 const TOOL_DESCRIPTION =
@@ -170,17 +170,8 @@ export function runImportPartyFromText(
 
   const warnings: string[] = [];
   const members: PartyMember[] = [];
-  blocks.forEach((block, index) => {
+  parsePokesolTextMultiple(input.text).forEach((parsed, index) => {
     const blockNumber = index + 1;
-    let parsed;
-    try {
-      parsed = parse(block);
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new UserFacingError(
-        `ブロック ${blockNumber} のパースに失敗しました: ${reason}`,
-      );
-    }
     const mapped = mapPokesolResultToPartyMember(parsed, blockNumber);
     validateMemberNames(mapped.member, blockNumber);
     members.push(mapped.member);
