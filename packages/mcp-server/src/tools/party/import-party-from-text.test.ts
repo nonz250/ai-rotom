@@ -48,20 +48,25 @@ function createFakeServer(): {
   return { server: fake as unknown as McpServer, handlers };
 }
 
-/** ツールの text の説明にある、例の文章を取り出す。 */
-function exampleInTextDescription(): string {
-  let description: string | undefined;
+/** AI に見せるツールの説明と、text の説明を取り出す。 */
+function toolDescriptions(): { tool: string; text: string } {
+  let descriptions: { tool: string; text: string } | undefined;
   const fake = {
     tool(
       _name: string,
-      _description: string,
+      description: string,
       schema: Record<string, ZodType>,
     ): void {
-      description = schema.text!.description;
+      descriptions = { tool: description, text: schema.text!.description! };
     },
   };
   registerImportPartyFromTextTool(fake as unknown as McpServer);
-  return description!.split("例:\n")[1]!;
+  return descriptions!;
+}
+
+/** ツールの text の説明にある、例の文章を取り出す。 */
+function exampleInTextDescription(): string {
+  return toolDescriptions().text.split("例:\n")[1]!;
 }
 
 /** instructions の「例:」の下に続く、字下げした文章を取り出す。 */
@@ -126,6 +131,13 @@ describe("import_party_from_text tool", () => {
 
   it("ツールを登録する", () => {
     expect(handlers.has("import_party_from_text")).toBe(true);
+  });
+
+  it("説明で、読めない Showdown 形式の文章を渡せると案内しない", () => {
+    const { tool, text } = toolDescriptions();
+
+    expect(tool).not.toContain("Showdown");
+    expect(text).not.toContain("Showdown");
   });
 
   it("1 匹のポケソルテキストから保存する", async () => {
