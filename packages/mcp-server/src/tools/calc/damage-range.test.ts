@@ -470,6 +470,20 @@ describe("analyze_damage_range の耐久調整", () => {
     },
   );
 
+  it("シェルアームズは、SP の振り方で物理技と特殊技が入れ替わるので耐久の SP 配分を null にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
+    expect(output.survivalSpConfig).toBeNull();
+    expect(captureDescription()).toContain(
+      "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。",
+    );
+  });
+
   it("SP を振り切っても耐えられないときは null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },

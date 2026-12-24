@@ -33,6 +33,7 @@ const TOOL_DESCRIPTION =
   + "survivalSpConfig は、当たる回数が変わる連続技なら最大の回数が当たる前提で探す。"
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
   + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
+  + "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。"
   + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
@@ -74,6 +75,7 @@ export interface DamageRangeOutput {
  * 連続技は最大の回数が当たる前提で探す。合計が同じなら HP の少ないほうを選ぶ。
  * 手持ちで発数が決まる技は、何発当たるか決められないので null を返す。
  * 攻撃を受けた回数や倒れた味方の数で威力が決まる技も、威力を決められないので null を返す。
+ * SP の振り方で分類が入れ替わる技も、片方の防御の SP だけでは最小の配分を決められないので null を返す。
  */
 function findMinimalSurvivalSp(
   input: CalculateDamageInput,
@@ -86,6 +88,8 @@ function findMinimalSurvivalSp(
   if (move?.powerFormula !== undefined && UNKNOWN_COUNT_POWER_FORMULAS.has(move.powerFormula)) {
     return null;
   }
+  // 計算エンジンは入力の状態で決まる分類の防御だけを探す。その防御を上げるともう一方の分類に変わり、耐えられる配分があっても見つからないことがある。
+  if (move?.usesStrongerCategory === true) return null;
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
   // 計算エンジンは回数を省くと最小の回数で計算する。確定で耐えるかは最も多く当たったときで決まる。
