@@ -258,11 +258,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(section).toContain("ユーザーに確かめ");
   });
 
-  it("メガストーンとポケモンの対応も、ツールで取得できないものとして案内する", () => {
+  it("メガストーンとポケモンの対応の一覧は取得できないが、注意書きが示すメガシンカ後の名前は使うよう案内する", () => {
     const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("本サーバーのツールでは取得できません"));
 
-    expect(line).toContain("メガストーンとポケモンの対応");
+    expect(line).toContain("メガストーンとポケモンの対応の一覧");
     expect(line).toContain("記憶で断定せず、ユーザーに確かめてください");
+    expect(line).toContain("注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
   });
 
   it("技の対象と性質を get_move_info で調べるよう案内する", () => {
