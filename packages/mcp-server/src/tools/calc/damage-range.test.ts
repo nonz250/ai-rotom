@@ -278,6 +278,64 @@ describe("analyze_damage_range のダメージと確定数", () => {
   });
 });
 
+describe("analyze_damage_range の技の分類", () => {
+  // 無振りのガラルヤドランは、こうげきと特攻がどちらも 120。
+  const SPECIAL_ATTACK_RANKS_UP = 2;
+
+  it("シェルアームズは、特殊技より物理技のほうが強い相手には Physical を返す", async () => {
+    // カビゴンはぼうぎょ 85、とくぼう 130 なので、威力 90 の物理技として計算した値が大きい。
+    const PHYSICAL_RANGE = [72, 85];
+
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Physical");
+    expect([output.damage.min, output.damage.max]).toEqual(PHYSICAL_RANGE);
+  });
+
+  it("シェルアームズは、特攻のランクが上がって特殊技のほうが強くなれば Special を返す", async () => {
+    // 特攻 +2 は 240 で、とくぼう 130 のカビゴンにも特殊技として計算した値が大きくなる。
+    const SPECIAL_RANGE = [94, 112];
+
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン", boosts: { spa: SPECIAL_ATTACK_RANKS_UP } },
+      defender: { name: "カビゴン" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Special");
+    expect([output.damage.min, output.damage.max]).toEqual(SPECIAL_RANGE);
+  });
+
+  it("シェルアームズは、物理技と特殊技の強さが等しければ Special を返す", async () => {
+    // ドラパルトは、ぼうぎょととくぼうがどちらも 95。
+    const { output } = await analyze({
+      attacker: { name: "ガラルヤドラン" },
+      defender: { name: "ドラパルト" },
+      moveName: "シェルアームズ",
+    });
+
+    expect(output.moveCategory).toBe("Special");
+  });
+
+  it.each([
+    ["じしん", "Physical"],
+    ["りゅうのはどう", "Special"],
+    ["いかりのまえば", "Physical"],
+  ])("分類が変わらない %s は、技の分類どおり %s を返す", async (moveName, expected) => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "カビゴン" },
+      moveName,
+    });
+
+    expect(output.moveCategory).toBe(expected);
+  });
+});
+
 describe("analyze_damage_range の耐久調整", () => {
   it("1 発を確定で耐える HP と防御の SP の合計の最小を返す", async () => {
     const { output } = await analyze({
