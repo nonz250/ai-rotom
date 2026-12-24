@@ -68,7 +68,7 @@ const inputSchema = {
   moves: movesByPokemonSchema
     .optional()
     .describe(
-      "ポケモン名（日本語 or 英語）ごとに候補技を指定する。指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。",
+      "ポケモン名（日本語 or 英語）ごとに候補技を指定する。キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。",
     ),
 };
 
