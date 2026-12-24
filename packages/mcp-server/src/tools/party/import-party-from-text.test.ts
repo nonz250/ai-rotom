@@ -795,9 +795,9 @@ describe("読めない部分がある文章", () => {
       problem: "技の行の後ろにある「2026-12-24」を読めません",
     },
     {
-      scenario: "実数値と技の行の後ろに、数字の並ぶメモの行がある",
+      scenario: "読めない実数値と技の行の後ろに、数字の並ぶメモの行がある",
       text: garchompWith(
-        "185-200-115-90-105-154",
+        "185-200-115-90-105-154(0)",
         FOUR_MOVES,
         "ダメージ: 120-142 / 85-101",
       ),
@@ -902,6 +902,44 @@ Adamant Nature
     expect(error).toContain(exampleInTextDescription());
     expect(error).not.toContain("Failed to parse");
     expect(error).not.toContain("expmatches");
+  });
+
+  it.each([
+    {
+      scenario: "実数値と技",
+      text: garchompWith("185(2)-200(32)-115(0)-90-105-154(32)", "10まんボルト"),
+      problems: ["を実数値と SP の行として", "「10まんボルト」を技として"],
+    },
+    {
+      scenario: "性格と実数値と技",
+      text: "ガブリアス\n特性: さめはだ\n能力補正: イジッパリ\n185/200/115/90/105/154\n10まんボルト",
+      problems: [
+        "「能力補正: イジッパリ」の性格を",
+        "を実数値と SP の行として",
+        "「10まんボルト」を技として",
+      ],
+    },
+    {
+      scenario: "実数値とメモ",
+      text: garchompWith("185-200-115-90-105-154(0)", FOUR_MOVES, "メモ: 先発"),
+      problems: ["を実数値と SP の行として", "技の行の後ろにある「メモ: 先発」を"],
+    },
+  ])("1 匹の中で$scenario が読めなければ、すべてを 1 つのエラーで返す", async ({ text, problems }) => {
+    const error = await importError(text);
+
+    for (const problem of problems) {
+      expect(error).toContain(problem);
+    }
+  });
+
+  it("実数値の行だけが読めなければ、正しい技の行を誤りとして挙げない", async () => {
+    const error = await importError(
+      garchompWith("185(2)-200(32)-115(0)-90-105-154(32)", FOUR_MOVES),
+    );
+
+    expect(error).toContain("を実数値と SP の行として");
+    expect(error).not.toContain("技の行の後ろ");
+    expect(error).not.toContain("を技として読めません");
   });
 
   it("前半の行が読めないポケモンと技が読めないポケモンがいれば、両方を 1 つのエラーで返す", async () => {

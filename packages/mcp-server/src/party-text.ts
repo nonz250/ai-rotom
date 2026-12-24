@@ -26,6 +26,7 @@ export function splitPokesolTextBlocks(text: string): string[] {
 
 const COMMENT_MARK = "//";
 const TERASTAL_LABEL = "テラスタイプ";
+const EMPTY_NATURE_LINE = "能力補正:";
 
 /**
  * 仮名を含む行や技の行の後ろの行は、数字がこの個数以上並ぶときだけ実数値の行とみなす。
@@ -89,7 +90,7 @@ function rebuildLines(
       ? [`${TERASTAL_LABEL}:${result.terastalName ?? ""}`]
       : []),
     `特性:${ability ?? ""}${previousAbilities.map((name) => `(${name ?? ""})`).join("")}`,
-    `能力補正:${result.natureName ?? ""}`,
+    `${EMPTY_NATURE_LINE}${result.natureName ?? ""}`,
   ];
   const stats =
     actualValue.hp === null
@@ -109,7 +110,7 @@ function rebuildLines(
 }
 
 /**
- * ライブラリが読み残した部分を探す。
+ * ライブラリが読み残した最初の部分を探す。
  *
  * ライブラリは読めない部分に当たると、そこまでの結果を成功として返す。読み残したことも
  * 読み終えた位置も知らせないので、結果から文章を組み立て直して元の文章と比べる。
@@ -158,6 +159,36 @@ function findUnreadPart(
 }
 
 /**
+ * 1 匹の文章から、読めない部分をすべて挙げる。
+ *
+ * ライブラリは最初の読めない部分で読むのをやめるので、その行を除いて残りを読み直す。
+ * 技の行から後ろは、余分な行を技の行と取り違えるので読み直さない。
+ */
+function findUnreadParts(
+  lines: string[],
+  result: PokesolTextParseReult,
+): UnreadPart[] {
+  const part = findUnreadPart(lines, result);
+  if (part === null) {
+    return [];
+  }
+  if (part.kind === "moves" || part.kind === "afterMoves") {
+    return [part];
+  }
+  // 能力補正の行は省略できないので、除かずに値だけを空にする。
+  const replacement = part.kind === "nature" ? [EMPTY_NATURE_LINE] : [];
+  const remainingLines = lines.toSpliced(
+    lines.lastIndexOf(part.line),
+    1,
+    ...replacement,
+  );
+  return [
+    part,
+    ...findUnreadParts(remainingLines, parse(remainingLines.join("\n"))),
+  ];
+}
+
+/**
  * 複数ポケモンのポケソルテキストを一括パースする。
  * 読めない部分が 1 つでもあれば、全員分の説明を 1 つのエラーにまとめて throw する。
  * 最初の 1 匹で止めると、同じ書き間違いが続く文章を 1 匹ずつしか直せない。
@@ -181,10 +212,10 @@ export function parsePokesolTextMultiple(
       );
       return;
     }
-    const unreadPart = findUnreadPart(lines, result);
-    if (unreadPart !== null) {
+    const unreadParts = findUnreadParts(lines, result);
+    if (unreadParts.length > 0) {
       problems.push(
-        `ブロック ${blockNumber}（${result.pokemonName}）: ${describeUnreadPart(unreadPart)}`,
+        `ブロック ${blockNumber}（${result.pokemonName}）: ${unreadParts.map(describeUnreadPart).join("\n")}`,
       );
     }
     results.push(result);
