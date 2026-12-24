@@ -39,6 +39,20 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("メガシンカ");
   });
 
+  it("documents that calculating after mega evolution needs the mega form name", () => {
+    expect(CORE_INSTRUCTIONS).toContain("name に「メガリザードンY」のような「メガ○○」の名前を渡してください");
+    expect(CORE_INSTRUCTIONS).toContain("メガストーンを持たせるだけでは、メガシンカ前の計算になります");
+  });
+
+  it("does not suggest that specifying an item reflects mega evolution", () => {
+    const itemOmissionLine = CORE_INSTRUCTIONS.split("\n").find((line) =>
+      line.includes("item は持ち物なし扱い"),
+    );
+
+    expect(itemOmissionLine).toBeDefined();
+    expect(itemOmissionLine).not.toContain("メガシンカ");
+  });
+
   it("documents terastal not supported", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });

@@ -15,16 +15,22 @@ type ToolHandler = (args: unknown) => Promise<{
   isError?: boolean;
 }>;
 
-function captureTool(): { handler: ToolHandler; description: string } {
-  let captured: { handler: ToolHandler; description: string } | undefined;
+interface CapturedTool {
+  handler: ToolHandler;
+  description: string;
+  schema: Record<string, { description?: string }>;
+}
+
+function captureTool(): CapturedTool {
+  let captured: CapturedTool | undefined;
   const mockServer = {
     tool: (
       _name: string,
       description: string,
-      _schema: unknown,
+      schema: CapturedTool["schema"],
       handler: ToolHandler,
     ) => {
-      captured = { handler, description };
+      captured = { handler, description, schema };
       return {} as never;
     },
   } as unknown as McpServer;
@@ -518,6 +524,24 @@ describe("analyze_selection の moves 引数", () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("ガブリアスス");
+  });
+
+  it("name をメガシンカ後の名前に変えたら、キーも同じ名前に変えると指定した技で計算する", async () => {
+    const megaName = "メガリザードンY";
+
+    const output = await analyzeSelection({
+      myParty: [{ name: megaName }],
+      opponentParty: [{ name: "ガブリアス" }],
+      moves: { [megaName]: ["かえんほうしゃ"] },
+    });
+
+    expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("かえんほうしゃ");
+  });
+
+  it("moves の説明に、キーを myParty の name とそろえると書く", () => {
+    expect(captureTool().schema.moves!.description).toContain(
+      "キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。",
+    );
   });
 
   it("先制技の一覧は moves の指定に揃う", async () => {

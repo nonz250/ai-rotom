@@ -13,7 +13,7 @@ import {
   type BaseStats,
   type PokemonEntry,
 } from "../../data-store.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withHint, withNotices } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
 const DEFAULT_SEARCH_LIMIT = 20;
@@ -177,6 +177,13 @@ export function buildPokemonInfoResult(entry: PokemonEntry): PokemonInfoResult {
   return result;
 }
 
+function truncationNotices(total: number, returned: number): string[] {
+  if (returned >= total) return [];
+  return [
+    `条件に合うポケモンは ${total} 匹で、そのうち ${returned} 匹を返しました。limit を ${total} にすると全件を返します。`,
+  ];
+}
+
 export function registerPokemonInfoTools(server: McpServer): void {
   // ツール1: get_pokemon_info
   server.tool(
@@ -241,6 +248,8 @@ export function registerPokemonInfoTools(server: McpServer): void {
         }
 
         const results: SearchPokemonResult[] = [];
+        let total = 0;
+        let isLimitReached = false;
 
         for (const entry of championsPokemon) {
           // タイプフィルター
@@ -271,6 +280,9 @@ export function registerPokemonInfoTools(server: McpServer): void {
             }
           }
 
+          total++;
+          if (isLimitReached) continue;
+
           const nameJa = entry.nameJa ?? entry.name;
 
           results.push({
@@ -280,12 +292,10 @@ export function registerPokemonInfoTools(server: McpServer): void {
             bst: calculateBst(entry.baseStats),
           });
 
-          if (results.length >= limit) {
-            break;
-          }
+          isLimitReached = results.length >= limit;
         }
 
-        return withHint({ type: "text" as const, text: JSON.stringify(results) });
+        return withNotices(results, truncationNotices(total, results.length));
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
