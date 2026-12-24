@@ -43,7 +43,7 @@ const TOOL_DESCRIPTION =
   + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
   + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
   + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので、確かめるのには使えない。"
-  + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。"
+  + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");

@@ -209,7 +209,7 @@ describe("analyze_selection のマトリクス", () => {
       "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。",
     );
     expect(description).toContain(
-      "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。",
+      "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。",
     );
   });
 
