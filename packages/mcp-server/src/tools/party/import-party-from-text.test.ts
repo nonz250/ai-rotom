@@ -326,3 +326,231 @@ describe("runImportPartyFromText", () => {
     expect(store.current().parties[0]!.memo).toBe("対面構築、ガブが起点作り");
   });
 });
+
+describe("正しい書き方の文章の登録", () => {
+  const NATURE_WARNING =
+    "ブロック 1: 性格が省略されていたためデフォルト「まじめ」を補完しました。";
+  const MOVES_WARNING =
+    "ブロック 1: 技行が省略されていたため moves を空で登録しました。";
+  const GARCHOMP = {
+    name: "ガブリアス",
+    item: "こだわりスカーフ",
+    ability: "さめはだ",
+    nature: "いじっぱり",
+    evs: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+    moves: ["じしん", "ドラゴンクロー"],
+  };
+
+  it.each([
+    {
+      scenario: "すべての行がある",
+      text: `ガブリアス @ こだわりスカーフ
+テラスタイプ: ほのお
+特性: さめはだ
+能力補正: いじっぱり
+185(2)-200(32)-115-90-105-154(32)
+じしん / ドラゴンクロー`,
+      member: GARCHOMP,
+      warnings: [
+        "ブロック 1: テラスタイプ「ほのお」はポケモンチャンピオンズ未対応のため無視しました。",
+      ],
+    },
+    {
+      scenario: "テラスタイプの行がない",
+      text: `ガブリアス @ こだわりスカーフ
+特性: さめはだ
+能力補正: いじっぱり
+185(2)-200(32)-115-90-105-154(32)
+じしん / ドラゴンクロー`,
+      member: GARCHOMP,
+      warnings: [],
+    },
+    {
+      scenario: "持ち物、実数値、技がない",
+      text: `ガブリアス
+特性: さめはだ
+能力補正: いじっぱり`,
+      member: { name: "ガブリアス", ability: "さめはだ", nature: "いじっぱり" },
+      warnings: [MOVES_WARNING],
+    },
+    {
+      scenario: "実数値だけがない",
+      text: `ガブリアス
+特性: さめはだ
+能力補正: いじっぱり
+じしん`,
+      member: {
+        name: "ガブリアス",
+        ability: "さめはだ",
+        nature: "いじっぱり",
+        moves: ["じしん"],
+      },
+      warnings: [],
+    },
+    {
+      scenario: "技だけがない",
+      text: `ガブリアス
+特性: さめはだ
+能力補正: いじっぱり
+183-200-115-90-105-123(1)`,
+      member: {
+        name: "ガブリアス",
+        ability: "さめはだ",
+        nature: "いじっぱり",
+        evs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 1 },
+      },
+      warnings: [MOVES_WARNING],
+    },
+    {
+      scenario: "テラスタイプ、特性、性格の値が空である",
+      text: `ガブリアス
+テラスタイプ:
+特性:
+能力補正:
+じしん`,
+      member: { name: "ガブリアス", nature: "まじめ", moves: ["じしん"] },
+      warnings: [NATURE_WARNING],
+    },
+    {
+      scenario: "現在の特性の後ろに、括弧で以前の特性がある",
+      text: `バンギラス
+特性: すなのちから(すなおこし)
+能力補正: いじっぱり
+じしん`,
+      member: {
+        name: "バンギラス",
+        ability: "すなおこし",
+        nature: "いじっぱり",
+        moves: ["じしん"],
+      },
+      warnings: [
+        "ブロック 1: メガ進化特性「すなのちから」は無視し、メガ前特性「すなおこし」を ability として保存しました。",
+      ],
+    },
+    {
+      scenario: "括弧の中にだけ特性がある",
+      text: `バンギラス
+特性: (すなおこし)
+能力補正: いじっぱり
+じしん`,
+      member: {
+        name: "バンギラス",
+        ability: "すなおこし",
+        nature: "いじっぱり",
+        moves: ["じしん"],
+      },
+      warnings: [],
+    },
+    {
+      scenario: "特性の後ろの括弧が空である",
+      text: `バンギラス
+特性: すなおこし()
+能力補正: いじっぱり
+じしん`,
+      member: {
+        name: "バンギラス",
+        ability: "すなおこし",
+        nature: "いじっぱり",
+        moves: ["じしん"],
+      },
+      warnings: [],
+    },
+    {
+      scenario: "区切りの前後に空白がない",
+      text: `ガブリアス@こだわりスカーフ
+特性:さめはだ
+能力補正:いじっぱり
+185(2)-200(32)-115-90-105-154(32)
+じしん/ドラゴンクロー`,
+      member: GARCHOMP,
+      warnings: [],
+    },
+    {
+      scenario: "空白とタブが多い",
+      text: `  ガブリアス \t @  こだわりスカーフ
+\t特性 :   さめはだ
+  能力補正\t:\tいじっぱり
+  185(2)-200(32)-115-90-105-154(32)\t
+  じしん  /\tドラゴンクロー  `,
+      member: GARCHOMP,
+      warnings: [],
+    },
+    {
+      scenario: "改行が CRLF である",
+      text: "ガブリアス @ こだわりスカーフ\r\n特性: さめはだ\r\n能力補正: いじっぱり\r\n185(2)-200(32)-115-90-105-154(32)\r\nじしん / ドラゴンクロー\r\n",
+      member: GARCHOMP,
+      warnings: [],
+    },
+    {
+      scenario: "行末や行全体が // のコメントである",
+      text: `// 先発
+ガブリアス @ こだわりスカーフ // エース
+特性: さめはだ
+能力補正: いじっぱり
+// 最速
+185(2)-200(32)-115-90-105-154(32) // 準速
+じしん / ドラゴンクロー // 10まんボルト
+// メモ`,
+      member: GARCHOMP,
+      warnings: [],
+    },
+    {
+      scenario: "実数値に括弧が 1 つもない",
+      text: `ガブリアス
+特性: さめはだ
+能力補正: いじっぱり
+183-165-115-90-105-122
+じしん`,
+      member: {
+        name: "ガブリアス",
+        ability: "さめはだ",
+        nature: "いじっぱり",
+        moves: ["じしん"],
+      },
+      warnings: [],
+    },
+    {
+      scenario: "技名の数字が全角である",
+      text: `ポリゴンＺ
+特性: てきおうりょく
+能力補正: ひかえめ
+１０まんボルト / テクスチャー２`,
+      member: {
+        name: "ポリゴンＺ",
+        ability: "てきおうりょく",
+        nature: "ひかえめ",
+        moves: ["１０まんボルト", "テクスチャー２"],
+      },
+      warnings: [],
+    },
+  ])("$scenario 文章を、書いたとおりに登録する", ({ text, member, warnings }) => {
+    const store = createInMemoryStore();
+
+    const result = runImportPartyFromText(
+      { text, name: "メインパ" },
+      { storeIO: store.io },
+    );
+
+    expect(store.current().parties[0]!.members).toEqual([member]);
+    expect(result.warnings).toEqual(warnings);
+  });
+
+  it.each([
+    { moves: ["じしん"] },
+    { moves: ["じしん", "ドラゴンクロー"] },
+    { moves: ["じしん", "ドラゴンクロー", "がんせきふうじ"] },
+    { moves: ["じしん", "ドラゴンクロー", "がんせきふうじ", "ステルスロック"] },
+  ])("技が $moves.length つの文章で、書いた技をその順に登録する", ({ moves }) => {
+    const store = createInMemoryStore();
+
+    runImportPartyFromText(
+      {
+        text: `ガブリアス\n特性: さめはだ\n能力補正: いじっぱり\n${moves.join(" / ")}`,
+        name: "メインパ",
+      },
+      { storeIO: store.io },
+    );
+
+    expect(store.current().parties[0]!.members[0]!.moves).toEqual(moves);
+  });
+});
