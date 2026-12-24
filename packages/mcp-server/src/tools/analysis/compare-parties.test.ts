@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
-import { comparePartiesAnalysis } from "./compare-parties";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
+import {
+  comparePartiesAnalysis,
+  registerComparePartiesTool,
+  type PartyComparisonOutput,
+} from "./compare-parties";
 
 /**
  * compare_parties のテスト。
@@ -12,6 +18,38 @@ const CHARIZARD = { name: "リザードン" };
 const GARCHOMP = { name: "ガブリアス" };
 const GENGAR = { name: "ゲンガー" };
 const PIKACHU = { name: "ピカチュウ" };
+const WASH_ROTOM = { name: "ウォッシュロトム" };
+const SNORLAX = { name: "カビゴン" };
+const EARTH_EATER_ORTHWORM = { name: "ミミズズ", ability: "どしょく" };
+const SAND_VEIL_ORTHWORM = { name: "ミミズズ", ability: "すながくれ" };
+
+type ToolHandler = (args: unknown) => Promise<{
+  content: { type: string; text: string }[];
+  isError?: boolean;
+}>;
+
+function captureTool(): { handler: ToolHandler; description: string } {
+  let captured: { handler: ToolHandler; description: string } | undefined;
+  registerComparePartiesTool({
+    tool: (_name: string, description: string, _schema: unknown, handler: ToolHandler) => {
+      captured = { handler, description };
+    },
+  } as unknown as McpServer);
+  if (captured === undefined) {
+    throw new Error("compare_parties handler was not registered.");
+  }
+  return captured;
+}
+
+const { handler, description } = captureTool();
+
+async function callTool(
+  args: unknown,
+): Promise<{ isError: boolean; text: string; textsAfterResult: string[] }> {
+  const res = await handler(args);
+  const [text, ...textsAfterResult] = res.content.map((content) => content.text);
+  return { isError: res.isError === true, text, textsAfterResult };
+}
 
 describe("comparePartiesAnalysis", () => {
   describe("同一パーティ", () => {
@@ -151,6 +189,75 @@ describe("comparePartiesAnalysis", () => {
     });
   });
 
+  describe("特性の反映", () => {
+    it("特性だけが違うミミズズは、じめんがどしょくの側の耐性、すながくれの側の弱点になる", () => {
+      const out = comparePartiesAnalysis({
+        partyA: [EARTH_EATER_ORTHWORM],
+        partyB: [SAND_VEIL_ORTHWORM],
+      });
+
+      expect(out.differences.weaknesses.partyAOnly).toEqual([]);
+      expect(out.differences.weaknesses.partyBOnly).toEqual(["Ground"]);
+      expect(out.differences.resistances.partyAOnly).toEqual(["Ground"]);
+      expect(out.differences.resistances.partyBOnly).toEqual([]);
+      expect(out.partyA.members[0].ability).toEqual({ name: "Earth Eater", nameJa: "どしょく" });
+      expect(out.partyB.members[0].ability).toEqual({ name: "Sand Veil", nameJa: "すながくれ" });
+    });
+
+    it("特性を省いたウォッシュロトムは、1 つしかないふゆうでじめんを無効にする", () => {
+      const out = comparePartiesAnalysis({ partyA: [WASH_ROTOM], partyB: [PIKACHU] });
+
+      expect(out.partyA.members[0].ability).toEqual({ name: "Levitate", nameJa: "ふゆう" });
+      expect(out.differences.weaknesses.partyBOnly).toContain("Ground");
+      expect(out.differences.resistances.partyAOnly).toContain("Ground");
+    });
+
+    it("特性を省いたカビゴンはタイプ相性だけで判定し、あついしぼうを指定した側だけがほのおとこおりの耐性を持つ", () => {
+      const out = comparePartiesAnalysis({
+        partyA: [SNORLAX],
+        partyB: [{ ...SNORLAX, ability: "あついしぼう" }],
+      });
+
+      expect(out.partyA.members[0].ability).toBeNull();
+      expect(out.differences.weaknesses.both).toEqual(["Fighting"]);
+      expect(out.differences.resistances).toEqual({
+        partyAOnly: [],
+        partyBOnly: ["Fire", "Ice"],
+        both: ["Ghost"],
+      });
+    });
+
+    it("特性の補正を入れていないポケモンを、どちらのパーティかと一緒に知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        partyA: [SNORLAX, WASH_ROTOM],
+        partyB: [EARTH_EATER_ORTHWORM, SNORLAX],
+      });
+
+      expect(textsAfterResult).toEqual([
+        "注意\n- partyA のカビゴン、partyB のカビゴンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it("全員の特性が決まれば、注意書きを付けない", async () => {
+      const { text, textsAfterResult } = await callTool({
+        partyA: [EARTH_EATER_ORTHWORM],
+        partyB: [WASH_ROTOM],
+      });
+      const output = JSON.parse(text) as PartyComparisonOutput;
+
+      expect(output.partyB.members[0].ability?.nameJa).toBe("ふゆう");
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("説明に、特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
+      expect(description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
+      expect(description).toContain("partyB.members の ability を null にして注意書きで知らせる");
+      expect(description).toContain("持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("マルチスケイル");
+    });
+  });
+
   describe("カバレッジ差分", () => {
     // ガブリアスの learnset にはじしん (Ground) が含まれる。
     // じめん技は Electric / Poison / Rock / Steel / Fire に 2 倍、Flying に無効。
@@ -222,14 +329,14 @@ describe("comparePartiesAnalysis", () => {
       expect(out.partyA.speedStats.max).toBe(NEUTRAL_NO_SP_SPEED);
     });
 
-    it("特性・持ち物・ランク補正は素早さに含めず、存在しない特性や持ち物でもエラーにしない", () => {
+    it("特性・持ち物・ランク補正は素早さに含めず、存在しない持ち物でもエラーにしない", () => {
       const NEUTRAL_NO_SP_SPEED = 122;
       const SPEED_BOOST = 2;
       const out = comparePartiesAnalysis({
         partyA: [
           {
             name: "ガブリアス",
-            ability: "存在しない特性",
+            ability: "すいすい",
             item: "こだわりスカーフ",
             boosts: { spe: SPEED_BOOST },
           },
@@ -249,6 +356,23 @@ describe("comparePartiesAnalysis", () => {
           partyB: [CHARIZARD],
         }),
       ).toThrow(/ポケモン「ソニック」が見つかりません/);
+    });
+
+    it.each([
+      { key: "partyA", args: { partyA: [{ ...SNORLAX, ability: "あついしぼお" }], partyB: [PIKACHU] } },
+      { key: "partyB", args: { partyA: [PIKACHU], partyB: [{ ...SNORLAX, ability: "あついしぼお" }] } },
+    ])("$key だけに実在しない特性があっても、似た名前の候補を付けてエラーにする", async ({ args }) => {
+      const res = await callTool(args);
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("特性「あついしぼお」が見つかりません");
+      expect(res.text).toContain("あついしぼう");
+    });
+
+    it("空文字の特性は、省略とはみなさずエラーにする", () => {
+      expect(() =>
+        comparePartiesAnalysis({ partyA: [{ ...WASH_ROTOM, ability: "" }], partyB: [PIKACHU] }),
+      ).toThrow("特性「」が見つかりません");
     });
 
     it("存在しない性格を含むとエラー + サジェスト", () => {

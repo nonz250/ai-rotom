@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { championsTypes } from "../../data-store";
+import {
+  calculateDefensiveTypeMultiplier,
+  getPokemonAbilities,
+} from "@nonz250/pokemon-damage-calculator";
+import { championsPokemon, championsTypes, getAbilityEntry } from "../../data-store";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerPartyAnalysisTool, type PartyAnalysisOutput } from "./party-analysis";
 
 type TypeMultiplier = PartyAnalysisOutput["members"][number]["weaknesses"][number];
@@ -12,18 +17,24 @@ type ToolHandler = (args: unknown) => Promise<{
 
 const QUARTER = 0.25;
 const HALF = 0.5;
+const NEUTRAL = 1;
+const IMMUNE = 0;
 const DOUBLE = 2;
 const QUADRUPLE = 4;
 /** フィルターで抜群の倍率に掛かる補正 */
 const FILTER_MODIFIER = 0.75;
+/** かんそうはだがほのおの倍率に掛ける補正 */
+const DRY_SKIN_FIRE_MODIFIER = 1.25;
 const ONE_MEMBER = 1;
 const TWO_MEMBERS = 2;
 
-function captureHandler(): ToolHandler {
+function captureTool(): { handler: ToolHandler; description: string } {
   let handler: ToolHandler | undefined;
+  let description = "";
   const mockServer = {
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    tool: (_name: string, d: string, _schema: unknown, h: ToolHandler) => {
       handler = h;
+      description = d;
       return {} as never;
     },
   } as unknown as McpServer;
@@ -31,14 +42,17 @@ function captureHandler(): ToolHandler {
   if (handler === undefined) {
     throw new Error("analyze_party_weakness handler was not registered.");
   }
-  return handler;
+  return { handler, description };
 }
 
-const handler = captureHandler();
+const { handler, description } = captureTool();
 
-async function callTool(args: unknown): Promise<{ isError: boolean; text: string }> {
+async function callTool(
+  args: unknown,
+): Promise<{ isError: boolean; text: string; textsAfterResult: string[] }> {
   const res = await handler(args);
-  return { isError: res.isError === true, text: res.content[0].text };
+  const [result, ...rest] = res.content.map(({ text }) => text);
+  return { isError: res.isError === true, text: result, textsAfterResult: rest };
 }
 
 async function analyze(party: { name: string; ability?: string }[]): Promise<PartyAnalysisOutput> {
@@ -95,13 +109,6 @@ describe("analyze_party_weakness", () => {
       expect(multipliers(tyranitar.weaknesses).Fighting).toBe(QUADRUPLE * FILTER_MODIFIER);
     });
 
-    it("データにない特性は無視し、特性を指定しないときと同じ相性を返す", async () => {
-      const withUnknown = await analyze([{ name: "Alakazam", ability: "でたらめ" }]);
-      const withoutAbility = await analyze([{ name: "Alakazam" }]);
-
-      expect(withUnknown).toEqual(withoutAbility);
-    });
-
     it("イッカネズミ(4ひきかぞく)を、ノーマルタイプの相性で分析する", async () => {
       const [maushold] = (await analyze([{ name: "Maushold-Four" }])).members;
 
@@ -111,7 +118,98 @@ describe("analyze_party_weakness", () => {
     });
   });
 
+  describe("特性の反映", () => {
+    it.each([
+      { name: "ミミズズ", ability: "どしょく" },
+      { name: "メガシビルドン", ability: "うなぎのぼり" },
+    ])("$ability の $name は、じめんが無効になる", async ({ name, ability }) => {
+      const [member] = (await analyze([{ name, ability }])).members;
+
+      expect(member.ability?.nameJa).toBe(ability);
+      expect(member.immunities).toContain("Ground");
+      expect(multipliers(member.weaknesses)).not.toHaveProperty("Ground");
+    });
+
+    it("特性を省いたウォッシュロトムは、1 つしかないふゆうで判定し、注意書きを付けない", async () => {
+      const { text, textsAfterResult } = await callTool({ party: [{ name: "ウォッシュロトム" }] });
+      const [rotom] = (JSON.parse(text) as PartyAnalysisOutput).members;
+
+      expect(rotom.ability).toEqual({ name: "Levitate", nameJa: "ふゆう" });
+      expect(rotom.immunities).toEqual(["Ground"]);
+      expect(multipliers(rotom.weaknesses)).toEqual({ Grass: DOUBLE });
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("特性を省いたカビゴンは、タイプ相性だけで判定し、補正を入れていないことを知らせる", async () => {
+      const { text, textsAfterResult } = await callTool({ party: [{ name: "カビゴン" }] });
+      const [snorlax] = (JSON.parse(text) as PartyAnalysisOutput).members;
+
+      expect(snorlax.ability).toBeNull();
+      expect(multipliers(snorlax.weaknesses)).toEqual({ Fighting: DOUBLE });
+      expect(snorlax.resistances).toEqual([]);
+      expect(snorlax.immunities).toEqual(["Ghost"]);
+      expect(textsAfterResult).toEqual([
+        "注意\n- カビゴンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it("あついしぼうを指定したカビゴンは、ほのおとこおりが半減になる", async () => {
+      const [snorlax] = (await analyze([{ name: "カビゴン", ability: "あついしぼう" }])).members;
+
+      expect(snorlax.ability).toEqual({ name: "Thick Fat", nameJa: "あついしぼう" });
+      expect(multipliers(snorlax.resistances)).toEqual({ Fire: HALF, Ice: HALF });
+    });
+
+    it("特性の指定があるポケモンとないポケモンが混ざると、ないポケモンだけを知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        party: [{ name: "カビゴン", ability: "あついしぼう" }, { name: "ガブリアス" }],
+      });
+
+      expect(textsAfterResult[0]).toContain("- ガブリアスは特性が 2 つ以上あり");
+      expect(textsAfterResult[0]).not.toContain("カビゴン");
+    });
+
+    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が計算機の倍率と一致する", async () => {
+      const cases = championsPokemon.flatMap(({ id, name }) =>
+        (getPokemonAbilities(id) ?? []).map((abilityId) => ({ id, name, abilityId })),
+      );
+      expect(cases.length).toBeGreaterThan(championsPokemon.length);
+
+      for (const { id, name, abilityId } of cases) {
+        const ability = getAbilityEntry(abilityId).name;
+        const [member] = (await analyze([{ name, ability }])).members;
+        const actual = new Map([
+          ...[...member.weaknesses, ...member.resistances].map(
+            ({ type, multiplier }) => [type, multiplier] as const,
+          ),
+          ...member.immunities.map((type) => [type, IMMUNE] as const),
+        ]);
+        const label = `${name} / ${ability}`;
+
+        expect(member.ability?.name, label).toBe(ability);
+        expect(
+          championsTypes.map((type) => actual.get(type.id) ?? NEUTRAL),
+          label,
+        ).toEqual(
+          championsTypes.map((type) => calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+        );
+      }
+    });
+  });
+
   describe("teamWeaknesses", () => {
+    it("1 倍より少し大きいだけの弱点と、特性で無効になる弱点を、特性どおりに数える", async () => {
+      const { members, teamWeaknesses } = await analyze([
+        { name: "ドクロッグ", ability: "かんそうはだ" },
+        { name: "ウォッシュロトム" },
+      ]);
+
+      expect(multipliers(members[0].weaknesses).Fire).toBe(DRY_SKIN_FIRE_MODIFIER);
+      expect(teamWeaknesses.Fire).toEqual({ count: ONE_MEMBER, members: ["Toxicroak"] });
+      expect(teamWeaknesses.Ground).toEqual({ count: ONE_MEMBER, members: ["Toxicroak"] });
+    });
+
     it("リザードンとウルガモスがともに弱点にする いわ は、2 体ぶん数える", async () => {
       const { teamWeaknesses } = await analyze([{ name: "Charizard" }, { name: "Volcarona" }]);
 
@@ -147,7 +245,31 @@ describe("analyze_party_weakness", () => {
     });
   });
 
+  describe("説明", () => {
+    it("特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
+      expect(description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
+      expect(description).toContain("members の ability を null にして注意書きで知らせる");
+      expect(description).toContain("持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("マルチスケイル");
+    });
+  });
+
   describe("エラー", () => {
+    it("実在しない特性は、似た名前の候補を付けてエラーにする", async () => {
+      const res = await callTool({ party: [{ name: "カビゴン", ability: "あついしぼお" }] });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("特性「あついしぼお」が見つかりません");
+      expect(res.text).toContain("あついしぼう");
+    });
+
+    it("空文字の特性は、省略とはみなさずエラーにする", async () => {
+      const res = await callTool({ party: [{ name: "ウォッシュロトム", ability: "" }] });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("特性「」が見つかりません");
+    });
+
     it("データにないポケモン名はエラーにする", async () => {
       const res = await callTool({ party: [{ name: "ソニック" }] });
 

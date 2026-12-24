@@ -20,7 +20,12 @@ import {
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
-import { typeChart } from "../../calc/type-matchup.js";
+import {
+  defensiveMatchups,
+  describeDefensiveMatchups,
+  unadjustedAbilityNotices,
+} from "../../calc/defensive-matchups.js";
+import type { AbilityRef, DefensiveMatchups } from "../../calc/defensive-matchups.js";
 import { comparisonCoverageNotices } from "../../calc/coverage-notices.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
@@ -32,6 +37,8 @@ const TOOL_DESCRIPTION =
   + " パーティ改修案の比較や入れ替え検討に使用する。優劣判定は行わず、差分データのみを返す (解釈は AI 側の責務)。"
   + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
   + " 覚える技のデータがないポケモンはカバレッジに含めず、どちらのパーティのポケモンかを注意書きで知らせる。"
+  + ` ${describeDefensiveMatchups("partyA.members と partyB.members の ability")}`
+  + "差分の resistances には無効のタイプも含める。"
   + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。"
   + "ポケモンチャンピオンズ対応。";
 
@@ -65,9 +72,14 @@ interface MemberRef {
   baseStatsTotal: number;
 }
 
+interface PartyMemberSummary extends MemberRef {
+  /** 弱点と耐性の判定に使った特性。特性の補正を入れていなければ null */
+  ability: AbilityRef | null;
+}
+
 interface PartySummary {
   label: string | null;
-  members: MemberRef[];
+  members: PartyMemberSummary[];
   baseStatsTotal: number;
   speedStats: NumericStats;
 }
@@ -125,11 +137,12 @@ interface ResolvedMember {
   input: PokemonInput;
   entry: PokemonEntry;
   memberRef: MemberRef;
+  matchups: DefensiveMatchups;
 }
 
 /**
  * 特性・持ち物・状態異常・ランク補正は、素早さに効くものも含めて渡さない。
- * build としての素早さを比べるためで、渡すと比較に使わない入力の誤りでも比較全体がエラーになる。
+ * 対戦中の補正を掛ける前の素早さを比べるためで、持ち物や状態異常を渡すと、比較に使わない入力の誤りでも比較全体がエラーになる。
  */
 function calculateMemberSpeed(input: PokemonInput): number {
   return resolvePokemon({
@@ -151,7 +164,12 @@ function toMemberRef(entry: PokemonEntry): MemberRef {
 function resolveMembers(party: readonly PokemonInput[]): ResolvedMember[] {
   return party.map((input) => {
     const entry = getPokemonEntry(resolvePokemonId(input.name));
-    return { input, entry, memberRef: toMemberRef(entry) };
+    return {
+      input,
+      entry,
+      memberRef: toMemberRef(entry),
+      matchups: defensiveMatchups(entry.id, input.ability),
+    };
   });
 }
 
@@ -170,7 +188,7 @@ function buildPartySummary(
   const speeds = members.map((m) => calculateMemberSpeed(m.input));
   return {
     label: label ?? null,
-    members: members.map((m) => m.memberRef),
+    members: members.map((m) => ({ ...m.memberRef, ability: m.matchups.ability })),
     baseStatsTotal: partyBaseStatsTotal(members),
     speedStats: computeNumericStats(speeds),
   };
@@ -312,14 +330,8 @@ export function comparePartiesAnalysis(args: {
   const partyASummary = buildPartySummary(membersA, args.labels?.partyA);
   const partyBSummary = buildPartySummary(membersB, args.labels?.partyB);
 
-  const memberTypesA = membersA.map((m) => m.entry.types);
-  const memberTypesB = membersB.map((m) => m.entry.types);
-
-  const weaknessesA = collectPartyWeaknessTypes(memberTypesA, typeChart);
-  const weaknessesB = collectPartyWeaknessTypes(memberTypesB, typeChart);
-
-  const resistancesA = collectPartyResistanceTypes(memberTypesA, typeChart);
-  const resistancesB = collectPartyResistanceTypes(memberTypesB, typeChart);
+  const matchupsA = membersA.map((m) => m.matchups);
+  const matchupsB = membersB.map((m) => m.matchups);
 
   return {
     partyA: partyASummary,
@@ -329,8 +341,14 @@ export function comparePartiesAnalysis(args: {
       typeDistribution: {
         changes: computeTypeDistributionChanges(membersA, membersB),
       },
-      weaknesses: diffTypeSets(weaknessesA, weaknessesB),
-      resistances: diffTypeSets(resistancesA, resistancesB),
+      weaknesses: diffTypeSets(
+        collectPartyWeaknessTypes(matchupsA),
+        collectPartyWeaknessTypes(matchupsB),
+      ),
+      resistances: diffTypeSets(
+        collectPartyResistanceTypes(matchupsA),
+        collectPartyResistanceTypes(matchupsB),
+      ),
       coverage: computeCoverageDiff(args.partyA, args.partyB),
       speedDistribution: {
         partyA: partyASummary.speedStats,
@@ -345,11 +363,26 @@ export function comparePartiesAnalysis(args: {
   };
 }
 
+function membersWithoutAbility(
+  key: "partyA" | "partyB",
+  { members }: PartySummary,
+): string[] {
+  return members
+    .filter(({ ability }) => ability === null)
+    .map(({ nameJa }) => `${key} の${nameJa}`);
+}
+
 export function registerComparePartiesTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
       const output = comparePartiesAnalysis(args);
-      return withNotices(output, comparisonCoverageNotices(args));
+      return withNotices(output, [
+        ...unadjustedAbilityNotices([
+          ...membersWithoutAbility("partyA", output.partyA),
+          ...membersWithoutAbility("partyB", output.partyB),
+        ]),
+        ...comparisonCoverageNotices(args),
+      ]);
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

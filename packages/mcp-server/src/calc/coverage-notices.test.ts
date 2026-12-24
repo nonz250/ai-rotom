@@ -54,10 +54,11 @@ async function textsAfterResult(handler: ToolHandler, args: unknown): Promise<st
   return rest.map(({ text }) => text);
 }
 
-const XATU = { name: "ネイティオ" };
-const GARCHOMP = { name: "ガブリアス" };
+/** 特性を決めておくのは、特性を省いたことの注意書きを混ぜないため。 */
+const XATU = { name: "ネイティオ", ability: "マジックミラー" };
+const GARCHOMP = { name: "ガブリアス", ability: "さめはだ" };
 const CHARIZARD = { name: "Charizard" };
-const PIKACHU = { name: "ピカチュウ" };
+const PIKACHU = { name: "ピカチュウ", ability: "せいでんき" };
 
 function coverageNotice(nameJa: string): string {
   return `- ${nameJa}は覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。moves に${nameJa}の技を指定すると、攻撃範囲に含められます。`;
@@ -274,7 +275,7 @@ describe("analyze_selection の、覚える技のデータがないポケモン�
 
 describe("get_pokemon_summary の、覚える技のデータがないポケモンの注意書き", () => {
   it("覚える技が 0 件なのは、データがないためだと知らせる", async () => {
-    expect(await textsAfterResult(getPokemonSummary, { name: "Xatu" })).toEqual(
+    expect(await textsAfterResult(getPokemonSummary, { ...XATU, name: "Xatu" })).toEqual(
       noticeText(
         "- ネイティオは覚える技のデータがないため、learnableMoves を 0 件にしています。技を覚えないという意味ではありません。",
       ),

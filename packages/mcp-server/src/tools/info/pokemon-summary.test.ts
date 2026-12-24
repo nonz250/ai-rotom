@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  calculateDefensiveTypeMultiplier,
+  getPokemonAbilities,
+} from "@nonz250/pokemon-damage-calculator";
+import { championsPokemon, championsTypes, getAbilityEntry } from "../../data-store";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerPokemonSummaryTool, type PokemonSummaryOutput } from "./pokemon-summary";
 
 type ToolHandler = (args: unknown) => Promise<{
@@ -11,12 +17,16 @@ const QUADRUPLE = 4;
 const DOUBLE = 2;
 const HALF = 0.5;
 const QUARTER = 0.25;
+const NEUTRAL = 1;
+const IMMUNE = 0;
 
-function captureHandler(): ToolHandler {
+function captureTool(): { handler: ToolHandler; description: string } {
   let handler: ToolHandler | undefined;
+  let description = "";
   const mockServer = {
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    tool: (_name: string, d: string, _schema: unknown, h: ToolHandler) => {
       handler = h;
+      description = d;
       return {} as never;
     },
   } as unknown as McpServer;
@@ -24,18 +34,21 @@ function captureHandler(): ToolHandler {
   if (handler === undefined) {
     throw new Error("get_pokemon_summary handler was not registered.");
   }
-  return handler;
+  return { handler, description };
 }
 
-const handler = captureHandler();
+const { handler, description } = captureTool();
 
-async function callTool(args: unknown): Promise<{ isError: boolean; text: string }> {
+async function callTool(
+  args: unknown,
+): Promise<{ isError: boolean; text: string; textsAfterResult: string[] }> {
   const res = await handler(args);
-  return { isError: res.isError === true, text: res.content[0].text };
+  const [text, ...textsAfterResult] = res.content.map((content) => content.text);
+  return { isError: res.isError === true, text, textsAfterResult };
 }
 
-async function getSummary(name: string): Promise<PokemonSummaryOutput> {
-  const res = await callTool({ name });
+async function getSummary(name: string, ability?: string): Promise<PokemonSummaryOutput> {
+  const res = await callTool({ name, ability });
   if (res.isError) {
     throw new Error(res.text);
   }
@@ -100,6 +113,81 @@ describe("get_pokemon_summary", () => {
     });
   });
 
+  describe("defenses への特性の反映", () => {
+    it("特性を省いたウォッシュロトムは、1 つしかないふゆうで判定し、注意書きを付けない", async () => {
+      const { text, textsAfterResult } = await callTool({ name: "ウォッシュロトム" });
+      const { defenses } = JSON.parse(text) as PokemonSummaryOutput;
+
+      expect(defenses.ability).toEqual({ name: "Levitate", nameJa: "ふゆう" });
+      expect(defenses.immunities).toEqual([{ type: "Ground", nameJa: "じめん" }]);
+      expect(defenses.weaknesses).toEqual([{ type: "Grass", nameJa: "くさ", multiplier: DOUBLE }]);
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("特性を省いたカビゴンは、タイプ相性だけで判定し、補正を入れていないことを知らせる", async () => {
+      const { text, textsAfterResult } = await callTool({ name: "カビゴン" });
+      const { defenses } = JSON.parse(text) as PokemonSummaryOutput;
+
+      expect(defenses).toEqual({
+        ability: null,
+        weaknesses: [{ type: "Fighting", nameJa: "かくとう", multiplier: DOUBLE }],
+        resistances: [],
+        immunities: [{ type: "Ghost", nameJa: "ゴースト" }],
+      });
+      expect(textsAfterResult).toEqual([
+        "注意\n- カビゴンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it("あついしぼうを指定したカビゴンは、ほのおとこおりが半減になり、ほかの項目は変わらない", async () => {
+      const { defenses, ...others } = await getSummary("カビゴン", "あついしぼう");
+      const { defenses: _withoutAbility, ...othersWithoutAbility } = await getSummary("カビゴン");
+
+      expect(defenses.ability).toEqual({ name: "Thick Fat", nameJa: "あついしぼう" });
+      expect(defenses.resistances).toEqual([
+        { type: "Fire", nameJa: "ほのお", multiplier: HALF },
+        { type: "Ice", nameJa: "こおり", multiplier: HALF },
+      ]);
+      expect(others).toEqual(othersWithoutAbility);
+    });
+
+    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が計算機の倍率と一致する", async () => {
+      const cases = championsPokemon.flatMap(({ id, name }) =>
+        (getPokemonAbilities(id) ?? []).map((abilityId) => ({ id, name, abilityId })),
+      );
+      expect(cases.length).toBeGreaterThan(championsPokemon.length);
+
+      for (const { id, name, abilityId } of cases) {
+        const ability = getAbilityEntry(abilityId).name;
+        const { defenses } = await getSummary(name, ability);
+        const actual = new Map([
+          ...[...defenses.weaknesses, ...defenses.resistances].map(
+            ({ type, multiplier }) => [type, multiplier] as const,
+          ),
+          ...defenses.immunities.map(({ type }) => [type, IMMUNE] as const),
+        ]);
+        const label = `${name} / ${ability}`;
+
+        expect(defenses.ability?.name, label).toBe(ability);
+        expect(
+          championsTypes.map((type) => actual.get(type.id) ?? NEUTRAL),
+          label,
+        ).toEqual(
+          championsTypes.map((type) => calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+        );
+      }
+    });
+
+    it("説明に、特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
+      expect(description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
+      expect(description).toContain("defenses.ability を null にして注意書きで知らせる");
+      expect(description).toContain("持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("マルチスケイル");
+      expect(description).toContain("ability の指定は defenses だけに反映し");
+    });
+  });
+
   describe("derivedStats", () => {
     it("ガブリアス (種族値 108/130/95/80/85/102) の無補正・能力ポイントなしの実数値を返す", async () => {
       const EXPECTED = { hp: 183, atk: 150, def: 115, spa: 100, spd: 105, spe: 122 };
@@ -142,6 +230,16 @@ describe("get_pokemon_summary", () => {
   });
 
   describe("エラー", () => {
+    it.each([
+      { ability: "あついしぼお", expected: /特性「あついしぼお」が見つかりません。.*あついしぼう/ },
+      { ability: "", expected: /特性「」が見つかりません/ },
+    ])("特性「$ability」は無視せずエラーにする", async ({ ability, expected }) => {
+      const res = await callTool({ name: "カビゴン", ability });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toMatch(expected);
+    });
+
     it("データにないポケモン名はエラーにする", async () => {
       const res = await callTool({ name: "ソニック" });
 

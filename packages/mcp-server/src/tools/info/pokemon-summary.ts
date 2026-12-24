@@ -2,8 +2,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getLearnset, TYPELESS } from "@nonz250/pokemon-damage-calculator";
 import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { baseStatsTotal, nameInputSchema } from "@ai-rotom/shared";
+import type { TypeMultiplier } from "@ai-rotom/shared";
 import {
-  championsTypes,
   getMoveEntry,
   getTypeEntry,
   type BaseStats,
@@ -12,14 +12,13 @@ import {
 } from "../../data-store.js";
 import { learnableMovesNotices } from "../../calc/coverage-notices.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
-import { typeEffectiveness } from "../../calc/type-matchup.js";
+import {
+  defensiveMatchups,
+  describeDefensiveMatchups,
+  unadjustedAbilityNotices,
+} from "../../calc/defensive-matchups.js";
+import type { AbilityRef } from "../../calc/defensive-matchups.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
-
-/** 4 倍超ダメージ扱いになるしきい値 (弱点) */
-const WEAKNESS_MIN = 1;
-
-/** 無効化倍率 */
-const IMMUNITY_MULTIPLIER = 0;
 
 /** Status 技の category 値 */
 const STATUS_CATEGORY: MoveCategory = "Status";
@@ -28,10 +27,16 @@ const TOOL_NAME = "get_pokemon_summary";
 const TOOL_DESCRIPTION =
   "ポケモンの総合プロファイル（基本情報・防御相性・覚える技の集計・実数値）を一度に取得する。"
   + "ユーザー発話にポケモン名が出てきて詳細な分析や役割評価が必要な場合は、知識ベースで即答せず、まずこのツールを呼んでデータを引くこと。"
-  + "対戦での役割把握や初期分析に使用する。覚える技のデータがないポケモンは learnableMoves を 0 件で返し、データがないことを注意書きで知らせる。ポケモンチャンピオンズ対応。";
+  + "対戦での役割把握や初期分析に使用する。覚える技のデータがないポケモンは learnableMoves を 0 件で返し、データがないことを注意書きで知らせる。"
+  + describeDefensiveMatchups("defenses.ability")
+  + "ability の指定は defenses だけに反映し、実数値などのほかの項目は変えない。"
+  + "ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
+  ability: nameInputSchema
+    .optional()
+    .describe("弱点と耐性の判定に使う特性名（日本語 or 英語）"),
 };
 
 interface BasicProfile {
@@ -59,6 +64,8 @@ interface ImmunityEntry {
 }
 
 interface DefensesProfile {
+  /** 判定に使った特性。特性の補正を入れていなければ null */
+  ability: AbilityRef | null;
   weaknesses: DefenseEntry[];
   resistances: DefenseEntry[];
   immunities: ImmunityEntry[];
@@ -87,39 +94,21 @@ export interface PokemonSummaryOutput {
   derivedStats: BaseStats;
 }
 
-/**
- * 防御相性を算出する。
- * 18 タイプそれぞれからの被ダメージ倍率（2 タイプ複合は掛け合わせ）を返し、
- * 弱点 / 半減 / 無効 に分類する。1.0 は省略する。
- */
-function buildDefensesProfile(defenderTypes: readonly TypeId[]): DefensesProfile {
-  const weaknesses: DefenseEntry[] = [];
-  const resistances: DefenseEntry[] = [];
-  const immunities: ImmunityEntry[] = [];
+function toDefenseEntry({ type, multiplier }: TypeMultiplier<TypeId>): DefenseEntry {
+  return { type, nameJa: getTypeEntry(type).nameJa, multiplier };
+}
 
-  for (const attackerType of championsTypes) {
-    const multiplier = typeEffectiveness(attackerType.id, defenderTypes);
-
-    if (multiplier === IMMUNITY_MULTIPLIER) {
-      immunities.push({
-        type: attackerType.name,
-        nameJa: attackerType.nameJa,
-      });
-    } else if (multiplier > WEAKNESS_MIN) {
-      weaknesses.push({
-        type: attackerType.name,
-        nameJa: attackerType.nameJa,
-        multiplier,
-      });
-    } else if (multiplier < WEAKNESS_MIN) {
-      resistances.push({
-        type: attackerType.name,
-        nameJa: attackerType.nameJa,
-        multiplier,
-      });
-    }
-    // multiplier === 1 は省略
-  }
+function buildDefensesProfile(
+  pokemonId: PokemonId,
+  abilityName: string | undefined,
+): DefensesProfile {
+  const matchups = defensiveMatchups(pokemonId, abilityName);
+  const weaknesses = matchups.weaknesses.map(toDefenseEntry);
+  const resistances = matchups.resistances.map(toDefenseEntry);
+  const immunities: ImmunityEntry[] = matchups.immunities.map((type) => ({
+    type,
+    nameJa: getTypeEntry(type).nameJa,
+  }));
 
   // ソート: 弱点は倍率降順 → タイプ名昇順、耐性は倍率昇順 → タイプ名昇順
   weaknesses.sort((a, b) => {
@@ -132,7 +121,7 @@ function buildDefensesProfile(defenderTypes: readonly TypeId[]): DefensesProfile
   });
   immunities.sort((a, b) => a.type.localeCompare(b.type));
 
-  return { weaknesses, resistances, immunities };
+  return { ability: matchups.ability, weaknesses, resistances, immunities };
 }
 
 /**
@@ -215,7 +204,7 @@ export function registerPokemonSummaryTool(server: McpServer): void {
     try {
       const resolved = resolvePokemon({ name: args.name });
       const basic = buildBasicProfile(resolved.entry);
-      const defenses = buildDefensesProfile(resolved.entry.types);
+      const defenses = buildDefensesProfile(resolved.entry.id, args.ability);
       const learnableMoves = buildLearnableMovesProfile(resolved.entry.id);
       const derivedStats = realStatsOf(resolved);
 
@@ -226,7 +215,10 @@ export function registerPokemonSummaryTool(server: McpServer): void {
         derivedStats,
       };
 
-      return withNotices(output, learnableMovesNotices(args.name));
+      return withNotices(output, [
+        ...unadjustedAbilityNotices(defenses.ability === null ? [basic.nameJa] : []),
+        ...learnableMovesNotices(args.name),
+      ]);
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TYPELESS } from "@nonz250/pokemon-damage-calculator";
-import { maxTypeMultiplier, typeChart, typeEffectiveness } from "./type-matchup";
+import { maxTypeMultiplier, typeEffectiveness } from "./type-matchup";
 
 const IMMUNE = 0;
 const QUARTER = 0.25;
@@ -43,16 +43,5 @@ describe("maxTypeMultiplier", () => {
     expect(maxTypeMultiplier(["Water", "Ground"], ["Fire", "Steel"])).toBe(
       DOUBLE_SUPER_EFFECTIVE,
     );
-  });
-});
-
-describe("typeChart", () => {
-  it("shared に渡す表も、同じ倍率を返す", () => {
-    expect(typeChart.effectiveness("Fire", ["Grass", "Bug"])).toBe(DOUBLE_SUPER_EFFECTIVE);
-  });
-
-  it.each(["fire", "ほのお", "Stellar", ""])("知らないタイプ名 %j は、等倍にせずエラーにする", (name) => {
-    expect(() => typeChart.effectiveness(name, ["Grass"])).toThrow(`Unknown type: ${name}`);
-    expect(() => typeChart.effectiveness("Fire", [name])).toThrow(`Unknown type: ${name}`);
   });
 });
