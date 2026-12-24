@@ -112,7 +112,13 @@ describe("resolvePokemonId", () => {
     );
   });
 
-  it.each(["", "zzzzzzzzzzzz", "constructor"])(
+  it("英語名を打ち間違えると、似た英語名を添えてエラーにする", () => {
+    expect(() => resolvePokemonId("Garchom")).toThrow(
+      /^ポケモン「Garchom」が見つかりません。 もしかして: Garchomp/,
+    );
+  });
+
+  it.each(["", "zzzzzzzzzzzz"])(
     "似た名前がなければ、候補を付けずにエラーにする (%j)",
     (name) => {
       expect(() => resolvePokemonId(name)).toThrow(
@@ -120,6 +126,10 @@ describe("resolvePokemonId", () => {
       );
     },
   );
+
+  it("オブジェクトの組み込みの項目名を、ポケモンの名前として引かない", () => {
+    expect(() => resolvePokemonId("constructor")).toThrow("ポケモン「constructor」が見つかりません。");
+  });
 
   it("呼び出し側が渡した呼び名でエラーにする", () => {
     expect(() => resolvePokemonId("zzzzzzzzzzzz", "ブロック 2: ポケモン名")).toThrow(

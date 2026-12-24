@@ -8,6 +8,8 @@ export interface NameEntry<Id extends string = string> {
 
 const DEFAULT_MAX_SUGGESTIONS = 3;
 
+const ASCII_ONLY = /^[ -~]+$/;
+
 /**
  * 名前を照合するときの表記。データの名前には ’ があり、入力は ' のことが多い。
  * 日本語名の数字と英字も、データと入力で全角と半角が食い違う。
@@ -41,6 +43,7 @@ export class NameResolver<Id extends string = string> {
     return this.jaByEn.get(enName);
   }
 
+  /** 英字の入力には英語名を、それ以外の入力には日本語名を、近い順に返す。 */
   suggestSimilar(name: string, maxResults: number = DEFAULT_MAX_SUGGESTIONS): string[] {
     const normalizedInput = normalizeName(name);
     // NFKC で文字数が増える入力があるため、比較に使う正規化後の長さで判定する。
@@ -48,10 +51,14 @@ export class NameResolver<Id extends string = string> {
       return [];
     }
 
+    const isEnglish = ASCII_ONLY.test(normalizedInput);
+    const comparedInput = normalizedInput.toLowerCase();
+
     return this.entries
-      .map(({ ja }) => ({
-        name: ja,
-        distance: levenshteinDistance(normalizedInput, normalizeName(ja)),
+      .map(({ ja, en }) => (isEnglish ? en : ja))
+      .map((candidate) => ({
+        name: candidate,
+        distance: levenshteinDistance(comparedInput, normalizeName(candidate).toLowerCase()),
       }))
       .sort((a, b) => a.distance - b.distance)
       .slice(0, maxResults)

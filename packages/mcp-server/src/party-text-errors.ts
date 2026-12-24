@@ -8,9 +8,14 @@ const MOVE_SEPARATOR = "/";
 const HALF_WIDTH_ALPHANUMERIC = /[0-9A-Za-z]/g;
 const FULL_WIDTH_CODE_OFFSET = "Ａ".charCodeAt(0) - "A".charCodeAt(0);
 
-/** 解析のライブラリは、技名の数字と英字が半角だと読めない。候補を半角のまま示すと、そのとおりに直しても読めない。 */
+/**
+ * 日本語名か英語名を、取り込みの文章に書ける技名に変える。
+ *
+ * 解析のライブラリは、英語名と、数字や英字が半角の日本語名を読めない。
+ * 候補をそのまま示すと、そのとおりに直しても読めない。
+ */
 export function toPartyTextMoveName(name: string): string {
-  return name.replace(HALF_WIDTH_ALPHANUMERIC, (character) =>
+  return (moveNameResolver.toJapanese(name) ?? name).replace(HALF_WIDTH_ALPHANUMERIC, (character) =>
     String.fromCharCode(character.charCodeAt(0) + FULL_WIDTH_CODE_OFFSET),
   );
 }

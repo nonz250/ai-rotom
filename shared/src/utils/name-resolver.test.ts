@@ -33,6 +33,21 @@ describe("NameResolver", () => {
       expect(suggestions).toContain("リザードン");
     });
 
+    it.each(["Garchom", "garchomp", "GARCHOMP", "Ｇａｒｃｈｏｍ"])(
+      "英字の入力 %s には、大文字と小文字の違いを数えずに、いちばん近い英語名を先頭に返す",
+      (name) => {
+        expect(resolver.suggestSimilar(name)[0]).toBe("Garchomp");
+      },
+    );
+
+    it("英字だけの入力でも、かけ離れていれば候補を返さない", () => {
+      expect(resolver.suggestSimilar("zzzzzzzz")).toEqual([]);
+    });
+
+    it("空文字には候補を返さない", () => {
+      expect(resolver.suggestSimilar("")).toEqual([]);
+    });
+
     it("should return empty for completely different input", () => {
       const suggestions = resolver.suggestSimilar("あいうえおかきくけこさしすせそ");
       expect(suggestions).toHaveLength(0);
