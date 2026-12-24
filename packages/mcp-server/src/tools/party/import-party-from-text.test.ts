@@ -4,6 +4,10 @@ import type { ZodType } from "zod";
 import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
+import { learnsetProvider, toDataId } from "../../data-store.js";
+import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
+import { moveNameResolver, pokemonNameResolver } from "../../name-resolvers.js";
 import type { PartyStoreIO } from "./import-party-from-text.js";
 import {
   registerImportPartyFromTextTool,
@@ -37,6 +41,27 @@ function createFakeServer(): {
     },
   };
   return { server: fake as unknown as McpServer, handlers };
+}
+
+/** ツールの text の説明にある、例の文章を取り出す。 */
+function exampleInTextDescription(): string {
+  let description: string | undefined;
+  const fake = {
+    tool(
+      _name: string,
+      _description: string,
+      schema: Record<string, ZodType>,
+    ): void {
+      description = schema.text!.description;
+    },
+  };
+  registerImportPartyFromTextTool(fake as unknown as McpServer);
+  return description!.split("例:\n")[1]!;
+}
+
+/** instructions の「例:」の下に続く、字下げした文章を取り出す。 */
+function exampleInInstructions(): string {
+  return PARTY_STORAGE_INSTRUCTIONS.split("\n例:\n")[1]!.split("\n\n")[0]!;
 }
 
 function createInMemoryStore(initial?: PartiesFile): {
@@ -552,5 +577,74 @@ describe("正しい書き方の文章の登録", () => {
     );
 
     expect(store.current().parties[0]!.members[0]!.moves).toEqual(moves);
+  });
+});
+
+describe("AI に見せる入力の例", () => {
+  it.each([
+    { place: "instructions", readExample: exampleInInstructions },
+    { place: "text の説明", readExample: exampleInTextDescription },
+  ])("$place の例をそのまま渡すと、書いてある SP と技がすべて登録される", ({ readExample }) => {
+    const store = createInMemoryStore();
+
+    const result = runImportPartyFromText(
+      { text: readExample(), name: "メインパ" },
+      { storeIO: store.io },
+    );
+
+    expect(store.current().parties[0]!.members).toEqual([
+      {
+        name: "ガブリアス",
+        item: "こだわりスカーフ",
+        ability: "さめはだ",
+        nature: "いじっぱり",
+        evs: { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 },
+        moves: ["じしん", "ドラゴンクロー", "がんせきふうじ", "ステルスロック"],
+      },
+    ]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("例の実数値は、同じ性格と SP で計算した値と一致する", () => {
+    const store = createInMemoryStore();
+    const { party } = runImportPartyFromText(
+      { text: exampleInTextDescription(), name: "メインパ" },
+      { storeIO: store.io },
+    );
+
+    const stats = realStatsOf(resolvePokemon(party.members[0]!));
+
+    const statsLine = exampleInTextDescription()
+      .split("\n")
+      .find((line) => /^\d/.test(line))!;
+    const writtenStats = statsLine
+      .split("-")
+      .map((stat) => Number.parseInt(stat, 10));
+    expect(writtenStats).toEqual([
+      stats.hp,
+      stats.atk,
+      stats.def,
+      stats.spa,
+      stats.spd,
+      stats.spe,
+    ]);
+  });
+
+  it("例の技は、すべてそのポケモンが覚える技である", () => {
+    const store = createInMemoryStore();
+    const { party } = runImportPartyFromText(
+      { text: exampleInTextDescription(), name: "メインパ" },
+      { storeIO: store.io },
+    );
+    const member = party.members[0]!;
+    const learnable = learnsetProvider.getMoveIds(
+      pokemonNameResolver.toEnglish(member.name)!,
+    );
+
+    const unlearnable = member.moves!.filter(
+      (move) => !learnable.has(toDataId(moveNameResolver.toEnglish(move)!)),
+    );
+
+    expect(unlearnable).toEqual([]);
   });
 });

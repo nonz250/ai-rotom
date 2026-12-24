@@ -23,6 +23,7 @@ import {
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
   mapPokesolResultToPartyMember,
@@ -72,7 +73,7 @@ const inputSchema = {
       message: `ポケソルテキストは ${MAX_POKESOL_TEXT_LENGTH} 文字以下で指定してください。`,
     })
     .describe(
-      "ポケソルテキスト。1 匹あたり 3〜6 行 (ポケモン名[@持ち物] / テラスタイプ行 省略可 / 特性 / 能力補正 / 実数値(SP) 省略可 / 技 省略可)。複数匹は空行で区切る。",
+      `ポケソルテキスト。1 匹あたり 3〜6 行 (ポケモン名[@持ち物] / テラスタイプ行 省略可 / 特性 / 能力補正 / 実数値(SP) 省略可 / 技 省略可)。複数匹は空行で区切る。SP が 0 のステータスには括弧を付けない。技名の数字と英字は全角で書く。例:\n${POKESOL_TEXT_EXAMPLE}`,
     ),
   name: z
     .string()
