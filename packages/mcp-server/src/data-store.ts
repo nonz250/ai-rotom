@@ -201,7 +201,6 @@ export const getPokemonEntry = indexById(championsPokemon);
 export const getMoveEntry = indexById(championsMoves);
 export const getNatureEntry = indexById(championsNatures);
 
-/** メガシンカ後の姿の ID。 */
 export const megaPokemonIds: ReadonlySet<PokemonId> = new Set(
   championsItems.flatMap((item) => (getMega(item.id) ?? []).map((mega) => mega.megaPokemonId)),
 );
