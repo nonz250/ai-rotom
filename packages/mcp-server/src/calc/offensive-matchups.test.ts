@@ -148,29 +148,25 @@ describe("createOffensiveMatchups", () => {
     expect(multiplierAgainst(aqua, ["Fire"])).toBe(DOUBLE);
   });
 
-  it("1 つの関数で続けて調べても、どの特性でも、すべての攻撃技の倍率が計算機の値と一致する", () => {
+  describe("1 つの関数で、すべての特性を続けて調べる", () => {
     const offensiveMatchups = createOffensiveMatchups();
-    const defenders = championsTypes.map(({ id }) => ({
-      ...battlePokemon("Garchomp", "Run-Away"),
-      types: [id],
-    }));
+    const defenderBase = battlePokemon("Garchomp", "Run-Away");
+    const defenders = championsTypes.map(({ id }) => ({ ...defenderBase, types: [id] }));
 
-    const mismatches = championsAbilities.flatMap(({ id: abilityId, nameJa }) => {
+    it.each(championsAbilities)("$nameJa のすべての攻撃技の倍率が、計算機の値と一致する", ({ id: abilityId }) => {
       const attacker = battlePokemon("Snorlax", abilityId);
       const matchups = offensiveMatchups("Snorlax", abilityId, attackingMoveIds);
-      return attackingMoveIds
-        .filter((moveId, index) =>
-          defenders.some(
-            (defender) =>
-              multiplierAgainst(matchups[index], defender.types) !==
-              calculateTypeEffectiveness({ moveId, attacker, defender }),
-          ),
-        )
-        .map((moveId) => `${nameJa}: ${moveId}`);
-    });
 
-    expect(championsAbilities.length).toBeGreaterThan(0);
-    expect(mismatches).toEqual([]);
+      const mismatches = attackingMoveIds.filter((moveId, index) =>
+        defenders.some(
+          (defender) =>
+            multiplierAgainst(matchups[index], defender.types) !==
+            calculateTypeEffectiveness({ moveId, attacker, defender }),
+        ),
+      );
+
+      expect(mismatches).toEqual([]);
+    });
   });
 
   it("変化技は相性の倍率を持たないので、例外にする", () => {
