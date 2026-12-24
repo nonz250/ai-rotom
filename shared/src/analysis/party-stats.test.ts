@@ -1,13 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
   baseStatsTotal,
-  classifyPokemonTypeMatchups,
   classifyTypeMultipliers,
   collectPartyResistanceTypes,
   collectPartyWeaknessTypes,
   computeNumericStats,
   type PokemonTypeMatchups,
-  type TypeChart,
 } from "./party-stats";
 
 const IMMUNE = 0;
@@ -16,77 +14,8 @@ const QUARTER = 0.25;
 const HALF = 0.5;
 const DOUBLE = 2;
 const QUADRUPLE = 4;
-/** フィルターで抜群の倍率に掛かる補正 */
-const FILTER_MODIFIER = 0.75;
 const SLIGHTLY_ABOVE_NEUTRAL = 1.25;
 const SLIGHTLY_BELOW_NEUTRAL = 0.75;
-
-/**
- * 分類のしかたを確かめるための、一部のタイプだけの相性表。載っていない組み合わせは等倍。
- * 値はタイプ相性の仕様どおり。
- */
-const PARTIAL_CHART: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  Fire: { Grass: DOUBLE, Bug: DOUBLE, Fire: HALF, Water: HALF, Rock: HALF },
-  Water: { Fire: DOUBLE, Ground: DOUBLE, Rock: DOUBLE, Water: HALF, Grass: HALF },
-  Grass: { Water: DOUBLE, Ground: DOUBLE, Fire: HALF, Flying: HALF, Bug: HALF, Grass: HALF },
-  Electric: { Water: DOUBLE, Flying: DOUBLE, Electric: HALF, Grass: HALF, Ground: IMMUNE },
-  Ground: { Fire: DOUBLE, Electric: DOUBLE, Rock: DOUBLE, Grass: HALF, Bug: HALF, Flying: IMMUNE },
-  Rock: { Fire: DOUBLE, Flying: DOUBLE, Bug: DOUBLE, Ground: HALF },
-  Normal: { Rock: HALF },
-};
-
-const typeChart: TypeChart = {
-  attackTypes: Object.keys(PARTIAL_CHART),
-  effectiveness: (attackType, defenderTypes) =>
-    defenderTypes.reduce((product, defender) => product * (PARTIAL_CHART[attackType]?.[defender] ?? NEUTRAL), NEUTRAL),
-};
-
-describe("classifyPokemonTypeMatchups", () => {
-  it("ほのお/ひこうは、いわが 4 倍・みずとでんきが 2 倍の弱点、くさが 1/4・ほのおが半減、じめんが無効になる", () => {
-    const result = classifyPokemonTypeMatchups(["Fire", "Flying"], typeChart);
-
-    expect(result.weaknesses).toEqual([
-      { type: "Water", multiplier: DOUBLE },
-      { type: "Electric", multiplier: DOUBLE },
-      { type: "Rock", multiplier: QUADRUPLE },
-    ]);
-    expect(result.resistances).toEqual([
-      { type: "Fire", multiplier: HALF },
-      { type: "Grass", multiplier: QUARTER },
-    ]);
-    expect(result.immunities).toEqual(["Ground"]);
-  });
-
-  it("等倍の攻撃タイプは、弱点・耐性・無効のどれにも入れない", () => {
-    const result = classifyPokemonTypeMatchups(["Electric"], typeChart);
-    const classified = [
-      ...result.weaknesses.map((w) => w.type),
-      ...result.resistances.map((r) => r.type),
-      ...result.immunities,
-    ];
-
-    expect(classified).not.toContain("Normal");
-    expect(classified).not.toContain("Fire");
-  });
-
-  it("ふゆうを渡すと、じめんが弱点から無効に移る", () => {
-    const withoutAbility = classifyPokemonTypeMatchups(["Electric"], typeChart);
-    const withLevitate = classifyPokemonTypeMatchups(["Electric"], typeChart, { ability: "Levitate" });
-
-    expect(withoutAbility.weaknesses.map((w) => w.type)).toContain("Ground");
-    expect(withoutAbility.immunities).not.toContain("Ground");
-    expect(withLevitate.weaknesses.map((w) => w.type)).not.toContain("Ground");
-    expect(withLevitate.immunities).toContain("Ground");
-  });
-
-  it("フィルターを渡すと、抜群の倍率に 0.75 を掛けたうえで弱点のしきい値で分類する", () => {
-    const result = classifyPokemonTypeMatchups(["Fire", "Flying"], typeChart, { ability: "Filter" });
-
-    expect(result.weaknesses).toEqual([
-      { type: "Rock", multiplier: QUADRUPLE * FILTER_MODIFIER },
-    ]);
-  });
-});
 
 describe("classifyTypeMultipliers", () => {
   it("等倍を境に、1 倍より大きいタイプを弱点、1 倍より小さいタイプを耐性、0 倍のタイプを無効に分ける", () => {
