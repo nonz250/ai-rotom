@@ -5,6 +5,7 @@ import {
   abilityNameResolver,
   findPokemonName,
   itemNameResolver,
+  resolveMoveName,
   resolvePokemonName,
 } from "./name-resolvers";
 
@@ -131,5 +132,28 @@ describe("findPokemonName", () => {
     expect(findPokemonName("ガブリアス")).toBe("Garchomp");
     expect(findPokemonName("Garchomp")).toBe("Garchomp");
     expect(findPokemonName("ガブリヤス")).toBeUndefined();
+  });
+});
+
+describe("resolveMoveName", () => {
+  it.each([
+    ["じしん", "Earthquake"],
+    ["Earthquake", "Earthquake"],
+    ["１０まんボルト", "Thunderbolt"],
+    ["10まんボルト", "Thunderbolt"],
+  ])("日本語名でも英語名でも、全角でも半角でも引ける (%s)", (name, expected) => {
+    expect(resolveMoveName(name)).toBe(expected);
+  });
+
+  it("名前を打ち間違えると、似た名前を添えてエラーにする", () => {
+    expect(() => resolveMoveName("じしんx")).toThrow(
+      /^技「じしんx」が見つかりません。 もしかして: .*じしん/,
+    );
+  });
+
+  it("似た名前がなければ、候補を付けずにエラーにする", () => {
+    expect(() => resolveMoveName("zzzzzzzzzzzz")).toThrow(
+      new UserFacingError("技「zzzzzzzzzzzz」が見つかりません。"),
+    );
   });
 });

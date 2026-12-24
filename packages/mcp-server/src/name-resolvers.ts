@@ -28,6 +28,7 @@ export const itemNameResolver = new NameResolver(toNameEntries(itemsData));
 export const moveNameResolver = new NameResolver(toNameEntries(movesData));
 
 export const POKEMON_LABEL = "ポケモン";
+export const MOVE_LABEL = "技";
 
 function findEnglishName(resolver: NameResolver, name: string): string | undefined {
   return resolver.toEnglish(name) ?? (resolver.hasEnglishName(name) ? name : undefined);
@@ -52,4 +53,8 @@ export function findPokemonName(name: string): string | undefined {
 
 export function resolvePokemonName(name: string, label: string = POKEMON_LABEL): string {
   return resolveEnglishName(pokemonNameResolver, name, label);
+}
+
+export function resolveMoveName(name: string, label: string = MOVE_LABEL): string {
+  return resolveEnglishName(moveNameResolver, name, label);
 }

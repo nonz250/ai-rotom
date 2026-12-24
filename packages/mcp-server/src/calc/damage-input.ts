@@ -28,6 +28,7 @@ import type { ConditionsInput, NameResolver, PokemonInput } from "@ai-rotom/shar
 import {
   abilityNameResolver,
   itemNameResolver,
+  MOVE_LABEL,
   moveNameResolver,
   natureNameResolver,
   POKEMON_LABEL,
@@ -85,7 +86,6 @@ function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]
   return undefined;
 }
 
-const MOVE_LABEL = "技";
 const NATURE_LABEL = "性格";
 const ABILITY_LABEL = "特性";
 const ITEM_LABEL = "持ち物";
@@ -132,11 +132,6 @@ function resolveName<T extends string>(
     throw unsupportedError(label, name);
   }
   return { englishName, id };
-}
-
-/** 技名を ai-rotom のデータの英語名に解決する。計算エンジンが持つかは見ない。 */
-export function resolveMoveName(name: string): string {
-  return resolveEnglishName(moveNameResolver, name, MOVE_LABEL);
 }
 
 export function resolveMove(name: string): { englishName: string; id: MoveId } {

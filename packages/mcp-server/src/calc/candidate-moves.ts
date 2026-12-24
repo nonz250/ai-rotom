@@ -1,5 +1,5 @@
 import { learnsetProvider, toDataId } from "../data-store.js";
-import { resolveMoveName } from "./damage-input.js";
+import { resolveMoveName } from "../name-resolvers.js";
 
 /**
  * ポケモンが使う候補技の ID 一覧を返す。

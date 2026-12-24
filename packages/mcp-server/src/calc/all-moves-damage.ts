@@ -3,7 +3,8 @@ import { UserFacingError } from "@ai-rotom/shared";
 import type { AllMovesCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import { learnsetProvider, movesById, toDataId } from "../data-store.js";
 import type { MoveEntry } from "../data-store.js";
-import { resolveConditions, resolveMove, resolveMoveName, resolvePokemon } from "./damage-input.js";
+import { resolveMoveName } from "../name-resolvers.js";
+import { resolveConditions, resolveMove, resolvePokemon } from "./damage-input.js";
 import { calculateMoveDamage, isDamageTakenOrStockpileMove } from "./move-damage.js";
 
 const NO_DAMAGE = 0;

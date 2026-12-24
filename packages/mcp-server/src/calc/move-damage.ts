@@ -23,12 +23,11 @@ import {
 import type { DamageCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../data-store.js";
 import { movesById, toDataId } from "../data-store.js";
-import { moveNameResolver, pokemonNameResolver } from "../name-resolvers.js";
+import { moveNameResolver, pokemonNameResolver, resolveMoveName } from "../name-resolvers.js";
 import {
   assertValidPokemonInput,
   resolveConditions,
   resolveMove,
-  resolveMoveName,
   resolvePokemon,
 } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";

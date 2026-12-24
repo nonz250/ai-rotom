@@ -14,8 +14,9 @@ import { NameResolver } from "@ai-rotom/shared";
 import {
   abilityNameResolver,
   itemNameResolver,
-  moveNameResolver,
+  MOVE_LABEL,
   natureNameResolver,
+  resolveMoveName,
   resolvePokemonName,
 } from "../../name-resolvers.js";
 import {
@@ -135,7 +136,7 @@ function validateMemberNames(member: PartyMember, blockNumber: number): void {
   }
   if (member.moves !== undefined) {
     for (const move of member.moves) {
-      assertKnownName(moveNameResolver, move, "技", blockNumber);
+      resolveMoveName(move, `ブロック ${blockNumber}: ${MOVE_LABEL}`);
     }
   }
 }
