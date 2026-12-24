@@ -5,7 +5,7 @@ import {
   championsPokemon,
   toDataId,
 } from "../../data-store.js";
-import { abilityNameResolver } from "../../name-resolvers.js";
+import { resolveAbilityName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -36,28 +36,10 @@ export interface SearchPokemonByAbilityOutput {
   pokemon: AbilitySearchResultPokemon[];
 }
 
-/**
- * 特性名を英語に解決する。日本語名・英語名どちらも受け付ける。
- */
-function resolveAbilityNameEn(input: string): string {
-  const fromJa = abilityNameResolver.toEnglish(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (abilityNameResolver.hasEnglishName(input)) {
-    return input;
-  }
-
-  const suggestions = abilityNameResolver.suggestSimilar(input);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`特性「${input}」が見つかりません。${suggestionMessage}`);
-}
-
 export function registerSearchByAbilityTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveAbilityNameEn(args.abilityName);
+      const englishName = resolveAbilityName(args.abilityName);
       const abilityId = toDataId(englishName);
       const abilityEntry = abilitiesById.get(abilityId);
 

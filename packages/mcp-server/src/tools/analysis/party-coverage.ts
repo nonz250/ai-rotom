@@ -24,7 +24,7 @@ import {
 } from "../../data-store.js";
 import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchup.js";
 import {
-  abilityNameResolver,
+  findAbilityName,
   pokemonNameResolver,
   resolveMoveName,
   resolvePokemonName,
@@ -180,25 +180,6 @@ function resolveAttackingMoveIds(
 }
 
 /**
- * 日本語・英語のどちらの名前でも英語名に解決する。
- * 未知の名前は undefined を返し、呼び出し側で silent ignore する。
- *
- * 未知の特性文字列でエラーにしないのは、party_coverage が
- * 「構築入力を緩く受け取る」UX を取っているため。
- * 未知の特性は単に override なし扱いとする。
- */
-function resolveOptionalName(
-  resolver: typeof abilityNameResolver,
-  name: string | undefined,
-): string | undefined {
-  if (name === undefined) return undefined;
-  const english = resolver.toEnglish(name);
-  if (english !== undefined) return english;
-  if (resolver.hasEnglishName(name)) return name;
-  return undefined;
-}
-
-/**
  * ポケモン名を pokemon.json のエントリに解決する。
  */
 function resolvePokemonEntry(name: string): PokemonEntry {
@@ -343,7 +324,9 @@ export function analyzePartyCoverage(
     const entry = resolvePokemonEntry(member.name);
     const explicitMoves = movesMap.get(entry.id);
     const rawAttackingMoves = resolveAttackingMoveIds(entry, explicitMoves);
-    const ability = resolveOptionalName(abilityNameResolver, member.ability);
+    // 構築の入力を緩く受けるため、知らない特性はエラーにせず無視する。
+    const ability =
+      member.ability === undefined ? undefined : findAbilityName(member.ability);
 
     const attackingMoves: PrecomputedAttackingMove[] = [];
     for (const move of rawAttackingMoves) {

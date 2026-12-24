@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import { naturesById, toDataId } from "../../data-store.js";
-import { natureNameResolver } from "../../name-resolvers.js";
+import { resolveNatureName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -25,28 +25,10 @@ export interface NatureInfoOutput {
   minus: string | null;
 }
 
-/**
- * 性格名を英語に解決する。日本語名・英語名どちらでも受け付ける。
- */
-function resolveNatureNameEn(input: string): string {
-  const fromJa = natureNameResolver.toEnglish(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-  if (natureNameResolver.hasEnglishName(input)) {
-    return input;
-  }
-
-  const suggestions = natureNameResolver.suggestSimilar(input);
-  const suggestionMessage =
-    suggestions.length > 0 ? ` もしかして: ${suggestions.join(", ")}` : "";
-  throw new UserFacingError(`性格「${input}」が見つかりません。${suggestionMessage}`);
-}
-
 export function registerNatureInfoTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const englishName = resolveNatureNameEn(args.name);
+      const englishName = resolveNatureName(args.name);
       const entry = naturesById.get(toDataId(englishName));
 
       if (entry === undefined) {

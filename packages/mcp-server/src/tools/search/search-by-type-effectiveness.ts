@@ -4,11 +4,11 @@ import { toTypeId, typeEffectiveness, type TypeId } from "../../calc/type-matchu
 import {
   championsLearnsets,
   championsPokemon,
-  championsTypes,
   movesById,
   type MoveCategory,
   type PokemonEntry,
 } from "../../data-store.js";
+import { resolveTypeName } from "../../name-resolvers.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** 半減以下（=0.5 倍以下）判定のしきい値 */
@@ -72,29 +72,6 @@ export interface SearchByTypeEffectivenessOutput {
   pokemon: TypeEffectivenessSearchResultPokemon[];
 }
 
-/**
- * タイプ名（日本語 or 英語）を英語名に解決する。
- * 見つからない場合はエラーをスローする。
- */
-function resolveTypeNameEn(input: string): string {
-  // 日本語名 (例: "ほのお") で引く
-  for (const entry of championsTypes) {
-    if (entry.nameJa === input) {
-      return entry.name;
-    }
-  }
-
-  // 英語名 (大文字小文字無視)
-  const normalized = input.toLowerCase();
-  for (const entry of championsTypes) {
-    if (entry.id === normalized) {
-      return entry.name;
-    }
-  }
-
-  throw new UserFacingError(`タイプ「${input}」が見つかりません。`);
-}
-
 function calcDefensiveMultiplier(
   attackType: TypeId,
   defenderTypes: readonly string[],
@@ -142,19 +119,19 @@ export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
 
       const resistsTypeEn
         = args.resistsType !== undefined
-          ? toTypeId(resolveTypeNameEn(args.resistsType))
+          ? toTypeId(resolveTypeName(args.resistsType))
           : null;
       const immuneToTypeEn
         = args.immuneToType !== undefined
-          ? toTypeId(resolveTypeNameEn(args.immuneToType))
+          ? toTypeId(resolveTypeName(args.immuneToType))
           : null;
       const weakToTypeEn
         = args.weakToType !== undefined
-          ? toTypeId(resolveTypeNameEn(args.weakToType))
+          ? toTypeId(resolveTypeName(args.weakToType))
           : null;
       const hasAttackingTypeEn
         = args.hasAttackingType !== undefined
-          ? resolveTypeNameEn(args.hasAttackingType)
+          ? resolveTypeName(args.hasAttackingType)
           : null;
 
       const matched: TypeEffectivenessSearchResultPokemon[] = [];

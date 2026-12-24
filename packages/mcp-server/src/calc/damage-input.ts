@@ -26,14 +26,20 @@ import type {
 import { calculateStatValue, MIN_CURRENT_HP, UserFacingError } from "@ai-rotom/shared";
 import type { ConditionsInput, NameResolver, PokemonInput } from "@ai-rotom/shared";
 import {
+  ABILITY_LABEL,
   abilityNameResolver,
+  ITEM_LABEL,
   itemNameResolver,
   MOVE_LABEL,
   moveNameResolver,
+  NATURE_LABEL,
   natureNameResolver,
   POKEMON_LABEL,
   pokemonNameResolver,
+  resolveAbilityName,
   resolveEnglishName,
+  resolveItemName,
+  resolveNatureName,
   resolvePokemonName,
 } from "../name-resolvers.js";
 import { championsConditions, pokemonById, toDataId, type BaseStats } from "../data-store.js";
@@ -85,10 +91,6 @@ function findCatalogId(kind: CatalogKind, names: readonly (string | undefined)[]
   }
   return undefined;
 }
-
-const NATURE_LABEL = "性格";
-const ABILITY_LABEL = "特性";
-const ITEM_LABEL = "持ち物";
 
 function unsupportedError(label: string, name: string): UserFacingError {
   const retryMessage = label === MOVE_LABEL ? "この技を除いて呼び出してください。" : "";
@@ -220,12 +222,12 @@ function assertCurrentHpInRange(input: PokemonInput, maxHp: number): void {
  */
 export function assertValidPokemonInput(input: PokemonInput): void {
   const englishName = resolvePokemonName(input.name);
-  resolveEnglishName(natureNameResolver, input.nature ?? DEFAULT_NATURE, NATURE_LABEL);
+  resolveNatureName(input.nature ?? DEFAULT_NATURE);
   if (input.ability !== undefined) {
-    resolveEnglishName(abilityNameResolver, input.ability, ABILITY_LABEL);
+    resolveAbilityName(input.ability);
   }
   if (input.item !== undefined) {
-    resolveEnglishName(itemNameResolver, input.item, ITEM_LABEL);
+    resolveItemName(input.item);
   }
   resolveStatus(input.status);
   const entry = pokemonById.get(toDataId(englishName));

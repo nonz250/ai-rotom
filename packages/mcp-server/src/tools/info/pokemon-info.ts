@@ -4,6 +4,7 @@ import { nameInputSchema } from "@ai-rotom/shared";
 import {
   abilityNameResolver,
   resolvePokemonName,
+  resolveTypeName,
 } from "../../name-resolvers.js";
 import {
   championsLearnsets,
@@ -28,59 +29,6 @@ const GET_POKEMON_INFO_DESCRIPTION =
 const SEARCH_POKEMON_TOOL_NAME = "search_pokemon";
 const SEARCH_POKEMON_DESCRIPTION =
   "ポケモンチャンピオンズに登場するポケモンを検索する。タイプや種族値の条件で絞り込める。パーティ構築で特定の条件を満たすポケモンを探すときに使用する。";
-
-/**
- * タイプ名の日本語→英語マッピング。
- * pokemon.json に登場するタイプのみ。
- */
-const TYPE_NAME_JA_TO_EN: ReadonlyMap<string, string> = new Map([
-  ["ノーマル", "Normal"],
-  ["くさ", "Grass"],
-  ["ほのお", "Fire"],
-  ["みず", "Water"],
-  ["でんき", "Electric"],
-  ["こおり", "Ice"],
-  ["ひこう", "Flying"],
-  ["むし", "Bug"],
-  ["どく", "Poison"],
-  ["じめん", "Ground"],
-  ["いわ", "Rock"],
-  ["かくとう", "Fighting"],
-  ["エスパー", "Psychic"],
-  ["ゴースト", "Ghost"],
-  ["ドラゴン", "Dragon"],
-  ["あく", "Dark"],
-  ["はがね", "Steel"],
-  ["フェアリー", "Fairy"],
-]);
-
-/** 英語タイプ名のセット（大文字小文字を無視した検索用） */
-const VALID_TYPE_NAMES_EN: ReadonlySet<string> = new Set(
-  [...TYPE_NAME_JA_TO_EN.values()].map((name) => name.toLowerCase()),
-);
-
-/**
- * タイプ名を英語に正規化する。日本語名・英語名どちらでも受け付ける。
- */
-function resolveTypeName(input: string): string | undefined {
-  // 日本語名の場合
-  const fromJa = TYPE_NAME_JA_TO_EN.get(input);
-  if (fromJa !== undefined) {
-    return fromJa;
-  }
-
-  // 英語名の場合（大文字小文字を無視）
-  if (VALID_TYPE_NAMES_EN.has(input.toLowerCase())) {
-    // 正しい大文字小文字のタイプ名を返す
-    for (const [, en] of TYPE_NAME_JA_TO_EN) {
-      if (en.toLowerCase() === input.toLowerCase()) {
-        return en;
-      }
-    }
-  }
-
-  return undefined;
-}
 
 /**
  * 種族値の合計を計算する。
@@ -218,14 +166,8 @@ export function registerPokemonInfoTools(server: McpServer): void {
       try {
         const limit = args.limit ?? DEFAULT_SEARCH_LIMIT;
 
-        // タイプ名を英語に解決
-        let typeFilterEn: string | undefined;
-        if (args.type !== undefined) {
-          typeFilterEn = resolveTypeName(args.type);
-          if (typeFilterEn === undefined) {
-            throw new UserFacingError(`タイプ「${args.type}」が見つかりません。`);
-          }
-        }
+        const typeFilterEn =
+          args.type === undefined ? undefined : resolveTypeName(args.type);
 
         const results: SearchPokemonResult[] = [];
         let total = 0;
