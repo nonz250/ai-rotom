@@ -101,7 +101,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 - 対面での先後判定 (素早さ比較込み) → analyze_matchup
 
 ### 対策候補 (「○○の対策は？」「○○に勝てるポケモンは？」等)
-- 相手の弱点タイプを get_pokemon_summary の defenses で確認する
+- 相手の弱点タイプを get_pokemon_summary の defenses で確認する。相手の特性がわかっていれば ability を指定する
 - 弱点タイプの攻撃技を覚えるポケモンを search_pokemon_by_type_effectiveness で検索する。タイプは 1 回に 1 つしか指定できないので、弱点が複数あればタイプごとに呼ぶ。相手の主力技のタイプを半減以下で受けるポケモンも同じツールで探せる
 - 候補ごとに analyze_matchup を呼び、双方向のダメ計・素早さ・先制技を取得する。相手の技構成がわかっていれば moves を指定する
 - どの候補を検討するか、受けて倒すのか上から倒すのかといった判断は AI が行う
@@ -115,6 +115,8 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 
 - 計算・対面分析系ツール (calculate_damage_single / calculate_damage_all_moves / calculate_damage_party_matchup / analyze_damage_range / analyze_matchup / analyze_selection) を呼ぶ前に、攻撃側・防御側の ability / item を確認してから指定すること。
 - 省略時の挙動: ability はそのポケモンの 1 つ目の特性が自動設定され、item は持ち物なし扱いとなる。そのためこだわり系・半減きのみ・ちからのハチマキ 等が反映されず、実戦想定の build と乖離した結果になる。
+- 弱点を調べるツール (analyze_party_weakness / compare_parties / get_pokemon_summary) は、ability を省略したときの扱いがダメージ計算と違う。特性が 1 つしかないポケモンはその特性で判定し、2 つ以上あるポケモンは特性の補正を入れずに、結果の ability を null にして注意書きを付ける。ability が null のポケモンの弱点と耐性は、特性によって変わることがある。
+- 弱点を調べるツールの倍率には、持ち物・天候・フィールド・攻撃側の特性と、マルチスケイルのように攻撃のタイプ以外の条件で決まる特性の効果を含めない。これらの効果はダメージ計算のツールで確かめる。
 - 正確な計算のためには ability / item を明示的に指定することを強く推奨する。
 - 一方で、育成データ (evs・nature) が不明な場合は省略してよい (デフォルト値で計算)。
 `.trim();

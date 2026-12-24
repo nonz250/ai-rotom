@@ -126,7 +126,7 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 | ツール | 概要 |
 |---|---|
 | `get_pokemon_info` | ポケモンの基本情報（種族値・タイプ・特性） |
-| `get_pokemon_summary` | ポケモンの総合プロファイル（防御相性・覚える技の集計・実数値） |
+| `get_pokemon_summary` | ポケモンの総合プロファイル（特性を反映した防御相性・覚える技の集計・実数値） |
 | `get_move_info` | 技の情報（タイプ・分類・威力・命中・優先度・対象の範囲・性質） |
 | `get_nature_info` | 性格の plus/minus |
 | `get_type_info` | タイプ相性（攻撃時・受け時） |
@@ -157,10 +157,10 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 | ツール | 概要 |
 |---|---|
 | `analyze_matchup` | 2 体対面分析 |
-| `analyze_party_weakness` | パーティ弱点分析 |
+| `analyze_party_weakness` | 特性を反映したパーティ弱点分析 |
 | `analyze_party_coverage` | パーティ攻撃カバレッジ分析 |
 | `analyze_selection` | 6v6 選出判断一括分析 |
-| `compare_parties` | 2 つのパーティの統計差分（メンバー・タイプ・弱点・カバレッジ・素早さ・種族値合計） |
+| `compare_parties` | 2 つのパーティの統計差分（メンバー・タイプ・特性を反映した弱点と耐性・カバレッジ・素早さ・種族値合計） |
 
 ### パーティ永続化
 

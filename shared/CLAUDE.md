@@ -9,7 +9,7 @@
 
 ## 既存の計算を使う
 
-ツールが返す実数値は、mcp-server の `src/calc/damage-input.ts` の `resolvePokemon` で新しい計算機から出す。素早さの比較は `compareSpeed` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。タイプ相性は、mcp-server の `src/calc/type-matchup.ts` で新しい計算機から出す。`classifyPokemonTypeMatchups` などタイプ相性を使う shared の分析は、計算機を import できないので `TypeChart` を引数で受け、ツールが `type-matchup.ts` の `typeChart` を渡す。ダメ計は shared に書かず、mcp-server の `src/calc/` から新しい計算機で計算する。
+ツールが返す実数値は、mcp-server の `src/calc/damage-input.ts` の `resolvePokemon` で新しい計算機から出す。素早さの比較は `compareSpeed` にまとめてある。ツールで同じ計算が要るときは書き起こさずにこれを使う。結果がずれると、ツールごとに数値が食い違う。タイプ相性は、mcp-server の `src/calc/type-matchup.ts` で新しい計算機から出す。特性を反映した弱点と耐性は、`src/calc/defensive-matchups.ts` で出す。shared は計算機を import できないので、`classifyTypeMultipliers` などの分析は計算済みの倍率を引数で受ける。特性の効果を判定する表を shared に書かない。計算機と食い違うためである。ダメ計は shared に書かず、mcp-server の `src/calc/` から新しい計算機で計算する。
 
 ## 名前は NameResolver で照合する
 

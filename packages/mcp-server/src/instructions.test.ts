@@ -161,6 +161,25 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("推奨");
   });
 
+  it("弱点を調べるツールは、ability を省略したときの扱いがダメージ計算と違うと案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("扱いがダメージ計算と違う"));
+
+    for (const toolName of ["analyze_party_weakness", "compare_parties", "get_pokemon_summary"]) {
+      expect(line).toContain(toolName);
+    }
+    expect(line).toContain("特性が 1 つしかないポケモンはその特性で判定し");
+    expect(line).toContain("2 つ以上あるポケモンは特性の補正を入れずに");
+    expect(line).toContain("ability を null にして注意書きを付ける");
+  });
+
+  it("弱点を調べるツールの倍率に含めない効果を案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 弱点を調べるツールの倍率には"));
+
+    expect(line).toContain("持ち物・天候・フィールド・攻撃側の特性");
+    expect(line).toContain("マルチスケイル");
+    expect(line).toContain("含めない");
+  });
+
   it("no longer lists ability in the list of omissible fields", () => {
     // 旧表現「evs・nature・ability 等を省略してよい」から ability を外し、
     // evs / nature のみ省略許容であることを保証する。
@@ -185,6 +204,7 @@ describe("SERVER_INSTRUCTIONS", () => {
     );
 
     expect(section).toContain("get_pokemon_summary");
+    expect(section).toContain("相手の特性がわかっていれば ability を指定する");
     expect(section).toContain("search_pokemon_by_type_effectiveness");
     expect(section).toContain("analyze_matchup");
   });
