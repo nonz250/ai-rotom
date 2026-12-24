@@ -40,6 +40,9 @@ const DUAL_TYPE_KEY_SEPARATOR = "/";
 /** `dualTypeCoverage` の `examplePokemon` に収める最大件数 */
 const MAX_EXAMPLE_POKEMON = 3;
 
+/** 日本語名で、ポケモンの名前とフォルムの名前を区切る文字 */
+const FORM_NAME_OPENING = "(";
+
 /**
  * 抜群ラインのしきい値。
  * この値「ちょうど」までは uncovered 扱い、「これを超える」と covered 扱い。
@@ -172,12 +175,25 @@ function normalizeMovesMap(
   return result;
 }
 
+function moveRepeatedFormsToEnd(pokemon: readonly PokemonEntry[]): PokemonEntry[] {
+  const seenNames = new Set<string>();
+  const firstForms: PokemonEntry[] = [];
+  const repeatedForms: PokemonEntry[] = [];
+  for (const entry of pokemon) {
+    const [nameWithoutForm] = entry.nameJa.split(FORM_NAME_OPENING);
+    (seenNames.has(nameWithoutForm) ? repeatedForms : firstForms).push(entry);
+    seenNames.add(nameWithoutForm);
+  }
+  return [...firstForms, ...repeatedForms];
+}
+
 /**
  * 実在する複合タイプ（データ内に 1 匹以上存在するタイプ組合せ）の集合を構築する。
  * 対称性解消のため、キーは英名辞書順の 2 タイプを `/` で連結した文字列とする。
  *
  * `examplePokemon` 用の代表ポケモンも同時に収集する:
  * - メガシンカ後の姿は後置する（メガシンカ前と並べて代表を 2 件使わないため）
+ * - 同じポケモンのフォルム違いの 2 匹目からは、別のポケモンを代表から漏らさないように、さらに後ろに置く
  * - 同一優先度内では英名の辞書順で安定化
  * - 先頭 `MAX_EXAMPLE_POKEMON` 件を採用
  */
@@ -210,7 +226,7 @@ function buildRealDualTypeMap(
       }
       return a.name.localeCompare(b.name);
     });
-    const examplePokemon = sorted
+    const examplePokemon = moveRepeatedFormsToEnd(sorted)
       .slice(0, MAX_EXAMPLE_POKEMON)
       .map((entry) => entry.nameJa);
     result.set(key, { types, examplePokemon });

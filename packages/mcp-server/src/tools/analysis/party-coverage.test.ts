@@ -433,6 +433,48 @@ describe("analyze_party_coverage logic", () => {
       expect(dragonGround?.examplePokemon).toContain("ガブリアス");
     });
 
+    describe("examplePokemon に並ぶフォルム違い", () => {
+      const EXAMPLE_LIMIT = 3;
+      const { dualTypeCoverage } = analyzePartyCoverage({ myParty: [{ name: "ガブリアス" }] });
+
+      function examplesOf(...types: [string, string]): string[] | undefined {
+        return dualTypeCoverage.find(
+          ({ defenderTypes }) => defenderTypes.join() === types.join(),
+        )?.examplePokemon;
+      }
+
+      function nameWithoutForm(nameJa: string): string {
+        return nameJa.replace(/\(.*$/, "");
+      }
+
+      it.each<{ types: [string, string]; nameJa: string }>([
+        { types: ["Ghost", "Grass"], nameJa: "ヤバソチャ" },
+        { types: ["Dragon", "Water"], nameJa: "メガオーダイル" },
+        { types: ["Normal", "Psychic"], nameJa: "ヤレユータン" },
+      ])("$types の $nameJa が、別のポケモンのフォルム違いに押し出されない", ({ types, nameJa }) => {
+        expect(examplesOf(...types)).toContain(nameJa);
+      });
+
+      it("ほかに並べるポケモンがいなければ、フォルム違いを 2 匹とも並べる", () => {
+        expect(examplesOf("Ghost", "Water")).toEqual(
+          expect.arrayContaining(["イダイトウ(オス)", "イダイトウ(メス)"]),
+        );
+      });
+
+      it("どの複合タイプでも、別のポケモンが残っているうちはフォルム違いを並べない", () => {
+        for (const { defenderTypes, examplePokemon } of dualTypeCoverage) {
+          const names = championsPokemon
+            .filter(({ types }) => [...types].sort().join() === defenderTypes.join())
+            .map(({ nameJa }) => nameWithoutForm(nameJa));
+
+          expect(examplePokemon).toHaveLength(Math.min(names.length, EXAMPLE_LIMIT));
+          expect(new Set(examplePokemon.map(nameWithoutForm)).size).toBe(
+            Math.min(new Set(names).size, EXAMPLE_LIMIT),
+          );
+        }
+      });
+    });
+
     it("dualTypeUncoveredCount が maxMultiplier<=EFFECTIVE_THRESHOLD の件数と一致する", () => {
       const out = analyzePartyCoverage({
         myParty: [{ name: "ガブリアス" }],
