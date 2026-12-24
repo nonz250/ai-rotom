@@ -19,7 +19,7 @@ const CHARIZARD_Y_NOTICE =
 
 const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
-  "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。";
+  "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions は、1 回の呼び出しで計算するすべての対面に掛かります。";
 const TORKOAL_UNSUPPORTED_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。";
 
@@ -141,6 +141,17 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
     ["フィールドだけを指定した", { terrain: "Grassy" }],
   ])("%sときは、天候が結果に入っていないことを知らせる", (_label, conditions) => {
     expect(noticesOf([TORKOAL], conditions)).toEqual([TORKOAL_NOTICE]);
+  });
+
+  it("違う天候に変えるポケモンが複数いると、どの文でも conditions がすべての対面に掛かることを知らせる", () => {
+    const inputs = [TORKOAL, { name: "バンギラス", ability: "すなおこし" }];
+
+    const notices = noticesOf(inputs);
+
+    expect(notices).toEqual([TORKOAL_NOTICE, expect.stringContaining("weather に Sand を指定")]);
+    expect(notices).toEqual(
+      inputs.map(() => expect.stringContaining("計算するすべての対面に掛かります。")),
+    );
   });
 
   it.each(["Sun", "はれ", "Rain"])("天候に %s を指定すると知らせない", (weather) => {

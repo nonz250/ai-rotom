@@ -78,7 +78,8 @@ function fieldChangeNotices(
   const specified = conditions?.[condition];
   if (specified !== undefined && specified !== "") return [];
   return [
-    `${subject}結果に入っていません。conditions.${condition} に ${value} を指定すると計算に入ります。`,
+    `${subject}結果に入っていません。conditions.${condition} に ${value} を指定すると計算に入ります。`
+      + "conditions は、1 回の呼び出しで計算するすべての対面に掛かります。",
   ];
 }
 
