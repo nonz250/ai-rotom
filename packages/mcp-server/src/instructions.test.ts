@@ -244,6 +244,13 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(section).toContain("ユーザーに確かめ");
   });
 
+  it("技の対象と性質を get_move_info で調べるよう案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.endsWith("→ get_move_info"));
+
+    expect(line).toContain("対象");
+    expect(line).toContain("性質 (接触・音・パンチ 等)");
+  });
+
   it("技の PP を案内しない", () => {
     expect(SERVER_INSTRUCTIONS).not.toContain("PP");
   });
