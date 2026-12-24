@@ -4,6 +4,11 @@ import type { ZodType } from "zod";
 import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  EFFECTIVE_THRESHOLD,
+  registerPartyCoverageTool,
+  type PartyCoverageOutput,
+} from "../analysis/party-coverage.js";
 import { registerDamageCalculationTools } from "../calc/damage-calculation.js";
 import type { PartyStoreIO } from "./party-tools.js";
 import { registerPartyTools } from "./party-tools.js";
@@ -346,5 +351,29 @@ describe("party CRUD tools", () => {
     expect(JSON.stringify(data)).toContain("Mimikyu");
     expect(JSON.stringify(data)).not.toMatch(/Charizard-Mega-Y|Aegislash-Blade|Mimikyu-Busted/);
     expect(store.current()).toEqual(saved);
+  });
+
+  it("load_party の結果の members をそのまま渡すと、保存した技だけで攻撃範囲を調べる", async () => {
+    await handlers.get("save_party")!({
+      name: "じめん技だけ",
+      members: [{ name: "ガブリアス", ability: "さめはだ", moves: ["じしん"] }],
+    });
+    const { party } = parseResult(await handlers.get("load_party")!({ name: "じめん技だけ" })).data as {
+      party: { members: unknown[] };
+    };
+    const analysis = createFakeServer();
+    registerPartyCoverageTool(analysis.server);
+    const { data } = parseResult(
+      await analysis.handlers.get("analyze_party_coverage")!({ myParty: party.members }),
+    );
+    const { attackingTypes, coverage } = data as unknown as PartyCoverageOutput;
+
+    expect(attackingTypes.map(({ type }) => type)).toEqual(["Ground"]);
+    expect(
+      coverage
+        .filter(({ maxMultiplier }) => maxMultiplier > EFFECTIVE_THRESHOLD)
+        .map(({ defenderType }) => defenderType)
+        .sort(),
+    ).toEqual(["Electric", "Fire", "Poison", "Rock", "Steel"]);
   });
 });

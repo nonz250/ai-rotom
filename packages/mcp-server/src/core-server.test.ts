@@ -190,6 +190,38 @@ describe("createCoreServer のポケモンごとの技指定", () => {
   });
 });
 
+const MEMBER_MOVES_ARGUMENTS: [string, string, Record<string, unknown>][] = [
+  ["analyze_party_coverage", "myParty", {}],
+  ["compare_parties", "partyA", { partyB: [DEFENDER] }],
+  ["compare_parties", "partyB", { partyA: [ATTACKER] }],
+];
+
+describe("createCoreServer の攻撃範囲を調べるメンバーの技", () => {
+  it.each(MEMBER_MOVES_ARGUMENTS)("%s の %s は 1 匹あたり 4 個までの技を受け付ける", async (tool, field, rest) => {
+    const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER);
+    const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves }] });
+    expect(outcome.isError).toBe(false);
+  });
+
+  it.each(MEMBER_MOVES_ARGUMENTS)("%s の %s は 5 個以上の技を入力検証で拒否する", async (tool, field, rest) => {
+    const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER + 1);
+    const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves }] });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it.each(MEMBER_MOVES_ARGUMENTS)("%s の %s の技名は最大文字数まで入力検証を通る", async (tool, field, rest) => {
+    const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves: [NAME_AT_LIMIT] }] });
+    expect(outcome.text).not.toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it.each(MEMBER_MOVES_ARGUMENTS)("%s の %s の技名は最大文字数を超えると入力検証で拒否する", async (tool, field, rest) => {
+    const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves: [NAME_OVER_LIMIT] }] });
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+});
+
 const FULL_BUILD_STATS = { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 };
 const NEUTRAL_BOOSTS = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 

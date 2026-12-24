@@ -234,7 +234,7 @@ describe("comparePartiesAnalysis", () => {
       });
 
       expect(textsAfterResult).toEqual([
-        "注意\n- partyA のカビゴン、partyB のカビゴンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
+        "注意\n- partyA のカビゴン、partyB のカビゴンは特性が 2 つ以上あり、指定がないため、弱点・耐性・カバレッジに特性の補正を入れていません。ability を指定すると反映します。",
         TOOL_RESPONSE_HINT_TEXT,
       ]);
     });
@@ -253,7 +253,8 @@ describe("comparePartiesAnalysis", () => {
     it("説明に、特性を省いたときの扱いと、倍率に含めない効果を書く", () => {
       expect(description).toContain("特性が 1 つしかないポケモンはその特性で判定する");
       expect(description).toContain("partyB.members の ability を null にして注意書きで知らせる");
-      expect(description).toContain("持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("弱点と耐性の倍率には、持ち物・天候・フィールド・攻撃側の特性");
+      expect(description).toContain("カバレッジの倍率には、技のタイプを変える特性やきもったまのような攻撃側の特性");
       expect(description).toContain("マルチスケイル");
     });
   });
@@ -274,6 +275,63 @@ describe("comparePartiesAnalysis", () => {
       // ガブリアスの learnset にはかみなりパンチ等があり、electric で flying 抜群を取れるため、
       // ここでは neither に必ず何かが含まれるとは主張しない。
       expect(Array.isArray(out.differences.coverage.neither)).toBe(true);
+    });
+  });
+
+  describe("技と特性を反映したカバレッジ", () => {
+    it("メンバーに指定した技だけで比べ、技を指定したことを moveSource に返す", () => {
+      const out = comparePartiesAnalysis({
+        partyA: [{ ...GARCHOMP, moves: ["じしん"] }],
+        partyB: [{ ...GARCHOMP, moves: ["げきりん"] }],
+      });
+
+      expect(out.differences.coverage.partyAOnly).toEqual(["Electric", "Fire", "Poison", "Rock", "Steel"]);
+      expect(out.differences.coverage.partyBOnly).toEqual(["Dragon"]);
+      expect(out.differences.coverage.both).toEqual([]);
+      expect(out.partyA.members[0].moveSource).toBe("specified");
+      expect(out.partyB.members[0].moveSource).toBe("specified");
+    });
+
+    it("同じ技でも、うるおいボイスの側だけがみず技の抜群を取る", () => {
+      const primarina = { name: "アシレーヌ", moves: ["ハイパーボイス"] };
+      const out = comparePartiesAnalysis({
+        partyA: [{ ...primarina, ability: "うるおいボイス" }],
+        partyB: [{ ...primarina, ability: "げきりゅう" }],
+      });
+
+      expect(out.differences.coverage.partyAOnly).toEqual(["Fire", "Ground", "Rock"]);
+      expect(out.differences.coverage.partyBOnly).toEqual([]);
+    });
+
+    it.each([
+      ["省略する", undefined],
+      ["空にする", []],
+    ])("技を%sと、覚える攻撃技すべてで比べる", (_label, moves) => {
+      const out = comparePartiesAnalysis({
+        partyA: [{ ...GARCHOMP, moves }],
+        partyB: [{ ...GARCHOMP, moves: ["じしん"] }],
+      });
+
+      expect(out.partyA.members[0].moveSource).toBe("learnset");
+      expect(out.differences.coverage.partyAOnly).toContain("Dragon");
+      expect(out.differences.coverage.partyBOnly).toEqual([]);
+    });
+
+    it.each([
+      { key: "partyA", args: { partyA: [{ ...GARCHOMP, moves: ["じしそ"] }], partyB: [PIKACHU] } },
+      { key: "partyB", args: { partyA: [PIKACHU], partyB: [{ ...GARCHOMP, moves: ["じしそ"] }] } },
+    ])("$key だけに存在しない技があっても、似た名前の候補を付けてエラーにする", async ({ args }) => {
+      const { isError, text } = await callTool(args);
+
+      expect(isError).toBe(true);
+      expect(text).toContain("技「じしそ」が見つかりません");
+      expect(text).toContain("じしん");
+    });
+
+    it("説明で、メンバーの moves を指定できることを案内する", () => {
+      expect(description).toContain("カバレッジは、各メンバーの moves に指定した技だけで調べる");
+      expect(description).toContain("partyA.members と partyB.members の moveSource に返す");
+      expect(description).not.toContain("moves は指定できない");
     });
   });
 

@@ -15,6 +15,7 @@
 - 引数全体の要素数は `core-server.ts` の `MAX_TOOL_INPUT_ELEMENTS` で SDK が先に打ち切る。これより大きな正当な入力を持つツールを足すなら、値を見直す
 - ダメージの計算にだけ効くポケモンの状態は `damagePokemonSchema` と `pokemonWithMovesSchema` で受け、ダメージを計算しないツールの `pokemonSchema` に足さない。受け付けると、指定が結果に反映されたと AI が誤解する
 - 行動順は `turnOrder` の入力でだけ決め、素早さから決めない。ツールの素早さは対戦中の補正を掛ける前の実数値なので、実際の行動順と合わないことがある
+- 攻撃範囲を調べるツールのポケモンは、技の指定だけを足した `coveragePokemonSchema` で受ける。`pokemonWithMovesSchema` で受けると、攻撃範囲に関わらない状態の指定まで反映されたと AI が誤解する
 - 技構成を省略すると習得技すべてを計算するツールは、`MovesRequirement` を受けて `assertMovesSpecified` を呼ぶ。リモート版では moves が必須になる
 
 ## 処理
@@ -24,18 +25,19 @@
 - 新しい計算機で全技を比べるときは `calc/all-moves-damage.ts` の `calculateAllMoveDamages` を使う。候補にする技と、結果から外す技をツールごとに決めると、ツールによって並ぶ技がずれる
 - 新しい計算機でタイプ相性を出すときは `calc/type-matchup.ts` を使う。ツールごとに計算機のタイプ表を引くと、複合タイプの倍率の掛け方やタイプのない技の扱いがツールによってずれる
 - ポケモンの弱点と耐性を出すときは `calc/defensive-matchups.ts` を使い、説明に `describeDefensiveMatchups` の文を足す。ツールごとに書くと、省略された特性の扱いと弱点の基準がずれる
-- 省略された特性を 1 つに決めるときは `calc/assumed-ability.ts` の `assumedAbility` を使う。`resolvePokemon` が返す特性は 1 つ目で補ってあるので、弱点の判定に使わない
+- 技の攻撃範囲を出すときは `calc/offensive-matchups.ts` を使い、説明に `OFFENSIVE_MATCHUPS_DESCRIPTION` を足す。`calc/type-matchup.ts` はタイプだけの相性なので、フリーズドライのような技の仕様や、技のタイプを変える特性が反映されず、ダメージ計算と食い違う
+- 省略された特性を 1 つに決めるときは `calc/assumed-ability.ts` の `assumedAbility` を使う。`resolvePokemon` が返す特性は 1 つ目で補ってあるので、弱点と攻撃範囲の判定に使わない
 - 新しい計算機で計算するツールの説明には、`calc/damage-assumptions.ts` の前提の文を足す。ツールごとに書き写すと、前提を変えたときにツールによって説明がずれる
-- 入力の名前は `name-resolvers.ts` の `resolve*Id` で解決する。ツールごとに書くと、受け付ける名前と、見つからないときのエラーがツールによってずれる。`findAbilityId` は見つからないと `undefined` を返すだけで、似た名前の候補を出さないので、知らない名前を無視して続けるツールでだけ使う
+- 入力の名前は `name-resolvers.ts` の `resolve*Id` で解決する。ツールごとに書くと、受け付ける名前と、見つからないときのエラーがツールによってずれる
 - ツールから他のツールの `register*Tool` を呼ばない。共通の処理が要るなら shared に出す
 
 ## 応答
 
 - 成功は `withHint` で返す。末尾に次のツール呼び出しを促す文面を足すためで、エラーには付けない
 - ダメージを計算するツールは、`damageNotices` の結果を `withNotices` で返す。メガシンカ前の計算であることや、天候が入っていないことを知らせないと、AI が前提を誤解する
-- 覚える技から攻撃範囲を出すツールは、`calc/coverage-notices.ts` の注意書きを `withNotices` で返す。覚える技のデータがないポケモンがいることを知らせないと、AI がどのタイプにも抜群を取れないと誤解する
+- 攻撃範囲を出すツールは、`calc/coverage-notices.ts` の注意書きを `withNotices` で返す。覚える技のデータがないポケモンがいることを知らせないと、AI がどのタイプにも抜群を取れないと誤解する
 - 覚える技からダメージ計算の候補や先制技を出すツールも、`calc/coverage-notices.ts` の注意書きを返す。覚える技のデータがないポケモンは、ダメージも先制技も空になるので、知らせないと AI がダメージを与えられないと誤解する
-- 弱点と耐性を出すツールは、`calc/defensive-matchups.ts` の `unadjustedAbilityNotices` の結果を `withNotices` で返す。特性の補正を入れていないことを知らせないと、AI がタイプ相性だけの倍率を特性込みと誤解する
+- 弱点と耐性や、技の攻撃範囲を出すツールは、`calc/assumed-ability.ts` の `unadjustedAbilityNotices` の結果を `withNotices` で返す。特性の補正を入れていないことを知らせないと、AI がタイプ相性だけの倍率を特性込みと誤解する
 - エラーは `toErrorResponse` で返し、`isError` を自前で書かない
 - AI クライアントに見せてよい文面は `UserFacingError` で投げる。それ以外の例外は固定の文面に置き換わる
 - 複数技のダメ計は `summarizeMoveDamages` で要約する。乱数の配列を全技ぶん返すと AI のコンテキストを圧迫するので、乱数の内訳は単発のダメ計でだけ返す

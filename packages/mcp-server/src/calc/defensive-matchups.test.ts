@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
-import { defensiveMatchups, describeDefensiveMatchups, unadjustedAbilityNotices } from "./defensive-matchups";
+import { defensiveMatchups, describeDefensiveMatchups } from "./defensive-matchups";
 
 const HALF = 0.5;
 const DOUBLE = 2;
@@ -88,23 +88,5 @@ describe("describeDefensiveMatchups", () => {
     expect(describeDefensiveMatchups("ability")).toContain(
       "フェアリーオーラは場の全員のフェアリー技を強めるので、この特性のポケモンが受けるフェアリーの倍率にも含める。",
     );
-  });
-});
-
-describe("unadjustedAbilityNotices", () => {
-  it("補正を入れていないポケモンを、1 行にまとめて知らせる", () => {
-    expect(unadjustedAbilityNotices(["カビゴン", "ガブリアス"])).toEqual([
-      "カビゴン、ガブリアスは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。",
-    ]);
-  });
-
-  it("同じ呼び名は 1 回だけ書く", () => {
-    const [notice] = unadjustedAbilityNotices(["カビゴン", "カビゴン"]);
-
-    expect(notice).toMatch(/^カビゴンは特性が/);
-  });
-
-  it("全員の特性が決まっていれば知らせない", () => {
-    expect(unadjustedAbilityNotices([])).toEqual([]);
   });
 });

@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { TYPE_NAMES } from "@ai-rotom/shared";
-import { championsTypes } from "../../data-store";
 import { registerTypeInfoTool, type TypeInfoOutput } from "./type-info";
 
 const POKEMON_TYPE_COUNT = 18;
@@ -39,11 +37,6 @@ async function getTypeInfo(type: string): Promise<TypeInfoOutput> {
 }
 
 describe("get_type_info", () => {
-  it("shared の TYPE_NAMES は、計算エンジンの 18 タイプと同じになる", () => {
-    expect(championsTypes).toHaveLength(POKEMON_TYPE_COUNT);
-    expect([...TYPE_NAMES].sort()).toEqual(championsTypes.map((type) => type.name).sort());
-  });
-
   describe("名前の解決", () => {
     it.each(["みず", "Water", "water", "WATER"])("%s をみずタイプとして返す", async (input) => {
       const info = await getTypeInfo(input);
