@@ -19,7 +19,7 @@ import {
   type SpeedComparison,
 } from "@ai-rotom/shared";
 import { movesById } from "../../data-store.js";
-import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
+import { moveNameResolver } from "../../name-resolvers.js";
 import { calculateAllMoveDamages, resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
@@ -27,6 +27,7 @@ import {
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { explicitMovesFor, resolveMovesMap } from "../../calc/specified-moves.js";
 import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
@@ -159,26 +160,6 @@ export function bestDamageEstimate(
   };
 }
 
-/** ポケモンごとの候補技を、ポケモンの ID で引けるようにする。知らない技は先にエラーにする。 */
-function resolveMovesMap(
-  moves: Record<string, string[]> | undefined,
-): Map<PokemonId, string[]> {
-  const result = new Map<PokemonId, string[]>();
-  for (const [pokemonName, moveList] of Object.entries(moves ?? {})) {
-    resolveSpecifiedMoveIds(moveList);
-    result.set(resolvePokemonId(pokemonName, "moves に指定したポケモン"), moveList);
-  }
-  return result;
-}
-
-function explicitMovesFor(
-  pokemonId: PokemonId,
-  movesMap: Map<PokemonId, string[]>,
-): string[] | undefined {
-  const moves = movesMap.get(pokemonId);
-  return moves !== undefined && moves.length > 0 ? moves : undefined;
-}
-
 export function calculateDamageForMatchup(
   attacker: PokemonInput,
   defender: PokemonInput,
@@ -201,7 +182,7 @@ export function registerSelectionAnalysisTool(
 ): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const movesMap = resolveMovesMap(args.moves);
+      const movesMap = resolveMovesMap(args.moves, "moves に指定したポケモン");
 
       // battleFormat (トップレベル) を conditions に詰め直してダメ計に伝える。
       // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。
