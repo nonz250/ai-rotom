@@ -353,7 +353,7 @@ const WEATHER_ALIASES: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * ai-rotom のデータの天候の日本語名から英語名を引く。get_condition_info が返す名前には、
+ * ai-rotom のデータの天候の日本語名から英語名を引く。データの日本語名には、
  * 計算エンジンの日本語名と違うものがある。はれ は計算エンジンでは にほんばれ になる。
  */
 const WEATHER_ENGLISH_BY_JAPANESE: ReadonlyMap<string, string> = new Map(

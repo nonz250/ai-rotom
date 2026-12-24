@@ -57,11 +57,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });
 
-  it("documents that some abilities are not reflected in damage calculation", () => {
-    // 計算エンジンが一部特性に未対応であることと、get_ability_info での確認を促す
-    // 注記が instructions に存在することを固定化する。
-    expect(SERVER_INSTRUCTIONS).toContain("計算エンジンが未対応");
-    expect(SERVER_INSTRUCTIONS).toContain("get_ability_info");
+  it("計算エンジンが未対応の特性を指定すると、ダメージ計算がエラーになると案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("計算エンジンが未対応の特性"));
+
+    expect(line).toContain("エラーを返します");
+    expect(line).toContain("通常特性での結果であることをユーザーに伝えて");
+    expect(SERVER_INSTRUCTIONS).not.toContain("ダメージ計算結果に効果が反映されません");
   });
 
   it("documents that item effects after being hit are not part of a single damage calculation", () => {
@@ -106,7 +107,6 @@ describe("SERVER_INSTRUCTIONS", () => {
     // 従来作との差異が出得る項目はツールで事実確認させるという設計意図を固定化する。
     expect(SERVER_INSTRUCTIONS).toContain("get_pokemon_info");
     expect(SERVER_INSTRUCTIONS).toContain("get_move_info");
-    expect(SERVER_INSTRUCTIONS).toContain("get_ability_info");
     expect(SERVER_INSTRUCTIONS).toContain("事実確認");
   });
 
@@ -245,6 +245,38 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("calculate_damage_all_moves");
   });
 
+  it("効果の説明はツールで取得できないので、記憶で断定せずユーザーに確かめるよう案内する", () => {
+    const sectionStart = SERVER_INSTRUCTIONS.indexOf("### その他の事実確認");
+    expect(sectionStart).toBeGreaterThanOrEqual(0);
+    const section = SERVER_INSTRUCTIONS.slice(
+      sectionStart,
+      SERVER_INSTRUCTIONS.indexOf("\n## ", sectionStart),
+    );
+
+    expect(section).toContain("本サーバーのツールでは取得できません");
+    expect(section).toContain("記憶で断定せず");
+    expect(section).toContain("ユーザーに確かめ");
+  });
+
+  it("メガストーンとポケモンの対応の一覧は取得できないが、注意書きが示すメガシンカ後の名前は使うよう案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.includes("本サーバーのツールでは取得できません"));
+
+    expect(line).toContain("メガストーンとポケモンの対応の一覧");
+    expect(line).toContain("記憶で断定せず、ユーザーに確かめてください");
+    expect(line).toContain("注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
+  });
+
+  it("技の対象と性質を get_move_info で調べるよう案内する", () => {
+    const line = SERVER_INSTRUCTIONS.split("\n").find((l) => l.endsWith("→ get_move_info"));
+
+    expect(line).toContain("対象");
+    expect(line).toContain("性質 (接触・音・パンチ 等)");
+  });
+
+  it("技の PP を案内しない", () => {
+    expect(SERVER_INSTRUCTIONS).not.toContain("PP");
+  });
+
   it("guides AI to propose purpose-driven SP allocation instead of 32-max-out", () => {
     // ポケチャンの SP 仕様 (1 SP 単位 / 合計 66) を活かして、
     // 目的駆動の SP 振り提案 (ブッパではなく刻み) を AI に促す方針を固定化する。
@@ -297,6 +329,15 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("### 素早さ (S ライン)");
     expect(SERVER_INSTRUCTIONS).toContain("list_speed_tiers");
     expect(SERVER_INSTRUCTIONS).toContain("calculate_stats");
+  });
+
+  it("list_speed_tiers でスカーフ込みの比較ができるとは案内しない", () => {
+    const lines = SERVER_INSTRUCTIONS.split("\n").filter((line) => line.includes("list_speed_tiers"));
+
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).not.toContain("スカーフ");
+    }
   });
 
   it("guides the interactive party registration workflow", () => {

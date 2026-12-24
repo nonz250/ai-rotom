@@ -92,7 +92,7 @@ const pokemonFields = {
   boosts: boostsSchema
     .optional()
     .describe("ランク補正 (-6〜+6 の整数)。省略時は全 0。いかく・ちからをつける等の変動を表現する。"),
-  status: nameInputSchema.optional().describe("状態異常"),
+  status: nameInputSchema.optional().describe("状態異常（brn, psn, tox, par, slp, frz）"),
   currentHp: z
     .number()
     .int()

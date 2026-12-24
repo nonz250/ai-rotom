@@ -8,7 +8,10 @@ import { UserFacingError } from "@ai-rotom/shared";
 
 const TOOL_NAME = "get_move_info";
 const TOOL_DESCRIPTION =
-  "ポケモンの技の詳細情報（タイプ・威力・命中率・分類・優先度・効果説明）を取得する。対戦で使う技の仕様を確認したいときに使用する。ポケモンチャンピオンズ対応。";
+  "ポケモンの技の詳細情報（タイプ・分類・威力・命中率・優先度・対象・性質）を取得する。対戦で使う技の仕様を確認したいときに使用する。"
+  + "攻撃技の basePower が 0 のときは、威力が条件で決まる技、固定ダメージの技、受けたダメージや HP でダメージが決まる技、一撃必殺の技のどれかで、ダメージが無いという意味ではない。0 でなくても、しおふきやアシストパワーのように条件で威力が変わる技があり、変わるかどうかは返さない。"
+  + "連続技の basePower は 1 発分の威力で、トリプルアクセルのように 1 発ごとに威力が上がる技では 1 発目の威力になる。連続技かどうかと攻撃の回数は返さない。"
+  + "ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
   name: nameInputSchema.describe("技名（日本語 or 英語）"),
@@ -26,13 +29,9 @@ export interface MoveInfoOutput {
   category: MoveCategory;
   basePower: number | null;
   accuracy: number | true;
-  pp: number;
   priority: number;
   target: string;
   flags: string[];
-  descJa: string | null;
-  descEn: string;
-  shortDescEn: string;
 }
 
 /**
@@ -84,13 +83,9 @@ export function registerMoveInfoTool(server: McpServer): void {
         category: entry.category,
         basePower: normalizeBasePower(entry.category, entry.basePower),
         accuracy: entry.accuracy,
-        pp: entry.pp,
         priority: entry.priority,
         target: entry.target,
         flags: [...entry.flags],
-        descJa: null,
-        descEn: entry.desc,
-        shortDescEn: entry.shortDesc,
       };
 
       return withHint({ type: "text" as const, text: JSON.stringify(output) });

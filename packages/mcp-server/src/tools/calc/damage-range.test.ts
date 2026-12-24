@@ -136,7 +136,7 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect(output.nHitKo).toBe(1);
   });
 
-  it("天候は get_condition_info が返す日本語名でも、英語名と同じ天候として計算する", async () => {
+  it("天候は ai-rotom のデータの日本語名でも、英語名と同じ天候として計算する", async () => {
     const damageWithWeather = async (weather?: string) =>
       (
         await analyze({

@@ -1,11 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MOVES_OPTIONAL, type MovesRequirement } from "./moves-requirement.js";
-import { registerAbilityInfoTool } from "./tools/info/ability-info.js";
 import { registerComparePartiesTool } from "./tools/analysis/compare-parties.js";
-import { registerConditionInfoTool } from "./tools/info/condition-info.js";
 import { registerDamageCalculationTools } from "./tools/calc/damage-calculation.js";
 import { registerDamageRangeTool } from "./tools/calc/damage-range.js";
-import { registerItemInfoTool } from "./tools/info/item-info.js";
 import { registerLearnsetTool } from "./tools/info/learnset.js";
 import { registerMatchupTool } from "./tools/analysis/matchup.js";
 import { registerMoveInfoTool } from "./tools/info/move-info.js";
@@ -49,12 +46,9 @@ export function createCoreServer(
     },
   );
 
-  registerAbilityInfoTool(server);
   registerComparePartiesTool(server);
-  registerConditionInfoTool(server);
   registerDamageCalculationTools(server, movesRequirement);
   registerDamageRangeTool(server);
-  registerItemInfoTool(server);
   registerLearnsetTool(server);
   registerMatchupTool(server, movesRequirement);
   registerMoveInfoTool(server);
