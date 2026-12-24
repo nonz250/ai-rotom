@@ -13,12 +13,10 @@ const READABLE_MOVE_NAMES: ReadonlySet<string> = new Set(
 
 const MOVES_RULE = `技は、日本語名を半角の ${MOVE_SEPARATOR} で区切って 1 行に ${MAX_MOVES_PER_MEMBER} つまで書きます。技名の数字と英字は全角で、空白は半角で書きます。`;
 
-/** 文章の中で最初に読めなかった部分。 */
 export type UnreadPart =
   | { kind: "nature" | "stats" | "moves"; line: string }
   | { kind: "afterMoves"; lines: string[] };
 
-/** ポケモン名、特性、能力補正の行がそろわず、解析を始められなかった文章を説明する。 */
 export function describeUnreadHeading(firstLine: string): string {
   return `「${firstLine}」で始まる文章から、ポケモン名、特性、能力補正の行を、例の順に読み取れません。名前は日本語名で書き、@ と : と空白は半角で書きます。`;
 }

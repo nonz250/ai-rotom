@@ -48,7 +48,6 @@ function createFakeServer(): {
   return { server: fake as unknown as McpServer, handlers };
 }
 
-/** AI に見せるツールの説明と、text の説明を取り出す。 */
 function toolDescriptions(): { tool: string; text: string } {
   let descriptions: { tool: string; text: string } | undefined;
   const fake = {
@@ -64,12 +63,10 @@ function toolDescriptions(): { tool: string; text: string } {
   return descriptions!;
 }
 
-/** ツールの text の説明にある、例の文章を取り出す。 */
 function exampleInTextDescription(): string {
   return toolDescriptions().text.split("例:\n")[1]!;
 }
 
-/** instructions の「例:」の下に続く、字下げした文章を取り出す。 */
 function exampleInInstructions(): string {
   return PARTY_STORAGE_INSTRUCTIONS.split("\n例:\n")[1]!.split("\n\n")[0]!;
 }

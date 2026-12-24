@@ -164,7 +164,7 @@ export const PARTY_STORAGE_INSTRUCTIONS = `
 ${indentLines(POKESOL_TEXT_EXAMPLE)}
 
 - SP が 0 のステータスには括弧を付けない。
-- 技名の数字と英字は全角で書く (例: １０まんボルト)。
+- 技名の数字と英字は、１０まんボルトのように全角で書く。
 - 実数値が不明な場合は calculate_stats を呼んで補完する (パーサー仕様上、実数値行は省略可能だが、ユーザー確認用に含めることを推奨)。
 - 複数匹の場合は空行区切りで並べる。
 - ユーザー確認後 import_party_from_text(text, name, memo) を呼ぶ。

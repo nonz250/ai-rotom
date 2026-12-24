@@ -52,7 +52,6 @@ function rebuildStat(actual: number | null, sp: number): string {
   return sp === 0 ? `${actual}` : `${actual}(${sp})`;
 }
 
-/** 解析の結果から、ライブラリが読んだ行を空白なしで組み立て直す。 */
 function rebuildLines(
   result: PokesolTextParseReult,
   hasTerastalLine: boolean,
@@ -95,7 +94,8 @@ function findUnreadPart(
   result: PokesolTextParseReult,
 ): UnreadPart | null {
   // 値が空のテラスタイプの行は、解析の結果では行がないときと区別できない。
-  const hasTerastalLine = lines[1]?.startsWith(TERASTAL_LABEL) ?? false;
+  const [, lineAfterName] = lines;
+  const hasTerastalLine = lineAfterName?.startsWith(TERASTAL_LABEL) ?? false;
   const { front, stats, moves } = rebuildLines(result, hasTerastalLine);
   const readLines = [...front, ...stats, ...moves];
 
@@ -123,9 +123,8 @@ function findUnreadPart(
 
 /**
  * 複数ポケモンのポケソルテキストを一括パースする。
- * 読めない部分が 1 つでもあれば、全員分の説明を 1 つのエラーにまとめて throw する
- * (部分成功は許容しない)。最初の 1 匹で止めると、同じ書き間違いが続く文章を
- * 1 匹ずつしか直せない。
+ * 読めない部分が 1 つでもあれば、全員分の説明を 1 つのエラーにまとめて throw する。
+ * 最初の 1 匹で止めると、同じ書き間違いが続く文章を 1 匹ずつしか直せない。
  */
 export function parsePokesolTextMultiple(
   text: string,
