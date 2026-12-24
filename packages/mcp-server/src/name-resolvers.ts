@@ -47,6 +47,17 @@ function notFoundError(
   return new UserFacingError(`${label}「${name}」が見つかりません。${suggestionMessage}`);
 }
 
+/** フォルムを省いた名前から、フォルムまで書いた名前を並べる。 */
+function formNamesOf(name: string): string[] {
+  const normalizedName = normalizeName(name).trim();
+  if (normalizedName === "") return [];
+  return championsPokemon.flatMap((entry) => {
+    if (normalizeName(entry.nameJa).startsWith(`${normalizedName}(`)) return [entry.nameJa];
+    if (normalizeName(entry.name).startsWith(`${normalizedName} (`)) return [entry.name];
+    return [];
+  });
+}
+
 export interface PokemonReference {
   id: PokemonId;
   /** ばけのかわが剥がれた状態を指す名前だったか。 */
@@ -61,6 +72,12 @@ export function resolvePokemonReference(
   const normalizedName = normalizeName(name);
   const id = pokemonNameResolver.findId(name) ?? LEGACY_POKEMON_IDS.get(normalizedName);
   if (id === undefined) {
+    const formNames = formNamesOf(name);
+    if (formNames.length > 0) {
+      throw new UserFacingError(
+        `${label}「${name}」はフォルムを省いた名前です。次の名前で指定してください: ${formNames.join(", ")}`,
+      );
+    }
     throw notFoundError(pokemonNameResolver, name, label);
   }
   return { id, isDisguiseBroken: DISGUISE_BROKEN_NAMES.has(normalizedName) };

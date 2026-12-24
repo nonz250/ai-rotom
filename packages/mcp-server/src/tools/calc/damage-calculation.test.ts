@@ -320,6 +320,41 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
 describe("calculate_damage_single の計算できない入力", () => {
   it.each([
+    ["ギルガルド", ["ギルガルド(シールドフォルム)", "ギルガルド(ブレードフォルム)"]],
+    ["イダイトウ", ["イダイトウ(オス)", "イダイトウ(メス)"]],
+  ])("フォルムを省いた %s は、片方に決めて計算せず、選べる名前をエラーで返す", async (name, formNames) => {
+    const handler = captureHandler("calculate_damage_single");
+    const opponent = { name: "カビゴン" };
+
+    for (const pokemon of [
+      { attacker: { name }, defender: opponent },
+      { attacker: opponent, defender: { name } },
+    ]) {
+      const res = await handler({ ...pokemon, moveName: "じしん" });
+
+      expect(res.isError).toBe(true);
+      expect(res.content).toHaveLength(1);
+      for (const formName of formNames) {
+        expect(res.content[0].text).toContain(formName);
+      }
+    }
+  });
+
+  it("イッカネズミは 3 びきかぞくとして計算し、4 ひきかぞくと取り違えない", async () => {
+    const lowKick = async (name: string) => {
+      const res = await captureHandler("calculate_damage_single")({
+        attacker: { name: "カイリキー" },
+        defender: { name },
+        moveName: "けたぐり",
+      });
+      return JSON.parse(res.content[0].text);
+    };
+
+    expect((await lowKick("イッカネズミ")).defender).toBe("Maushold");
+    expect((await lowKick("イッカネズミ(4ひきかぞく)")).defender).toBe("Maushold (Family of Four)");
+  });
+
+  it.each([
     [{ moveName: "カウンター" }, "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
     [{ moveName: "たいあたり" }, "技「たいあたり」が見つかりません。"],
     [{ moveName: "つるぎのまい" }, "技「つるぎのまい」は変化技のためダメージを計算できません。"],
