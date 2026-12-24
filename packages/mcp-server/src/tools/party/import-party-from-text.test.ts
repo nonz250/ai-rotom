@@ -860,6 +860,19 @@ describe("読めない部分がある文章", () => {
   });
 
   it.each([
+    { scenario: "技の行がない", lines: [] },
+    { scenario: "実数値の行で終わる", lines: ["185-200-115-90-105-154"] },
+    { scenario: "読めない実数値の行で終わる", lines: ["185-200-115-90-105-154(0)"] },
+  ])("$scenario ポケモンの後ろに空行がなければ、空行を入れるよう案内する", async ({ lines }) => {
+    const error = await importError(
+      `${garchompWith(...lines)}\nギャラドス @ たべのこし\n特性: いかく\n能力補正: ようき`,
+    );
+
+    expect(error).toContain("「ギャラドス @ たべのこし」の前に空行がありません");
+    expect(error).not.toContain("を技として読めません");
+  });
+
+  it.each([
     {
       scenario: "英語の書式で書いた",
       text: `Garchomp @ Choice Scarf

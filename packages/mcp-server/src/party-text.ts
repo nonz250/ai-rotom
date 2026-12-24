@@ -26,6 +26,7 @@ export function splitPokesolTextBlocks(text: string): string[] {
 
 const COMMENT_MARK = "//";
 const TERASTAL_LABEL = "テラスタイプ";
+const ITEM_MARK = "@";
 const EMPTY_NATURE_LINE = "能力補正:";
 
 /**
@@ -85,7 +86,7 @@ function rebuildLines(
   const { pokemonName, itemName, actualValue, evs, moveNames } = result;
   const [ability, ...previousAbilities] = result.abilityNames;
   const front = [
-    itemName === null ? `${pokemonName}` : `${pokemonName}@${itemName}`,
+    itemName === null ? `${pokemonName}` : `${pokemonName}${ITEM_MARK}${itemName}`,
     ...(hasTerastalLine
       ? [`${TERASTAL_LABEL}:${result.terastalName ?? ""}`]
       : []),
@@ -155,7 +156,9 @@ function findUnreadPart(
   if (isAfterMoves) {
     return { kind: "afterMoves", lines: lines.slice(unreadIndex) };
   }
-  return { kind: "moves", line };
+  return line.normalize("NFKC").includes(ITEM_MARK)
+    ? { kind: "nextPokemon", line }
+    : { kind: "moves", line };
 }
 
 /**
@@ -172,7 +175,7 @@ function findUnreadParts(
   if (part === null) {
     return [];
   }
-  if (part.kind === "moves" || part.kind === "afterMoves") {
+  if (part.kind !== "nature" && part.kind !== "stats") {
     return [part];
   }
   // 能力補正の行は省略できないので、除かずに値だけを空にする。

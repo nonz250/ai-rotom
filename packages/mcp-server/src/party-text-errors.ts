@@ -14,7 +14,7 @@ const READABLE_MOVE_NAMES: ReadonlySet<string> = new Set(
 const MOVES_RULE = `技は、日本語名を半角の ${MOVE_SEPARATOR} で区切って 1 行に ${MAX_MOVES_PER_MEMBER} つまで書きます。技名の数字と英字は全角で、空白は半角で書きます。`;
 
 export type UnreadPart =
-  | { kind: "nature" | "stats" | "moves"; line: string }
+  | { kind: "nature" | "stats" | "moves" | "nextPokemon"; line: string }
   | { kind: "afterMoves"; lines: string[] };
 
 export function describeUnreadHeading(firstLine: string): string {
@@ -29,6 +29,8 @@ export function describeUnreadPart(part: UnreadPart): string {
       return `「${part.line}」を実数値と SP の行として読めません。HP・攻撃・防御・特攻・特防・素早さの順に、6 つの実数値を半角の - で区切り、能力補正の行の次に書きます。SP は実数値の後ろに半角で (32) のように書き、SP が 0 のステータスには括弧を付けません。`;
     case "moves":
       return describeMovesLine(part.line);
+    case "nextPokemon":
+      return `「${part.line}」の前に空行がありません。次のポケモンの前には空行を入れます。`;
     case "afterMoves":
       return `技の行の後ろにある${part.lines.map((line) => `「${line}」`).join("")}を読めません。技は 1 行にまとめ、次のポケモンの前には空行を入れます。メモは memo に渡します。`;
   }
