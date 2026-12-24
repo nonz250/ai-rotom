@@ -10,9 +10,10 @@ import {
   type MoveCategory,
   type PokemonEntry,
 } from "../../data-store.js";
+import { learnableMovesNotices } from "../../calc/coverage-notices.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { typeEffectiveness } from "../../calc/type-matchup.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 
 /** 4 倍超ダメージ扱いになるしきい値 (弱点) */
 const WEAKNESS_MIN = 1;
@@ -27,7 +28,7 @@ const TOOL_NAME = "get_pokemon_summary";
 const TOOL_DESCRIPTION =
   "ポケモンの総合プロファイル（基本情報・防御相性・覚える技の集計・実数値）を一度に取得する。"
   + "ユーザー発話にポケモン名が出てきて詳細な分析や役割評価が必要な場合は、知識ベースで即答せず、まずこのツールを呼んでデータを引くこと。"
-  + "対戦での役割把握や初期分析に使用する。ポケモンチャンピオンズ対応。";
+  + "対戦での役割把握や初期分析に使用する。覚える技のデータがないポケモンは learnableMoves を 0 件で返し、データがないことを注意書きで知らせる。ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
@@ -225,7 +226,7 @@ export function registerPokemonSummaryTool(server: McpServer): void {
         derivedStats,
       };
 
-      return withHint({ type: "text" as const, text: JSON.stringify(output) });
+      return withNotices(output, learnableMovesNotices(args.name));
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

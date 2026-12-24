@@ -6,6 +6,7 @@ import { registerMatchupTool } from "../tools/analysis/matchup";
 import { registerPartyCoverageTool } from "../tools/analysis/party-coverage";
 import { registerSelectionAnalysisTool } from "../tools/analysis/selection-analysis";
 import { registerDamageCalculationTools } from "../tools/calc/damage-calculation";
+import { registerPokemonSummaryTool } from "../tools/info/pokemon-summary";
 
 const { WITHOUT_LEARNSET } = vi.hoisted(() => ({
   WITHOUT_LEARNSET: new Set(["Garchomp", "Charizard"]),
@@ -44,6 +45,7 @@ const calculateAllMoves = captureHandler("calculate_damage_all_moves", registerD
 const calculatePartyMatchup = captureHandler("calculate_damage_party_matchup", registerDamageCalculationTools);
 const analyzeMatchup = captureHandler("analyze_matchup", registerMatchupTool);
 const analyzeSelection = captureHandler("analyze_selection", registerSelectionAnalysisTool);
+const getPokemonSummary = captureHandler("get_pokemon_summary", registerPokemonSummaryTool);
 
 async function textsAfterResult(handler: ToolHandler, args: unknown): Promise<string[]> {
   const { content, isError } = await handler(args);
@@ -267,5 +269,19 @@ describe("analyze_selection の、覚える技のデータがないポケモン�
     });
 
     expect(notices).toContain(candidateNotice("myParty", "ネイティオ"));
+  });
+});
+
+describe("get_pokemon_summary の、覚える技のデータがないポケモンの注意書き", () => {
+  it("覚える技が 0 件なのは、データがないためだと知らせる", async () => {
+    expect(await textsAfterResult(getPokemonSummary, { name: "Xatu" })).toEqual(
+      noticeText(
+        "- ネイティオは覚える技のデータがないため、learnableMoves を 0 件にしています。技を覚えないという意味ではありません。",
+      ),
+    );
+  });
+
+  it("覚える技のデータがあれば知らせない", async () => {
+    expect(await textsAfterResult(getPokemonSummary, PIKACHU)).toEqual(NO_NOTICE);
   });
 });

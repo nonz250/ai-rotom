@@ -34,6 +34,13 @@ export function priorityMovesNotices(field: string, party: readonly PokemonInput
   );
 }
 
+export function learnableMovesNotices(name: string): string[] {
+  return namesWithoutLearnset([{ name }]).map(
+    (nameJa) =>
+      `${nameJa}は覚える技のデータがないため、learnableMoves を 0 件にしています。技を覚えないという意味ではありません。`,
+  );
+}
+
 export function partyCoverageNotices({
   myParty,
   moves = {},
