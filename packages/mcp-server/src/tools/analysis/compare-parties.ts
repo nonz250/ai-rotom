@@ -17,10 +17,11 @@ import {
   getPokemonEntry,
   type PokemonEntry,
 } from "../../data-store.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
 import { typeChart } from "../../calc/type-matchup.js";
+import { comparisonCoverageNotices } from "../../calc/coverage-notices.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
 const NO_STAT_POINT = 0;
@@ -30,6 +31,7 @@ const TOOL_DESCRIPTION =
   "2 つのパーティ (A / B) の統計差分を比較する。メンバー差分・タイプ分布・弱点/耐性/カバレッジ集合・素早さ分布・種族値合計の構造化データを 1 コールで返す。"
   + " パーティ改修案の比較や入れ替え検討に使用する。優劣判定は行わず、差分データのみを返す (解釈は AI 側の責務)。"
   + " moves は指定できないため、カバレッジ差分は learnset 全攻撃技ベースで評価される。"
+  + " 覚える技のデータがないポケモンはカバレッジに含めず、どちらのパーティのポケモンかを注意書きで知らせる。"
   + " 素早さは性格と素早さの能力ポイントだけで出す実数値で、特性・持ち物・ランク補正は含めない。"
   + "ポケモンチャンピオンズ対応。";
 
@@ -347,7 +349,7 @@ export function registerComparePartiesTool(server: McpServer): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
       const output = comparePartiesAnalysis(args);
-      return withHint({ type: "text" as const, text: JSON.stringify(output) });
+      return withNotices(output, comparisonCoverageNotices(args));
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

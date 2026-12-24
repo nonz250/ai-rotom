@@ -97,6 +97,16 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).not.toContain("メガシンカ");
   });
 
+  it.each(["analyze_party_coverage", "compare_parties"])(
+    "覚える技のデータがないポケモンは、%s の攻撃範囲に含まれないと案内する",
+    (toolName) => {
+      const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
+
+      expect(line).toContain(toolName);
+      expect(line).toContain("攻撃範囲に含まれず、注意書きが付きます");
+    },
+  );
+
   it("declares the session-wide scope as Pokemon Champions", () => {
     // セッション内のポケモン話題全般をポケチャン仕様として扱わせる
     // スコープ宣言が先頭付近に存在することを保証する。

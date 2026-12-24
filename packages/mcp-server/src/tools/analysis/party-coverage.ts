@@ -28,7 +28,8 @@ import {
   resolveMoveId,
   resolvePokemonId,
 } from "../../name-resolvers.js";
-import { toErrorResponse, withHint } from "../../tool-response-hint.js";
+import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
+import { partyCoverageNotices } from "../../calc/coverage-notices.js";
 
 /** 複合タイプを構成するタイプ数 */
 const DUAL_TYPE_COUNT = 2;
@@ -55,6 +56,7 @@ const TOOL_DESCRIPTION =
   + " `uncoveredTypes` は『抜群（>1 倍）を取れる技が 1 つも無い防御タイプ』を列挙する（等倍 1 倍も含む）。抜群倍率の内訳は `coverage[].maxMultiplier` を参照。"
   + " 実在する複合タイプ（データ内に 1 匹以上存在する 2 タイプ組合せ）に対するカバレッジは `dualTypeCoverage` を参照。抜群を取れない複合タイプ数は `dualTypeUncoveredCount`。"
   + " 攻撃側のタイプ変換系特性（Pixilate 等）は単一/複合カバレッジ双方に反映される。"
+  + " 覚える技のデータがないポケモンの技を指定しないと、そのポケモンを攻撃範囲に含めず、注意書きで知らせる。"
   + " ポケモンチャンピオンズ対応。";
 
 const inputSchema = {
@@ -415,7 +417,7 @@ export function registerPartyCoverageTool(server: McpServer): void {
     try {
       const output = analyzePartyCoverage(args);
 
-      return withHint({ type: "text" as const, text: JSON.stringify(output) });
+      return withNotices(output, partyCoverageNotices(args));
     } catch (error: unknown) {
       return toErrorResponse(error);
     }
