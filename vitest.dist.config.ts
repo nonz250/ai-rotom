@@ -6,7 +6,6 @@ const DIST_TEST_TIMEOUT_MS = 30_000;
 export default defineConfig({
   resolve: {
     alias: {
-      "@data": resolve(import.meta.dirname, "data/champions"),
       "@ai-rotom/shared": resolve(import.meta.dirname, "shared/src/index.ts"),
     },
   },
