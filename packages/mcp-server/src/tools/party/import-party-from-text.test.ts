@@ -709,6 +709,11 @@ describe("読めない部分がある文章", () => {
       problem: "を実数値と SP の行として",
     },
     {
+      scenario: "実数値にステータスの記号を付けた",
+      text: garchompWith("H185-A200-B115-C90-D105-S154", FOUR_MOVES),
+      problem: "「H185-A200-B115-C90-D105-S154」を実数値と SP の行として",
+    },
+    {
       scenario: "実数値の後ろに文字がある",
       text: garchompWith("185-200-115-90-105-154 最速", FOUR_MOVES),
       problem: "「185-200-115-90-105-154 最速」を実数値と SP の行として",

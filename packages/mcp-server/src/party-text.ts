@@ -27,8 +27,11 @@ export function splitPokesolTextBlocks(text: string): string[] {
 const COMMENT_MARK = "//";
 const TERASTAL_LABEL = "テラスタイプ";
 
-/** 全角で書いた行も実数値の行として案内するため、NFKC で半角に直してから照合する。 */
-const STATS_LIKE_LINE = /^(?=.*\d)[\d()\s\p{Dash}]+$/u;
+/**
+ * 全角で書いた行も実数値の行として案内するため、NFKC で半角に直してから照合する。
+ * H185-A200 のような書き方も技の誤りとして案内しないように、英字を認める。
+ */
+const STATS_LIKE_LINE = /^(?=.*\d.*\p{Dash})[\dA-Za-z():\s\p{Dash}]+$/u;
 
 /**
  * 解析のライブラリと同じ前処理をして、行に分ける。
