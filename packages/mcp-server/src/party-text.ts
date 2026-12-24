@@ -1,6 +1,12 @@
 import { parse, type PokesolTextParseReult } from "@pokesol/pokesol-text-parser-ts";
 import type { EvsInput, PartyMember } from "@ai-rotom/shared";
 import { UserFacingError } from "@ai-rotom/shared";
+import {
+  buildUnreadableTextMessage,
+  describeUnreadHeading,
+  describeUnreadPart,
+  type UnreadPart,
+} from "./party-text-errors.js";
 
 /** ポケソルテキストで性格を省略した場合のデフォルト。 */
 export const DEFAULT_NATURE_NAME = "まじめ";
@@ -18,26 +24,218 @@ export function splitPokesolTextBlocks(text: string): string[] {
     .filter((block) => block.length > 0);
 }
 
+const COMMENT_MARK = "//";
+const TERASTAL_LABEL = "テラスタイプ";
+const ITEM_MARK = "@";
+const EMPTY_NATURE_LINE = "能力補正:";
+
+/**
+ * 仮名を含む行は、数字がこの個数以上並ぶときだけ実数値の行とみなす。
+ * 技の行の後ろの行はメモのことが多いので、仮名を含まないことも合わせて求める。
+ * 実数値の個数の 6 にすると、書き漏らした行を技の誤りとして案内する。
+ * 3 まで下げると、日付のメモを実数値の行として案内する。
+ */
+const MIN_NUMBERS_IN_STATS_LINE = 4;
+
+const KANA = "\\p{Script=Hiragana}\\p{Script=Katakana}";
+
+/**
+ * 数字の間の文字は、仮名のほかは何でも認める。
+ * 区切りの書き間違いは / や長音記号などさまざまで、記号を挙げると漏れた行を技の誤りとして
+ * 案内してしまう。仮名を認めると、数字の入った技名が並ぶ行も当てはまる。
+ */
+const NUMBER_SEQUENCE = new RegExp(
+  `\\d+(?:[^\\d${KANA}]+\\d+){${MIN_NUMBERS_IN_STATS_LINE - 1}}`,
+  "u",
+);
+
+const NUMBER_WITHOUT_KANA = new RegExp(`^[^${KANA}]*\\d[^${KANA}]*$`, "u");
+
+/**
+ * 10万V のように略した技名。
+ * 漢字を含む行をすべて除くと、見出しやステータス名を付けた実数値の行まで外れる。
+ */
+const ABBREVIATED_MOVE = /\d万/;
+
+function looksLikeStats(line: string, isAfterMoves: boolean): boolean {
+  // 全角の数字も数えるため、NFKC で半角に直す。
+  const normalized = line.normalize("NFKC");
+  if (ABBREVIATED_MOVE.test(normalized)) {
+    return false;
+  }
+  const hasNumberSequence = NUMBER_SEQUENCE.test(normalized);
+  const hasNumberWithoutKana = NUMBER_WITHOUT_KANA.test(normalized);
+  return isAfterMoves
+    ? hasNumberSequence && hasNumberWithoutKana
+    : hasNumberSequence || hasNumberWithoutKana;
+}
+
+/**
+ * 解析のライブラリと同じ前処理をして、行に分ける。
+ * 先に済ませておかないと、ライブラリが読み飛ばすコメントを読み残しと取り違える。
+ */
+function toMeaningfulLines(block: string): string[] {
+  return block
+    .split("\n")
+    .map((line) => line.split(COMMENT_MARK)[0]!.trim())
+    .filter((line) => line.length > 0);
+}
+
+function removeSpaces(text: string): string {
+  return text.replace(/[ \t]/g, "");
+}
+
+function rebuildStat(actual: number | null, sp: number): string {
+  return sp === 0 ? `${actual}` : `${actual}(${sp})`;
+}
+
+function rebuildLines(
+  result: PokesolTextParseReult,
+  hasTerastalLine: boolean,
+): { front: string[]; stats: string[]; moves: string[] } {
+  const { pokemonName, itemName, actualValue, evs, moveNames } = result;
+  const [ability, ...previousAbilities] = result.abilityNames;
+  const front = [
+    itemName === null ? `${pokemonName}` : `${pokemonName}${ITEM_MARK}${itemName}`,
+    ...(hasTerastalLine
+      ? [`${TERASTAL_LABEL}:${result.terastalName ?? ""}`]
+      : []),
+    `特性:${ability ?? ""}${previousAbilities.map((name) => `(${name ?? ""})`).join("")}`,
+    `${EMPTY_NATURE_LINE}${result.natureName ?? ""}`,
+  ];
+  const stats =
+    actualValue.hp === null
+      ? []
+      : [
+          [
+            rebuildStat(actualValue.hp, evs.hp),
+            rebuildStat(actualValue.attack, evs.attack),
+            rebuildStat(actualValue.defense, evs.defense),
+            rebuildStat(actualValue.specialAttack, evs.specialAttack),
+            rebuildStat(actualValue.specialDefense, evs.specialDefense),
+            rebuildStat(actualValue.speed, evs.speed),
+          ].join("-"),
+        ];
+  const moves = moveNames.length === 0 ? [] : [moveNames.join("/")];
+  return { front, stats, moves };
+}
+
+/**
+ * ライブラリが読み残した最初の部分を探す。
+ *
+ * ライブラリは読めない部分に当たると、そこまでの結果を成功として返す。読み残したことも
+ * 読み終えた位置も知らせないので、結果から文章を組み立て直して元の文章と比べる。
+ */
+function findUnreadPart(
+  lines: string[],
+  result: PokesolTextParseReult,
+): UnreadPart | null {
+  // 値が空のテラスタイプの行は、解析の結果では行がないときと区別できない。
+  const [, lineAfterName] = lines;
+  const hasTerastalLine = lineAfterName?.startsWith(TERASTAL_LABEL) ?? false;
+  const { front, stats, moves } = rebuildLines(result, hasTerastalLine);
+  const readLines = [...front, ...stats, ...moves];
+
+  const unreadIndex = lines.findIndex(
+    (line, index) => removeSpaces(line) !== readLines[index],
+  );
+  if (unreadIndex !== -1 && unreadIndex < front.length) {
+    return { kind: "nature", line: lines[unreadIndex]! };
+  }
+
+  const lineAfterFront = lines[front.length];
+  // 全角の数字を長音記号でつないだ行は、ライブラリが技名として最後まで読む。
+  const isStatsReadAsMove =
+    stats.length === 0 &&
+    lineAfterFront !== undefined &&
+    looksLikeStats(lineAfterFront, false);
+  if (isStatsReadAsMove) {
+    return { kind: "stats", line: lineAfterFront };
+  }
+  if (unreadIndex === -1) {
+    return null;
+  }
+
+  const line = lines[unreadIndex]!;
+  // 途中まで実数値として読めた行は、後ろに文字が続いていても実数値の行として案内する。
+  const isPartlyReadStats = stats.length > 0 && unreadIndex === front.length;
+  const isAfterMoves = moves.length > 0 && unreadIndex >= readLines.length;
+  if (isPartlyReadStats || looksLikeStats(line, isAfterMoves)) {
+    return { kind: "stats", line };
+  }
+  if (isAfterMoves) {
+    return { kind: "afterMoves", lines: lines.slice(unreadIndex) };
+  }
+  return line.normalize("NFKC").includes(ITEM_MARK)
+    ? { kind: "nextPokemon", line }
+    : { kind: "moves", line };
+}
+
+/**
+ * 1 匹の文章から、読めない部分をすべて挙げる。
+ *
+ * ライブラリは最初の読めない部分で読むのをやめるので、その行を除いて残りを読み直す。
+ * 技の行から後ろは、余分な行を技の行と取り違えるので読み直さない。
+ */
+function findUnreadParts(
+  lines: string[],
+  result: PokesolTextParseReult,
+): UnreadPart[] {
+  const part = findUnreadPart(lines, result);
+  if (part === null) {
+    return [];
+  }
+  if (part.kind !== "nature" && part.kind !== "stats") {
+    return [part];
+  }
+  // 能力補正の行は省略できないので、除かずに値だけを空にする。
+  const replacement = part.kind === "nature" ? [EMPTY_NATURE_LINE] : [];
+  const remainingLines = lines.toSpliced(
+    lines.lastIndexOf(part.line),
+    1,
+    ...replacement,
+  );
+  return [
+    part,
+    ...findUnreadParts(remainingLines, parse(remainingLines.join("\n"))),
+  ];
+}
+
 /**
  * 複数ポケモンのポケソルテキストを一括パースする。
- * いずれかのブロックが失敗した場合は、ブロック番号 (1-indexed) を
- * 付けたエラーで throw する (部分成功は許容しない)。
+ * 読めない部分が 1 つでもあれば、全員分の説明を 1 つのエラーにまとめて throw する。
+ * 最初の 1 匹で止めると、同じ書き間違いが続く文章を 1 匹ずつしか直せない。
  */
 export function parsePokesolTextMultiple(
   text: string,
 ): PokesolTextParseReult[] {
-  const blocks = splitPokesolTextBlocks(text);
   const results: PokesolTextParseReult[] = [];
-  blocks.forEach((block, index) => {
+  const problems: string[] = [];
+  splitPokesolTextBlocks(text).forEach((block, index) => {
+    const blockNumber = index + 1;
+    const lines = toMeaningfulLines(block);
+    let result: PokesolTextParseReult;
     try {
-      results.push(parse(block));
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new UserFacingError(
-        `ブロック ${index + 1} のパースに失敗しました: ${reason}`,
+      result = parse(lines.join("\n"));
+    } catch {
+      // ライブラリの例外の文面は文法の内部の情報で、直し方がわからないので使わない。
+      const firstLine = lines[0] ?? block;
+      problems.push(
+        `ブロック ${blockNumber}: ${describeUnreadHeading(firstLine)}`,
+      );
+      return;
+    }
+    const unreadParts = findUnreadParts(lines, result);
+    if (unreadParts.length > 0) {
+      problems.push(
+        `ブロック ${blockNumber}（${result.pokemonName}）: ${unreadParts.map(describeUnreadPart).join("\n")}`,
       );
     }
+    results.push(result);
   });
+  if (problems.length > 0) {
+    throw new UserFacingError(buildUnreadableTextMessage(problems));
+  }
   return results;
 }
 
