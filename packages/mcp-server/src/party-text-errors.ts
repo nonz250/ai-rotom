@@ -18,6 +18,12 @@ export type UnreadPart =
   | { kind: "nature" | "stats" | "moves"; line: string }
   | { kind: "afterMoves"; lines: string[] };
 
+/** ポケモン名、特性、能力補正の行がそろわず、解析を始められなかった文章を説明する。 */
+export function describeUnreadHeading(block: string): string {
+  const firstLine = block.split("\n")[0]!.trim();
+  return `「${firstLine}」で始まる文章から、ポケモン名、特性、能力補正の行を、例の順に読み取れません。名前は日本語名で書き、@ と : と空白は半角で書きます。`;
+}
+
 export function describeUnreadPart(part: UnreadPart): string {
   switch (part.kind) {
     case "nature":

@@ -3,6 +3,7 @@ import type { EvsInput, PartyMember } from "@ai-rotom/shared";
 import { UserFacingError } from "@ai-rotom/shared";
 import {
   buildUnreadableTextMessage,
+  describeUnreadHeading,
   describeUnreadPart,
   type UnreadPart,
 } from "./party-text-errors.js";
@@ -134,11 +135,10 @@ export function parsePokesolTextMultiple(
     let result: PokesolTextParseReult;
     try {
       result = parse(lines.join("\n"));
-    } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new UserFacingError(
-        `ブロック ${blockNumber} のパースに失敗しました: ${reason}`,
-      );
+    } catch {
+      // ライブラリの例外の文面は文法の内部の情報で、直し方がわからないので使わない。
+      problems.push(`ブロック ${blockNumber}: ${describeUnreadHeading(block)}`);
+      return;
     }
     const unreadPart = findUnreadPart(lines, result);
     if (unreadPart !== null) {

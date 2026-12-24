@@ -768,6 +768,55 @@ describe("読めない部分がある文章", () => {
     },
   );
 
+  it.each([
+    {
+      scenario: "英語の書式で書いた",
+      text: `Garchomp @ Choice Scarf
+Ability: Rough Skin
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Earthquake`,
+      firstLine: "Garchomp @ Choice Scarf",
+    },
+    {
+      scenario: "特性の行がない",
+      text: "ガブリアス\n能力補正: いじっぱり",
+      firstLine: "ガブリアス",
+    },
+    {
+      scenario: "能力補正の行がない",
+      text: "ガブリアス\n特性: さめはだ\nじしん",
+      firstLine: "ガブリアス",
+    },
+    {
+      scenario: "コロンが全角である",
+      text: "ガブリアス\n特性：さめはだ\n能力補正：いじっぱり",
+      firstLine: "ガブリアス",
+    },
+    {
+      scenario: "コメントしかない",
+      text: "// 先発",
+      firstLine: "// 先発",
+    },
+  ])("$scenario なら、登録せずに正しい書き方を返す", async ({ text, firstLine }) => {
+    const error = await importError(`${READABLE_BLOCK}\n\n${text}`);
+
+    expect(error).toContain(`ブロック 2: 「${firstLine}」で始まる文章`);
+    expect(error).toContain("ポケモン名、特性、能力補正の行を、例の順に");
+    expect(error).toContain(exampleInTextDescription());
+    expect(error).not.toContain("Failed to parse");
+    expect(error).not.toContain("expmatches");
+  });
+
+  it("前半の行が読めないポケモンと技が読めないポケモンがいれば、両方を 1 つのエラーで返す", async () => {
+    const error = await importError(
+      ["ガブリアス", rotomWith("10まんボルト")].join("\n\n"),
+    );
+
+    expect(error).toContain("ブロック 1: 「ガブリアス」で始まる文章");
+    expect(error).toContain("ブロック 2（ウォッシュロトム）");
+  });
+
   it("読めないポケモンが離れて 2 匹いれば、両方の直す場所を 1 つのエラーで返す", async () => {
     const error = await importError(
       [
