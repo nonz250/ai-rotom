@@ -66,7 +66,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 - 持ち物は、ダメージに直接かかる効果 (こだわりハチマキ・とつげきチョッキ・半減きのみ 等) がダメージ計算結果に反映されます。じゃくてんほけん・かえんだま・ものまねハーブ のように技を受けたあとやターンの経過で働く効果は 1 回のダメージ計算に含まれないため、必要なら boosts や status を指定してください。防御側のたべのこし・天候・状態異常のようにターンの経過で HP が増減する効果は、ダメージ計算のツールで includeResidualDamage を true にすると koChance の確定数に含められます。
 - フォルムのあるポケモンは、「ギルガルド(シールドフォルム)」のように、フォルムまで書いた名前で指定してください。フォルムを省いた名前でエラーになったら、どれかに決めて計算し直さず、エラーに並んだ名前からユーザーに選んでもらってください。
 - ミミッキュのばけのかわが剥がれたあとを計算するときは、name に「ミミッキュ(ばれたすがた)」を渡してください。結果の名前は「ミミッキュ」になるので、続けて計算するときも、結果の名前ではなく「ミミッキュ(ばれたすがた)」を渡してください。
-- 覚える技のデータがないポケモンがいます。get_pokemon_info の learnableMoveCount が null なら、技を覚えないのではなく、データがないという意味です。このとき get_learnset はエラーになり、get_pokemon_summary の learnableMoves.count は 0 になり、search_pokemon_by_move などの技の検索には出てきません。analyze_party_coverage に技を指定せずに渡したときと、compare_parties に渡したときは、攻撃範囲に含まれず、注意書きが付きます。calculate_damage_all_moves・calculate_damage_party_matchup・analyze_matchup・analyze_selection は、技を指定しないと、覚えない技も含めてすべての攻撃技で計算し、注意書きを付けます。その結果の技を、覚える技として扱わないでください。覚える技を断定せず、データがないことをユーザーに伝えてください。
+- 覚える技のデータがないポケモンがいます。get_pokemon_info の learnableMoveCount が null なら、技を覚えないのではなく、データがないという意味です。このとき get_learnset はエラーになり、get_pokemon_summary の learnableMoves.count は 0 になり、search_pokemon_by_move などの技の検索には出てきません。analyze_party_coverage に技を指定せずに渡したときと、compare_parties に渡したときは、攻撃範囲に含まれず、注意書きが付きます。calculate_damage_all_moves・calculate_damage_party_matchup・analyze_matchup・analyze_selection は、技を指定しないと、そのポケモンが与えるダメージを計算せず、注意書きを付けます。結果に技がなくても、ダメージを与えられないとは判断しないでください。覚える技を断定せず、データがないことをユーザーに伝えてください。
 
 ## 判断と計算の役割分担
 

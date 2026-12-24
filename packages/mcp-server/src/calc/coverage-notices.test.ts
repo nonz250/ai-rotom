@@ -155,8 +155,8 @@ describe("compare_parties の、覚える技のデータがないポケモンの
   });
 });
 
-function candidateNotice(field: string, nameJa: string): string {
-  return `- ${field} の${nameJa}は覚える技のデータがないため、覚えない技も含めて、すべての攻撃技を候補にダメージを計算しています。結果に出た技を、${nameJa}が覚えるとは限りません。moves に技を指定すると、その技だけで計算します。`;
+function damageNotice(field: string, nameJa: string): string {
+  return `- ${field} の${nameJa}は覚える技のデータがないため、${nameJa}が与えるダメージを計算していません。ダメージを与えられないという意味ではありません。moves に技を指定すると計算できます。`;
 }
 
 function priorityNotice(field: string, nameJa: string): string {
@@ -175,9 +175,9 @@ describe("calculate_damage_all_moves の、覚える技のデータがないポ�
   it.each([
     ["技を省略する", XATU],
     ["技を 0 件で渡す", XATU_WITH_EMPTY_MOVES],
-  ])("攻撃側の%sと、覚えない技も候補にしていることを知らせる", async (_label, attacker) => {
+  ])("攻撃側の%sと、ダメージを計算していないことを知らせる", async (_label, attacker) => {
     expect(await textsAfterResult(calculateAllMoves, { attacker, defender: PIKACHU })).toEqual(
-      noticeText(candidateNotice("attacker", "ネイティオ")),
+      noticeText(damageNotice("attacker", "ネイティオ")),
     );
   });
 
@@ -195,7 +195,7 @@ describe("calculate_damage_all_moves の、覚える技のデータがないポ�
     });
 
     expect(notices).toContain("メガシンカ前の能力で計算しています");
-    expect(notices).toContain(candidateNotice("attacker", "リザードン"));
+    expect(notices).toContain(damageNotice("attacker", "リザードン"));
   });
 });
 
@@ -207,7 +207,7 @@ describe("calculate_damage_party_matchup の、覚える技のデータがない
         opponentParty: [PIKACHU],
       }),
     ).toEqual(
-      noticeText(candidateNotice("myParty", "ネイティオ"), candidateNotice("myParty", "ガブリアス")),
+      noticeText(damageNotice("myParty", "ネイティオ"), damageNotice("myParty", "ガブリアス")),
     );
   });
 
@@ -223,9 +223,9 @@ describe("analyze_matchup の、覚える技のデータがないポケモンの
     { key: "pokemon1", args: { pokemon1: XATU, pokemon2: PIKACHU } },
     { key: "pokemon2", args: { pokemon1: PIKACHU, pokemon2: XATU } },
     { key: "pokemon2", args: { pokemon1: XATU_WITH_MOVES, pokemon2: XATU } },
-  ])("$key の技を省略すると、$key の候補の技と先制技のことを知らせる", async ({ key, args }) => {
+  ])("$key の技を省略すると、$key のダメージと先制技のことを知らせる", async ({ key, args }) => {
     expect(await textsAfterResult(analyzeMatchup, args)).toEqual(
-      noticeText(candidateNotice(key, "ネイティオ"), priorityNotice(key, "ネイティオ")),
+      noticeText(damageNotice(key, "ネイティオ"), priorityNotice(key, "ネイティオ")),
     );
   });
 
@@ -239,10 +239,10 @@ describe("analyze_matchup の、覚える技のデータがないポケモンの
 describe("analyze_selection の、覚える技のデータがないポケモンの注意書き", () => {
   const battleFormat = "singles";
 
-  it("自分のポケモンの技を省略すると、候補の技と先制技のことを知らせる", async () => {
+  it("自分のポケモンの技を省略すると、ダメージと先制技のことを知らせる", async () => {
     expect(
       await textsAfterResult(analyzeSelection, { myParty: [XATU], opponentParty: [PIKACHU], battleFormat }),
-    ).toEqual(noticeText(candidateNotice("myParty", "ネイティオ"), priorityNotice("myParty", "ネイティオ")));
+    ).toEqual(noticeText(damageNotice("myParty", "ネイティオ"), priorityNotice("myParty", "ネイティオ")));
   });
 
   it("相手のポケモンは攻撃しないので、先制技のことだけを知らせる", async () => {
@@ -268,7 +268,7 @@ describe("analyze_selection の、覚える技のデータがないポケモン�
       battleFormat,
     });
 
-    expect(notices).toContain(candidateNotice("myParty", "ネイティオ"));
+    expect(notices).toContain(damageNotice("myParty", "ネイティオ"));
   });
 });
 

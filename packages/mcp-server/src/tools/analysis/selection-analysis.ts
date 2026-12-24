@@ -27,7 +27,7 @@ import {
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
-import { candidateMovesNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
+import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
@@ -319,7 +319,7 @@ export function registerSelectionAnalysisTool(
 
       return withNotices(output, [
         ...damageNotices([...args.myParty, ...args.opponentParty], { acceptsFieldConditions: false }),
-        ...candidateMovesNotices("myParty", myPartyWithMoves),
+        ...uncalculatedDamageNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("opponentParty", args.opponentParty),
       ]);

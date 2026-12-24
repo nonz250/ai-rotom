@@ -23,7 +23,7 @@ import {
 } from "../../calc/damage-assumptions.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
-import { candidateMovesNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
+import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
@@ -197,7 +197,7 @@ export function registerMatchupTool(
           [
             ...damageNotices([args.pokemon1, args.pokemon2], { conditions: args.conditions, acceptsFieldConditions: true }),
             ...MATCHUP_POKEMON_KEYS.flatMap((key) => [
-              ...candidateMovesNotices(key, [args[key]]),
+              ...uncalculatedDamageNotices(key, [args[key]]),
               ...priorityMovesNotices(key, [args[key]]),
             ]),
           ],

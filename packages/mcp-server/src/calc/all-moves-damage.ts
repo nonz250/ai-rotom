@@ -2,7 +2,7 @@ import { getLearnset, getMoves } from "@nonz250/pokemon-damage-calculator";
 import type { MoveId, PokemonId } from "@nonz250/pokemon-damage-calculator";
 import { UserFacingError } from "@ai-rotom/shared";
 import type { AllMovesCalcInput, DamageCalcResult } from "@ai-rotom/shared";
-import { championsMoves, getMoveEntry } from "../data-store.js";
+import { getMoveEntry } from "../data-store.js";
 import { resolveMoveId } from "../name-resolvers.js";
 import { resolveConditions, resolvePokemon } from "./damage-input.js";
 import { calculateMoveDamage, isDamageTakenOrStockpileMove } from "./move-damage.js";
@@ -28,9 +28,8 @@ function isComparableMove(moveId: MoveId): boolean {
 }
 
 function comparableMoveIds(pokemonId: PokemonId): MoveId[] {
-  // 覚える技のデータがないポケモンは技プールが分からないので、絞らずにすべての技を候補にする。
-  const moveIds = getLearnset(pokemonId) ?? championsMoves.map((move) => move.id);
-  return moveIds.filter(isComparableMove);
+  // 覚える技のデータがないポケモンの候補を全技にすると、覚えない技が最大ダメージの技に選ばれ、CPU 時間も数倍かかる。
+  return (getLearnset(pokemonId) ?? []).filter(isComparableMove);
 }
 
 /**

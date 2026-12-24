@@ -210,6 +210,16 @@ describe("analyze_matchup のダメージ", () => {
     });
   });
 
+  it("覚える技のデータがないポケモンの技を省略すると、そのポケモンの攻撃だけを計算しない", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ガブリアス", moves: ["ストーンエッジ"] },
+      pokemon2: { name: "ネイティオ" },
+    });
+
+    expect(moveNames(output.pokemon1Attacks)).toEqual(["Stone Edge"]);
+    expect(output.pokemon2Attacks).toEqual([]);
+  });
+
   it("技構成を省略すると、覚えない技を含めずに覚える攻撃技を計算する", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "エースバーン" },

@@ -71,6 +71,48 @@ describe("calculate_damage_party_matchup の出力", () => {
       koChance: null,
     });
   });
+
+  it("覚える技のデータがないポケモンの技を省略すると計算せず、同じパーティのほかのポケモンは計算する", async () => {
+    const res = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [{ name: "ネイティオ" }, { name: "ガブリアス" }],
+      opponentParty: [{ name: "カビゴン" }],
+    });
+    const [xatu, garchomp] = JSON.parse(res.content[0].text).matchups;
+
+    expect(xatu.results).toEqual([
+      {
+        defender: "Snorlax",
+        defenderNameJa: "カビゴン",
+        bestMove: null,
+        bestMoveJa: null,
+        maxDamagePercent: 0,
+        koChance: null,
+      },
+    ]);
+    expect(garchomp.results[0].bestMove).not.toBeNull();
+  });
+});
+
+describe("calculate_damage_all_moves の、覚える技のデータがないポケモン", () => {
+  async function moveNamesOf(attacker: unknown): Promise<string[]> {
+    const res = await captureHandler("calculate_damage_all_moves")({
+      attacker,
+      defender: { name: "カビゴン" },
+    });
+    expect(res.isError).toBeUndefined();
+    return JSON.parse(res.content[0].text).results.map((r: { move: string }) => r.move);
+  }
+
+  it.each([
+    ["省略する", { name: "ネイティオ" }],
+    ["0 件で渡す", { name: "ネイティオ", moves: [] }],
+  ])("技を%sと、結果を空で返す", async (_label, attacker) => {
+    expect(await moveNamesOf(attacker)).toEqual([]);
+  });
+
+  it("技を指定すると、指定した技だけを計算する", async () => {
+    expect(await moveNamesOf({ name: "ネイティオ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
+  });
 });
 
 describe("calculate_damage_all_moves の出力", () => {

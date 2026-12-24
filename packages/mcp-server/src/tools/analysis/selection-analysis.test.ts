@@ -189,6 +189,16 @@ describe("analyze_selection のマトリクス", () => {
     expect(output.matchupMatrix[0].damageEstimate).toBeNull();
   });
 
+  it("覚える技のデータがないポケモンの技を省略すると計算せず、damageEstimate を null で返す", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ネイティオ" }, { name: "ネイティオ", moves: ["サイコキネシス"] }],
+      opponentParty: [{ name: "カビゴン" }],
+    });
+
+    expect(output.matchupMatrix[0].damageEstimate).toBeNull();
+    expect(output.matchupMatrix[1].damageEstimate.move.name).toBe("Psychic");
+  });
+
   it("先制技を防ぐ特性の相手には damageEstimate から先制技が外れ、priorityMoves には残る", async () => {
     const output = await analyzeSelection({
       myParty: [{ name: "カイリュー", moves: ["しんそく"] }],

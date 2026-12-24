@@ -15,14 +15,14 @@ function withoutSpecifiedMoves(party: readonly PokemonInput[]): PokemonInput[] {
 }
 
 /**
- * ダメージを計算する技の候補を、覚える技から決められなかったことを知らせる。
+ * 候補の技が決まらず、ダメージを計算していないことを知らせる。
  * @param field ポケモンを渡した引数の名前。同じポケモンが攻撃側と防御側にいても、どちらのことか分かるようにする。
  */
-export function candidateMovesNotices(field: string, attackers: readonly PokemonInput[]): string[] {
+export function uncalculatedDamageNotices(field: string, attackers: readonly PokemonInput[]): string[] {
   return namesWithoutLearnset(withoutSpecifiedMoves(attackers)).map(
     (nameJa) =>
-      `${field} の${nameJa}は覚える技のデータがないため、覚えない技も含めて、すべての攻撃技を候補にダメージを計算しています。`
-      + `結果に出た技を、${nameJa}が覚えるとは限りません。moves に技を指定すると、その技だけで計算します。`,
+      `${field} の${nameJa}は覚える技のデータがないため、${nameJa}が与えるダメージを計算していません。`
+      + "ダメージを与えられないという意味ではありません。moves に技を指定すると計算できます。",
   );
 }
 

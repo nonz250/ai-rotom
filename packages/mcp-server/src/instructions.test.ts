@@ -112,12 +112,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     "calculate_damage_party_matchup",
     "analyze_matchup",
     "analyze_selection",
-  ])("覚える技のデータがないポケモンは、%s が覚えない技も含めて計算すると案内する", (toolName) => {
+  ])("覚える技のデータがないポケモンは、%s が与えるダメージを計算しないと案内する", (toolName) => {
     const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
 
     expect(line).toContain(toolName);
-    expect(line).toContain("覚えない技も含めてすべての攻撃技で計算し、注意書きを付けます");
-    expect(line).toContain("覚える技として扱わないでください");
+    expect(line).toContain("そのポケモンが与えるダメージを計算せず、注意書きを付けます");
+    expect(line).toContain("ダメージを与えられないとは判断しないでください");
   });
 
   it("declares the session-wide scope as Pokemon Champions", () => {
