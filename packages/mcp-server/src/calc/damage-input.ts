@@ -160,7 +160,6 @@ export function resolveMove(name: string): { englishName: string; id: MoveId } {
 
 /**
  * 計算エンジンが見た目だけのフォルムを分けずに持つポケモン。種族値・タイプ・特性・重さが同じものだけを対応させる。
- * イッカネズミ(4ひきかぞく)は重さが違うので対応させない。
  */
 const POKEMON_FORM_ALIASES: ReadonlyMap<string, string> = new Map([
   ["Mimikyu-Busted", "Mimikyu"],

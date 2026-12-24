@@ -16,9 +16,6 @@ type ToolHandler = (args: unknown) => Promise<{
 
 const STAT_IDS: readonly StatId[] = ["hp", "atk", "def", "spa", "spd", "spe"];
 
-/** 新しい計算機が持たないポケモン。種族値は同じでも重さが違うので、別のフォルムに読み替えない。 */
-const POKEMON_NOT_IN_CALCULATOR: ReadonlySet<string> = new Set(["Maushold-Four"]);
-
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
   const mockServer = {
@@ -108,12 +105,11 @@ describe("calculate_stats", () => {
     const ADAMANT_MINUS: StatId = "spa";
 
     for (const condition of CONDITIONS) {
-      it(`新しい計算機が持つ全ポケモンで、${condition.label}の実数値が pokemon.json の種族値から出した値になる`, async () => {
+      it(`pokemon.json の全ポケモンで、${condition.label}の実数値が pokemon.json の種族値から出した値になる`, async () => {
         // 式そのものはリザードンのテストで仕様の値と比べるので、ここでは ai-rotom の式を使い、種族値の食い違いだけを見る。
         const isNeutral = condition.nature === "Serious";
         const mismatches: string[] = [];
         for (const entry of championsPokemon) {
-          if (POKEMON_NOT_IN_CALCULATOR.has(entry.name)) continue;
           const result = await calculateStats({
             name: entry.name,
             nature: condition.nature,
@@ -140,15 +136,6 @@ describe("calculate_stats", () => {
   });
 
   describe("エラー", () => {
-    it("新しい計算機が持たないポケモンは、実数値を出さずに未対応のエラーにする", async () => {
-      for (const name of POKEMON_NOT_IN_CALCULATOR) {
-        const res = await callTool({ name });
-
-        expect(res.isError).toBe(true);
-        expect(res.text).toContain("未対応");
-      }
-    });
-
     it("データにないポケモン名はエラーにする", async () => {
       const res = await callTool({ name: "ソニック" });
 

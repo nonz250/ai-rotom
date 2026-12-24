@@ -98,10 +98,11 @@ describe("resolvePokemon", () => {
     expect(resolvePokemon({ name: "ミミッキュ" }).isDisguiseBroken).toBe(false);
   });
 
-  it("重さが違うフォルムは別のポケモンに置き換えず未対応のエラーにする", () => {
-    expect(() => resolvePokemon({ name: "イッカネズミ(4ひきかぞく)" })).toThrow(
-      "ポケモン「イッカネズミ(4ひきかぞく)」は計算エンジンが未対応のため計算できません。",
-    );
+  it.each([
+    ["イッカネズミ(3びきかぞく)", "Maushold"],
+    ["イッカネズミ(4ひきかぞく)", "Maushold-Family-of-Four"],
+  ])("重さが違うイッカネズミの %s を、もう一方と取り違えずに %s として計算する", (name, expected) => {
+    expect(resolvePokemon({ name }).pokemon.pokemonId).toBe(expected);
   });
 
   it.each([
@@ -157,14 +158,14 @@ describe("hasEnginePokemon", () => {
     expect(hasEnginePokemon("Vivillon-Fancy")).toBe(true);
   });
 
-  it("重さが違うので読み替えないイッカネズミ(4ひきかぞく)は false を返す", () => {
-    expect(hasEnginePokemon("Maushold-Four")).toBe(false);
+  it("計算エンジンにない名前は false を返す", () => {
+    expect(hasEnginePokemon("NotAPokemon")).toBe(false);
   });
 });
 
 describe("assertValidPokemonInput", () => {
-  it("計算エンジンが持たないフォルムでも、データにあるポケモンならエラーにしない", () => {
-    expect(() => assertValidPokemonInput({ name: "イッカネズミ(4ひきかぞく)" })).not.toThrow();
+  it("計算エンジンが持たない特性でも、データにある特性ならエラーにしない", () => {
+    expect(() => assertValidPokemonInput({ name: "ガブリアス", ability: "いろめがね" })).not.toThrow();
   });
 
   it.each([

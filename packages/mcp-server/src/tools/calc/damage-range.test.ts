@@ -504,15 +504,15 @@ describe("analyze_damage_range の効果がない技", () => {
     expect(range.content[0].text).toBe(single.content[0].text);
   });
 
-  it("計算エンジンが持たない変化技やフォルムも、未対応ではなく変化技のエラーにする", async () => {
+  it("計算エンジンが持たない変化技や特性も、未対応ではなく変化技のエラーにする", async () => {
     const res = await captureHandler()({
-      attacker: { name: "イッカネズミ(4ひきかぞく)" },
+      attacker: { name: "ガブリアス", ability: "いろめがね" },
       defender: { name: "カビゴン" },
-      moveName: "ミルクのみ",
+      moveName: "なきごえ",
     });
 
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toContain("技「ミルクのみ」は変化技のためダメージを計算できません。");
+    expect(res.content[0].text).toContain("技「なきごえ」は変化技のためダメージを計算できません。");
   });
 
   it.each([

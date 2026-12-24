@@ -233,7 +233,7 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
 
   // ほかのダメージ計算のツールと同じく、ポケモンの入力を確かめてから変化技のエラーにする。
   // バトル条件と状態異常はほかのツールより厳しく確かめるので、変化技でも誤りを先に返す。
-  // 計算エンジンが持たないフォルムでも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
+  // 計算エンジンが持たない技や特性でも変化技のエラーを返すよう、ここでは計算エンジンの ID を引かない。
   if (moveEntry.category === "Status") {
     assertValidPokemonInput(args.attacker);
     assertValidPokemonInput(args.defender);
