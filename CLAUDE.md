@@ -36,7 +36,7 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## パッケージの境界
 
-- `packages/` には npm workspace のパッケージだけを置く。`shared/` と `data/` は、どのパッケージからも使うルート直下の資産
+- `packages/` には npm workspace のパッケージだけを置く。`shared/` は、どのパッケージからも使うルート直下の資産
 - `shared/` は package.json を持たないソースディレクトリで、alias で参照する。mcp-server の `dist` に bundle して配るので、npm パッケージにしない
 - shared は mcp-server を import しない。具象データが必要なら DI で受ける。ランタイム依存は `zod` だけにする
 - 新しい計算機 `@nonz250/pokemon-damage-calculator` は mcp-server の `dependencies` なので、shared から使わない。ツールの入力を計算機の入力に変える処理は mcp-server の `src/calc/damage-input.ts` に置く
@@ -45,9 +45,9 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## 配布物の依存
 
-- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）とデータ（`data/champions/*.json`）だけ。第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
+- `dist/index.mjs` にインライン化するのは自前のコード（`shared/src/*`）だけ。第三者パッケージは mcp-server の `dependencies` に exact pin で宣言し、利用者環境の `npm install` で解決させる。bundle すると利用者環境で同じコードを重複して抱え、版の固定も効かなくなる
 - alias の paths は `tsconfig.base.json` に集約し、各パッケージは extends するだけにする。新しいパッケージを足すときに alias を書き直さずに済む
-- mcp-server の `tsconfig.json` は `rootDir: "../.."` にしている。alias で shared や data のファイルがプログラムに入っても TS6059 にならないようにするため
+- mcp-server の `tsconfig.json` は `rootDir: "../.."` にしている。alias で shared のファイルがプログラムに入っても TS6059 にならないようにするため
 
 ## 版とリリース
 
@@ -67,13 +67,13 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 
 ## データ修正方針
 
-`data/champions/*.json` は、以前使っていた計算エンジンのチャンピオンズ向けのデータから抽出し、名前・PP・効果・メガシンカの特性と種族値を攻略サイトの公開情報で訂正している。
+ポケモン・技・特性・持ち物・性格・タイプ・覚える技のデータは、計算機 `@nonz250/pokemon-damage-calculator` が持つものだけを使う。ai-rotom に別のデータを持つと、片方だけが古くなり、ツールによって答えが食い違う。
 
-ダメ計のツールは、すべてチャンピオンズ向けに作った計算機 `@nonz250/pokemon-damage-calculator` で計算する。計算機が持つデータで計算するので、pokemon.json の訂正はダメ計に効かない。名前の解決にだけ ai-rotom のデータを使う。
+データの誤りは、計算機を直して新しいバージョンに上げる。ai-rotom の側で値を上書きしない。
 
-`calculate_stats`・`list_speed_tiers`・`get_pokemon_summary`・`compare_parties` も計算機の実数値を返すが、種族値は pokemon.json の値を返す。両者が食い違わないことを `stats-calculation.test.ts`・`speed-tiers.test.ts`・`pokemon-summary.test.ts` が pokemon.json の全ポケモンで確かめるので、pokemon.json の種族値を訂正してこのテストが落ちたら、計算機のデータと突き合わせる。
+種族値は、計算機が値を返さないので、計算機の実数値から逆算する。逆算が正しいことは、`data-store.test.ts` が全ポケモンの実数値に戻して確かめる。
 
-ツールが返す実数値とタイプ相性も、すべて新しい計算機で出す。
+`data/champions/*.json` は、どのコードも参照していない。直しても、ツールの結果は変わらない。
 
 ## テスト
 
@@ -88,4 +88,4 @@ README の「著作権・商標」と「ライセンス」の章は、移動も�
 - メガシンカは 1 試合に 1 回だけ
 - テラスタルはゲーム側で未対応なので実装しない
 - 対戦レベルは 50 固定で、定数は `DEFAULT_LEVEL`
-- 特性は各ポケモン基本 1 つで、隠れ特性は pokemon.json で管理する
+- 対戦で使える特性は、1 匹につき 1 つ選ぶ。計算機の特性の一覧は、隠れ特性があれば最後に並ぶ

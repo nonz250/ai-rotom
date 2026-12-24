@@ -6,9 +6,9 @@
 # leaves every runtime dependency as an external import. Inlining one would
 # duplicate code the user's install already provides and defeat version pinning.
 #
-# dist/index.mjs takes in only this repository's own source (shared/src/*) and
-# data (data/champions/*.json). Every npm package it uses is declared as a
-# runtime dependency in packages/mcp-server/package.json and must stay external.
+# dist/index.mjs takes in only this repository's own source (shared/src/*).
+# Every npm package it uses is declared as a runtime dependency in
+# packages/mcp-server/package.json and must stay external.
 #
 # This script fails (exit 1) if the invariant is violated.
 #

@@ -127,7 +127,7 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 |---|---|
 | `get_pokemon_info` | ポケモンの基本情報（種族値・タイプ・特性） |
 | `get_pokemon_summary` | ポケモンの総合プロファイル（防御相性・覚える技の集計・実数値） |
-| `get_move_info` | 技の情報（タイプ・分類・威力・命中・優先度・対象・性質） |
+| `get_move_info` | 技の情報（タイプ・分類・威力・命中・優先度・対象の範囲・性質） |
 | `get_nature_info` | 性格の plus/minus |
 | `get_type_info` | タイプ相性（攻撃時・受け時） |
 | `get_learnset` | 覚える技一覧 |
@@ -182,6 +182,11 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 - エラーメッセージに表示される類似候補を参考にしてください
 - フォルム違い（例: メガリザードンX / Y）は正式名称で指定してください
 
+### 入力エラー: 「ポケモン「XXX」はフォルムを省いた名前です」
+
+- 「ギルガルド(シールドフォルム)」のように、エラーメッセージに並ぶ名前のどれかで指定してください
+- 「カエンジシ」の名前で保存したパーティは、オスかメスの名前で保存し直してください
+
 ### 「能力ポイント(SP)は各ステータス 32 以下です」
 
 - 従来の EV（252 等）を渡していないか確認してください
@@ -192,7 +197,7 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 開発の方針とコードの約束は [`CLAUDE.md`](./CLAUDE.md) を参照してください。
 
 - バグ修正・機能追加の PR 大歓迎です！
-- データの追加・修正も歓迎します！
+- ポケモンや技のデータの誤りは、Issue で知らせてください
 
 ---
 
