@@ -322,7 +322,10 @@ export function registerSelectionAnalysisTool(
         battleFormat: args.battleFormat,
       };
 
-      return withNotices(output, damageNotices([...args.myParty, ...args.opponentParty]));
+      return withNotices(
+        output,
+        damageNotices([...args.myParty, ...args.opponentParty], { acceptsFieldConditions: false }),
+      );
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

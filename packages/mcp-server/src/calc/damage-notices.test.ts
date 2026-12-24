@@ -2,13 +2,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { getCatalog, getMega, isItemId } from "@nonz250/pokemon-damage-calculator";
-import type { PokemonInput } from "@ai-rotom/shared";
+import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { createCoreServer } from "../core-server";
 import { championsPokemon } from "../data-store";
 import { CORE_INSTRUCTIONS } from "../instructions";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { describeDamageAssumptions } from "./damage-assumptions";
-import { findEnginePokemonId, resolvePokemon } from "./damage-input";
+import { findEnginePokemonId, resolveConditions, resolvePokemon } from "./damage-input";
 import { damageNotices } from "./damage-notices";
 
 const MOVE_NAME = "かえんほうしゃ";
@@ -16,6 +16,16 @@ const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ
 const CHARIZARD_WITH_STONE_Y: PokemonInput = { name: "リザードン", item: "リザードナイトＹ" };
 const CHARIZARD_Y_NOTICE =
   "リザードンはリザードナイトYを持っていますが、メガシンカ前の能力で計算しています。メガシンカ後は、name に「メガリザードンY」を指定すると計算できます。";
+
+const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
+const TORKOAL_NOTICE =
+  "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。";
+const TORKOAL_UNSUPPORTED_NOTICE =
+  "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。";
+
+function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput): string[] {
+  return damageNotices(inputs, { conditions, acceptsFieldConditions: true });
+}
 
 function namesInNotice(notice: string): string[] {
   return [...notice.matchAll(/「(.+?)」/g)].map((match) => match[1]!.normalize("NFKC"));
@@ -27,17 +37,17 @@ describe("damageNotices のメガシンカの注意書き", () => {
     { item: "リザードナイトX", megaName: "メガリザードンX" },
     { item: "Charizardite X", megaName: "メガリザードンX" },
   ])("リザードンに $item を持たせると、$megaName だけを示す", ({ item, megaName }) => {
-    const notices = damageNotices([{ name: "リザードン", item }]);
+    const notices = noticesOf([{ name: "リザードン", item }]);
 
     expect(notices.map(namesInNotice)).toEqual([[megaName]]);
   });
 
   it("メガシンカ前の計算であることと、メガシンカ後を計算する指定を知らせる", () => {
-    expect(damageNotices([CHARIZARD_WITH_STONE_Y])).toEqual([CHARIZARD_Y_NOTICE]);
+    expect(noticesOf([CHARIZARD_WITH_STONE_Y])).toEqual([CHARIZARD_Y_NOTICE]);
   });
 
   it("姿ごとにメガシンカ後の名前が分かれるシャリタツでは、すべての名前を示す", () => {
-    const [notice] = damageNotices([{ name: "シャリタツ(そったすがた)", item: "シャリタツナイト" }]);
+    const [notice] = noticesOf([{ name: "シャリタツ(そったすがた)", item: "シャリタツナイト" }]);
 
     expect(namesInNotice(notice!)).toEqual(
       championsPokemon
@@ -66,7 +76,7 @@ describe("damageNotices のメガシンカの注意書き", () => {
       expect(holders).not.toEqual([]);
 
       for (const { name, megaPokemonId } of holders) {
-        const notice = damageNotices([{ name, item }]).find((text) => text.includes("メガシンカ前"));
+        const notice = noticesOf([{ name, item }]).find((text) => text.includes("メガシンカ前"));
         const megaNames = namesInNotice(notice ?? "");
         expect(megaNames).not.toEqual([]);
         for (const megaName of megaNames) {
@@ -82,10 +92,92 @@ describe("damageNotices のメガシンカの注意書き", () => {
     ["メガストーンでない持ち物を持たせた", { name: "リザードン", item: "こだわりメガネ" }],
     ["持ち物を省略した", { name: "リザードン" }],
   ])("%sときは知らせない", (_label, input) => {
-    const notices = damageNotices([input]);
+    const notices = noticesOf([input]);
 
     expect(notices.filter((notice) => notice.includes("メガシンカ"))).toEqual([]);
   });
+});
+
+const FIELD_CHANGES = [
+  { ability: "ひでり", condition: "weather", value: "Sun" },
+  { ability: "あめふらし", condition: "weather", value: "Rain" },
+  { ability: "すなおこし", condition: "weather", value: "Sand" },
+  { ability: "ゆきふらし", condition: "weather", value: "Snow" },
+  { ability: "エレキメイカー", condition: "terrain", value: "Electric" },
+  { ability: "グラスメイカー", condition: "terrain", value: "Grassy" },
+  { ability: "サイコメイカー", condition: "terrain", value: "Psychic" },
+] as const;
+
+describe("damageNotices の天候とフィールドの注意書き", () => {
+  it.each(FIELD_CHANGES)(
+    "$ability は conditions.$condition に $value を示し、指定すると知らせない",
+    ({ ability, condition, value }) => {
+      const input = { ...OPPONENT, ability };
+
+      const notices = noticesOf([input]);
+
+      expect(notices).toEqual([expect.stringContaining(`特性「${ability}」`)]);
+      expect(notices).toEqual([
+        expect.stringContaining(`conditions.${condition} に ${value} を指定`),
+      ]);
+      expect(() => resolveConditions({ [condition]: value })).not.toThrow();
+      expect(noticesOf([input], { [condition]: value })).toEqual([]);
+    },
+  );
+
+  it.each<[string, ConditionsInput | undefined]>([
+    ["バトル条件を省略した", undefined],
+    ["天候を空文字にした", { weather: "" }],
+    ["フィールドだけを指定した", { terrain: "Grassy" }],
+  ])("%sときは、天候が結果に入っていないことを知らせる", (_label, conditions) => {
+    expect(noticesOf([TORKOAL], conditions)).toEqual([TORKOAL_NOTICE]);
+  });
+
+  it.each(["Sun", "はれ", "Rain"])("天候に %s を指定すると知らせない", (weather) => {
+    expect(noticesOf([TORKOAL], { weather })).toEqual([]);
+  });
+
+  it("天候だけを指定しても、フィールドが結果に入っていないことを知らせる", () => {
+    const input = { ...OPPONENT, ability: "エレキメイカー" };
+
+    expect(noticesOf([input], { weather: "Sun" })).toEqual([
+      expect.stringContaining("変わるフィールドは、結果に入っていません"),
+    ]);
+  });
+
+  it("特性を省略したポケモンは、計算に使う特性で知らせる", () => {
+    expect(noticesOf([{ name: "バンギラス" }])).toEqual([
+      expect.stringContaining("特性「すなおこし」"),
+    ]);
+  });
+
+  it.each(["すなはき", "こぼれダネ", "さめはだ"])(
+    "場に出ても天候やフィールドを変えない%sでは知らせない",
+    (ability) => {
+      expect(noticesOf([{ ...OPPONENT, ability }])).toEqual([]);
+    },
+  );
+
+  it("メガシンカと天候の両方に当てはまるポケモンでは、両方を知らせる", () => {
+    expect(noticesOf([{ ...CHARIZARD_WITH_STONE_Y, ability: "ひでり" }])).toEqual([
+      CHARIZARD_Y_NOTICE,
+      expect.stringContaining("特性「ひでり」"),
+    ]);
+  });
+
+  it.each(FIELD_CHANGES)(
+    "天候とフィールドを受け取らないツールでは、$ability を反映できないと知らせる",
+    ({ ability, condition, value }) => {
+      const notices = damageNotices([{ ...OPPONENT, ability }], { acceptsFieldConditions: false });
+
+      expect(notices).toEqual([expect.stringContaining("このツールでは反映できません")]);
+      expect(notices).toEqual([
+        expect.stringContaining(
+          `calculate_damage_all_moves などで conditions.${condition} に ${value} を指定`,
+        ),
+      ]);
+    },
+  );
 });
 
 type Side = "attacker" | "defender";
@@ -94,6 +186,8 @@ interface ToolCall {
   name: string;
   argumentsOf: (attacker: PokemonInput, defender: PokemonInput) => Record<string, unknown>;
 }
+
+const SELECTION_TOOL_NAME = "analyze_selection";
 
 const DAMAGE_TOOLS: ToolCall[] = [
   {
@@ -126,7 +220,7 @@ const DAMAGE_TOOLS: ToolCall[] = [
     }),
   },
   {
-    name: "analyze_selection",
+    name: SELECTION_TOOL_NAME,
     argumentsOf: (attacker, defender) => ({
       myParty: [{ ...attacker, moves: [MOVE_NAME] }],
       opponentParty: [defender],
@@ -200,7 +294,31 @@ describe("ダメージを計算するツールの注意書き", () => {
     },
   );
 
-  it.each(["calculate_damage_party_matchup", "analyze_selection"])(
+  it.each(TOOL_SIDES)(
+    "$toolName は $side の特性で変わる天候が、結果に入っていないことを知らせる",
+    async ({ tool, side }) => {
+      const { texts } = await callTool(tool.name, argumentsWith(tool, side, TORKOAL));
+
+      const notice =
+        tool.name === SELECTION_TOOL_NAME ? TORKOAL_UNSUPPORTED_NOTICE : TORKOAL_NOTICE;
+      expect(texts.slice(1)).toEqual([`注意\n- ${notice}`, TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(TOOL_SIDES.filter(({ toolName }) => toolName !== SELECTION_TOOL_NAME))(
+    "$toolName は $side の特性で変わる天候を指定すると知らせない",
+    async ({ tool, side }) => {
+      const { isError, texts } = await callTool(tool.name, {
+        ...argumentsWith(tool, side, TORKOAL),
+        conditions: { weather: "Sun" },
+      });
+
+      expect(isError).toBe(false);
+      expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(["calculate_damage_party_matchup", SELECTION_TOOL_NAME])(
     "%s は両方のパーティに同じポケモンがいても、同じ注意書きを 1 回だけ出す",
     async (toolName) => {
       const tool = DAMAGE_TOOLS.find(({ name }) => name === toolName)!;

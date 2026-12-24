@@ -150,7 +150,10 @@ export function registerDamageCalculationTools(
       try {
         const { result } = calculateMoveDamage(args);
 
-        return withNotices(result, damageNotices([args.attacker, args.defender]));
+        return withNotices(
+          result,
+          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
@@ -179,7 +182,10 @@ export function registerDamageCalculationTools(
           ),
         };
 
-        return withNotices(output, damageNotices([args.attacker, args.defender]));
+        return withNotices(
+          output,
+          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }
@@ -240,7 +246,10 @@ export function registerDamageCalculationTools(
           output.matchups.push(attackerEntry);
         }
 
-        return withNotices(output, damageNotices([...args.myParty, ...args.opponentParty]));
+        return withNotices(
+          output,
+          damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }

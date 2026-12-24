@@ -124,7 +124,10 @@ export function registerDamageRangeTool(server: McpServer): void {
         baseResult: result,
       };
 
-      return withNotices(output, damageNotices([args.attacker, args.defender]));
+      return withNotices(
+        output,
+        damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+      );
     } catch (error: unknown) {
       return toErrorResponse(error);
     }

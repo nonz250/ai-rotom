@@ -189,7 +189,10 @@ export function registerMatchupTool(
           typeSummary,
         };
 
-        return withNotices(output, damageNotices([args.pokemon1, args.pokemon2]));
+        return withNotices(
+          output,
+          damageNotices([args.pokemon1, args.pokemon2], { conditions: args.conditions, acceptsFieldConditions: true }),
+        );
       } catch (error: unknown) {
         return toErrorResponse(error);
       }

@@ -1,17 +1,37 @@
 import { getCatalog, getMega } from "@nonz250/pokemon-damage-calculator";
-import type { CatalogKind, PokemonId } from "@nonz250/pokemon-damage-calculator";
-import type { PokemonInput } from "@ai-rotom/shared";
+import type { AbilityId, CatalogKind, PokemonId } from "@nonz250/pokemon-damage-calculator";
+import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { championsPokemon } from "../data-store.js";
 import { pokemonNameResolver } from "../name-resolvers.js";
 import { findEnginePokemonId, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
-let namesByEngineId: ReadonlyMap<PokemonId, readonly string[]> | undefined;
+interface FieldChange {
+  label: string;
+  condition: "weather" | "terrain";
+  value: string;
+}
 
 /**
- * 計算エンジンの ID に当たるポケモンの日本語名を、すべて返す。
- * 計算エンジンの日本語名を使わないのは、メガシャリタツのように ai-rotom が受け付けない名前があるため。
+ * 場に出たときに天候やフィールドを変える特性と、変えたあとの値。
+ * すなはきとこぼれダネを入れないのは、攻撃を受けたあとに変わり、その攻撃のダメージには関わらないため。
  */
+const FIELD_CHANGE_BY_ABILITY: ReadonlyMap<AbilityId, FieldChange> = new Map<
+  AbilityId,
+  FieldChange
+>([
+  ["Drought", { label: "天候", condition: "weather", value: "Sun" }],
+  ["Drizzle", { label: "天候", condition: "weather", value: "Rain" }],
+  ["Sand-Stream", { label: "天候", condition: "weather", value: "Sand" }],
+  ["Snow-Warning", { label: "天候", condition: "weather", value: "Snow" }],
+  ["Electric-Surge", { label: "フィールド", condition: "terrain", value: "Electric" }],
+  ["Grassy-Surge", { label: "フィールド", condition: "terrain", value: "Grassy" }],
+  ["Psychic-Surge", { label: "フィールド", condition: "terrain", value: "Psychic" }],
+]);
+
+let namesByEngineId: ReadonlyMap<PokemonId, readonly string[]> | undefined;
+
+/** 計算エンジンの日本語名を使わないのは、メガシャリタツのように ai-rotom が受け付けない名前があるため。 */
 function pokemonNamesOf(engineId: PokemonId): readonly string[] {
   if (namesByEngineId === undefined) {
     const names = new Map<PokemonId, string[]>();
@@ -40,11 +60,44 @@ function megaEvolutionNotices(nameJa: string, { build }: ResolvedPokemon): strin
   ];
 }
 
-/** ダメージの計算に使ったポケモンについて、結果に入っていない前提を知らせる文を返す。 */
-export function damageNotices(inputs: readonly PokemonInput[]): string[] {
+function fieldChangeNotices(
+  nameJa: string,
+  { build }: ResolvedPokemon,
+  { conditions, acceptsFieldConditions }: DamageNoticeContext,
+): string[] {
+  const change = FIELD_CHANGE_BY_ABILITY.get(build.abilityId);
+  if (change === undefined) return [];
+  const { label, condition, value } = change;
+  const subject = `${nameJa}の特性「${engineNameJa("ability", build.abilityId)}」で変わる${label}は、`;
+  if (!acceptsFieldConditions) {
+    return [
+      `${subject}このツールでは反映できません。`
+        + `calculate_damage_all_moves などで conditions.${condition} に ${value} を指定すると、${label}を入れたダメージを計算できます。`,
+    ];
+  }
+  const specified = conditions?.[condition];
+  if (specified !== undefined && specified !== "") return [];
+  return [
+    `${subject}結果に入っていません。conditions.${condition} に ${value} を指定すると計算に入ります。`,
+  ];
+}
+
+export interface DamageNoticeContext {
+  conditions?: ConditionsInput;
+  /** 天候とフィールドを入力で受け取るツールか。 */
+  acceptsFieldConditions: boolean;
+}
+
+export function damageNotices(
+  inputs: readonly PokemonInput[],
+  context: DamageNoticeContext,
+): string[] {
   return inputs.flatMap((input) => {
     const resolved = resolvePokemon(input);
     const nameJa = pokemonNameResolver.toJapanese(resolved.englishName) ?? resolved.englishName;
-    return megaEvolutionNotices(nameJa, resolved);
+    return [
+      ...megaEvolutionNotices(nameJa, resolved),
+      ...fieldChangeNotices(nameJa, resolved, context),
+    ];
   });
 }
