@@ -20,12 +20,14 @@ import {
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
+import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
+import type { AbilityRef } from "../../calc/assumed-ability.js";
 import {
+  DEFENSIVE_MATCHUPS_LABEL,
   defensiveMatchups,
   describeDefensiveMatchups,
-  unadjustedAbilityNotices,
 } from "../../calc/defensive-matchups.js";
-import type { AbilityRef, DefensiveMatchups } from "../../calc/defensive-matchups.js";
+import type { DefensiveMatchups } from "../../calc/defensive-matchups.js";
 import { comparisonCoverageNotices } from "../../calc/coverage-notices.js";
 import { analyzePartyCoverage, EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
@@ -377,10 +379,13 @@ export function registerComparePartiesTool(server: McpServer): void {
     try {
       const output = comparePartiesAnalysis(args);
       return withNotices(output, [
-        ...unadjustedAbilityNotices([
-          ...membersWithoutAbility("partyA", output.partyA),
-          ...membersWithoutAbility("partyB", output.partyB),
-        ]),
+        ...unadjustedAbilityNotices(
+          [
+            ...membersWithoutAbility("partyA", output.partyA),
+            ...membersWithoutAbility("partyB", output.partyB),
+          ],
+          DEFENSIVE_MATCHUPS_LABEL,
+        ),
         ...comparisonCoverageNotices(args),
       ]);
     } catch (error: unknown) {

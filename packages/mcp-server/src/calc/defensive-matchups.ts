@@ -1,9 +1,12 @@
 import { calculateDefensiveTypeMultiplier } from "@nonz250/pokemon-damage-calculator";
-import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
+import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { classifyTypeMultipliers } from "@ai-rotom/shared";
 import type { PokemonTypeMatchups } from "@ai-rotom/shared";
-import { championsTypes, getAbilityEntry } from "../data-store.js";
-import { assumedAbility } from "./assumed-ability.js";
+import { championsTypes } from "../data-store.js";
+import { assumedAbility, toAbilityRef } from "./assumed-ability.js";
+import type { AbilityRef } from "./assumed-ability.js";
+
+export const DEFENSIVE_MATCHUPS_LABEL = "弱点と耐性";
 
 /**
  * 弱点を返すツールに共通する、特性の扱いと、倍率に含める効果と含めない効果の説明。
@@ -20,20 +23,9 @@ export function describeDefensiveMatchups(abilityField: string): string {
   );
 }
 
-export interface AbilityRef {
-  name: string;
-  nameJa: string;
-}
-
 export interface DefensiveMatchups extends PokemonTypeMatchups<TypeId> {
   /** 判定に使った特性。特性の補正を入れていなければ null */
   ability: AbilityRef | null;
-}
-
-function toAbilityRef(abilityId: AbilityId | undefined): AbilityRef | null {
-  if (abilityId === undefined) return null;
-  const { name, nameJa } = getAbilityEntry(abilityId);
-  return { name, nameJa };
 }
 
 export function defensiveMatchups(
@@ -46,15 +38,4 @@ export function defensiveMatchups(
     multiplier: calculateDefensiveTypeMultiplier(pokemonId, id, abilityId),
   }));
   return { ability: toAbilityRef(abilityId), ...classifyTypeMultipliers(multipliers) };
-}
-
-const NO_SUBJECTS = 0;
-
-/** @param subjects 特性の補正を入れていないポケモンの呼び名 */
-export function unadjustedAbilityNotices(subjects: readonly string[]): string[] {
-  if (subjects.length === NO_SUBJECTS) return [];
-  return [
-    `${[...new Set(subjects)].join("、")}は特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。`
-      + "ability を指定すると反映します。",
-  ];
 }

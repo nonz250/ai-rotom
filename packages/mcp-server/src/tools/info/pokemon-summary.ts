@@ -12,12 +12,13 @@ import {
 } from "../../data-store.js";
 import { learnableMovesNotices } from "../../calc/coverage-notices.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
+import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
+import type { AbilityRef } from "../../calc/assumed-ability.js";
 import {
+  DEFENSIVE_MATCHUPS_LABEL,
   defensiveMatchups,
   describeDefensiveMatchups,
-  unadjustedAbilityNotices,
 } from "../../calc/defensive-matchups.js";
-import type { AbilityRef } from "../../calc/defensive-matchups.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 
 /** Status 技の category 値 */
@@ -216,7 +217,10 @@ export function registerPokemonSummaryTool(server: McpServer): void {
       };
 
       return withNotices(output, [
-        ...unadjustedAbilityNotices(defenses.ability === null ? [basic.nameJa] : []),
+        ...unadjustedAbilityNotices(
+          defenses.ability === null ? [basic.nameJa] : [],
+          DEFENSIVE_MATCHUPS_LABEL,
+        ),
         ...learnableMovesNotices(args.name),
       ]);
     } catch (error: unknown) {

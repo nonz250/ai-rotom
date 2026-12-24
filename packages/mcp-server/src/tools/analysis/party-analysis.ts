@@ -8,10 +8,11 @@ import {
 import type { TypeId } from "@nonz250/pokemon-damage-calculator";
 import { resolvePokemonId } from "../../name-resolvers.js";
 import { championsTypes, getPokemonEntry } from "../../data-store.js";
+import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
 import {
+  DEFENSIVE_MATCHUPS_LABEL,
   defensiveMatchups,
   describeDefensiveMatchups,
-  unadjustedAbilityNotices,
 } from "../../calc/defensive-matchups.js";
 import type { DefensiveMatchups } from "../../calc/defensive-matchups.js";
 import { typeEffectiveness } from "../../calc/type-matchup.js";
@@ -114,6 +115,7 @@ export function registerPartyAnalysisTool(server: McpServer): void {
           output,
           unadjustedAbilityNotices(
             members.filter(({ ability }) => ability === null).map(({ nameJa }) => nameJa),
+            DEFENSIVE_MATCHUPS_LABEL,
           ),
         );
       } catch (error: unknown) {
