@@ -97,7 +97,8 @@ function attackingFormNotices({ entry, build }: ResolvedPokemon): string[] {
   if (attackingFormId === undefined) return [];
   const { nameJa } = getPokemonEntry(attackingFormId);
   return [
-    `${entry.nameJa}は攻撃技を使うと${nameJa}になるため、与えるダメージは${nameJa}の能力で計算しています。`,
+    `${entry.nameJa}は攻撃技を使うと${nameJa}になるため、与えるダメージは${nameJa}の能力で計算しています。`
+      + "受けるダメージを計算するときは、渡されたフォルムの能力を使います。",
   ];
 }
 

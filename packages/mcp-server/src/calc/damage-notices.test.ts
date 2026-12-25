@@ -21,7 +21,7 @@ const CHARIZARD_Y_NOTICE =
 const SHIELD_FORME: PokemonInput = { name: "ギルガルド(シールドフォルム)" };
 const BLADE_FORME: PokemonInput = { name: "ギルガルド(ブレードフォルム)" };
 const SHIELD_FORME_NOTICE =
-  "ギルガルド(シールドフォルム)は攻撃技を使うとギルガルド(ブレードフォルム)になるため、与えるダメージはギルガルド(ブレードフォルム)の能力で計算しています。";
+  "ギルガルド(シールドフォルム)は攻撃技を使うとギルガルド(ブレードフォルム)になるため、与えるダメージはギルガルド(ブレードフォルム)の能力で計算しています。受けるダメージを計算するときは、渡されたフォルムの能力を使います。";
 
 const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
