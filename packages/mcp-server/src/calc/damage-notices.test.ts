@@ -389,6 +389,16 @@ describe("ダメージを計算するツールの注意書き", () => {
     expect(damageToolNames.sort()).toEqual(DAMAGE_TOOLS.map((tool) => tool.name).sort());
   });
 
+  it("ダメージを計算するツールの説明に、ギルガルドの与えるダメージと受けるダメージを出すフォルムを書く", async () => {
+    const { tools } = await client.listTools();
+
+    for (const { name } of DAMAGE_TOOLS) {
+      expect(tools.find((tool) => tool.name === name)?.description, name).toContain(
+        "ギルガルド(シールドフォルム)が与えるダメージは、特性がバトルスイッチならブレードフォルムの能力で出し、受けるダメージは渡されたフォルムの能力で出す。攻撃したあとに受けるダメージは、name にギルガルド(ブレードフォルム)を指定して確かめる。",
+      );
+    }
+  });
+
   it.each(TOOL_SIDES)(
     "$toolName は $side のメガストーンを、結果の JSON を変えずに同じ文で知らせる",
     async ({ tool, side }) => {
