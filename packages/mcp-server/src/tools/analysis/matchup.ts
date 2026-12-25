@@ -25,7 +25,11 @@ import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
-import { maxTypeMultiplier } from "../../calc/type-matchup.js";
+import { assumedAbility, unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
+import {
+  describeMaxDefensiveTypeMultiplier,
+  maxDefensiveTypeMultiplier,
+} from "../../calc/defensive-matchups.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -40,6 +44,7 @@ const TOOL_DESCRIPTION =
   + "PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。PriorityMoves にあって Attacks に無い攻撃技はその対面でダメージを与えられず、先制技として防がれる場合のほかに、タイプ相性などで効かない場合もある。"
   + "変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。"
+  + describeMaxDefensiveTypeMultiplier("typeSummary")
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("ダメージ割合");
 
@@ -91,9 +96,9 @@ interface MatchupPokemonInfo {
 }
 
 interface MatchupTypeSummary {
-  /** pokemon1 のタイプ（種族タイプ）で取れる最大相性倍率 */
+  /** pokemon1 の種族のタイプで pokemon2 に取れる最大の倍率。pokemon2 の特性を反映する。 */
   p1ToP2MaxByPokemonType: number;
-  /** pokemon2 のタイプ（種族タイプ）で取れる最大相性倍率 */
+  /** pokemon2 の種族のタイプで pokemon1 に取れる最大の倍率。pokemon1 の特性を反映する。 */
   p2ToP1MaxByPokemonType: number;
 }
 
@@ -168,9 +173,19 @@ export function registerMatchupTool(
           turnOrder: turnOrderOf("pokemon2", args.turnOrder),
         });
 
+        const pokemon1AbilityId = assumedAbility(p1.entry.id, args.pokemon1.ability);
+        const pokemon2AbilityId = assumedAbility(p2.entry.id, args.pokemon2.ability);
         const typeSummary: MatchupTypeSummary = {
-          p1ToP2MaxByPokemonType: maxTypeMultiplier(p1.pokemon.types, p2.pokemon.types),
-          p2ToP1MaxByPokemonType: maxTypeMultiplier(p2.pokemon.types, p1.pokemon.types),
+          p1ToP2MaxByPokemonType: maxDefensiveTypeMultiplier(
+            p1.pokemon.types,
+            p2.entry.id,
+            pokemon2AbilityId,
+          ),
+          p2ToP1MaxByPokemonType: maxDefensiveTypeMultiplier(
+            p2.pokemon.types,
+            p1.entry.id,
+            pokemon1AbilityId,
+          ),
         };
 
         const output: MatchupOutput = {
@@ -200,6 +215,13 @@ export function registerMatchupTool(
               ...uncalculatedDamageNotices(key, [args[key]]),
               ...priorityMovesNotices(key, [args[key]]),
             ]),
+            ...unadjustedAbilityNotices(
+              [
+                ...(pokemon1AbilityId === undefined ? [`pokemon1 の${p1.entry.nameJa}`] : []),
+                ...(pokemon2AbilityId === undefined ? [`pokemon2 の${p2.entry.nameJa}`] : []),
+              ],
+              "typeSummary の倍率",
+            ),
           ],
         );
       } catch (error: unknown) {

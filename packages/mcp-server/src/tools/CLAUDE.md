@@ -26,8 +26,9 @@
 - 新しい計算機で全技を比べるときは `calc/all-moves-damage.ts` の `calculateAllMoveDamages` を使う。候補にする技と、結果から外す技をツールごとに決めると、ツールによって並ぶ技がずれる
 - 新しい計算機でタイプ相性を出すときは `calc/type-matchup.ts` を使う。ツールごとに計算機のタイプ表を引くと、複合タイプの倍率の掛け方やタイプのない技の扱いがツールによってずれる
 - ポケモンの弱点と耐性を出すときは `calc/defensive-matchups.ts` を使い、説明に `describeDefensiveMatchups` の文を足す。ツールごとに書くと、省略された特性の扱いと弱点の基準がずれる
+- 攻撃側のタイプで取れる最大の倍率も `calc/defensive-matchups.ts` の `maxDefensiveTypeMultiplier` で出し、説明に `describeMaxDefensiveTypeMultiplier` の文を足す。`calc/type-matchup.ts` で出すと、防御側の特性が反映されず、ダメージ計算と食い違う
 - 技の攻撃範囲を出すときは `calc/offensive-matchups.ts` を使い、説明に `OFFENSIVE_MATCHUPS_DESCRIPTION` を足す。`calc/type-matchup.ts` はタイプだけの相性なので、フリーズドライのような技の仕様や、技のタイプを変える特性が反映されず、ダメージ計算と食い違う
-- 省略された特性を 1 つに決めるときは `calc/assumed-ability.ts` の `assumedAbility` を使う。`resolvePokemon` が返す特性は 1 つ目で補ってあるので、弱点と攻撃範囲の判定に使わない
+- 省略された特性を 1 つに決めるときは `calc/assumed-ability.ts` の `assumedAbility` を使う。`resolvePokemon` が返す特性は 1 つ目で補ってあるので、弱点と攻撃範囲の判定や、攻撃側のタイプで取れる最大の倍率に使わない
 - 新しい計算機で計算するツールの説明には、`calc/damage-assumptions.ts` の前提の文を足す。ツールごとに書き写すと、前提を変えたときにツールによって説明がずれる
 - 入力の名前は `name-resolvers.ts` の `resolve*Id` で解決する。ツールごとに書くと、受け付ける名前と、見つからないときのエラーがツールによってずれる
 - ツールから他のツールの `register*Tool` を呼ばない。共通の処理が要るなら shared に出す
@@ -38,7 +39,7 @@
 - ダメージを計算するツールは、`damageNotices` の結果を `withNotices` で返す。メガシンカ前の計算であることや、天候が入っていないことを知らせないと、AI が前提を誤解する
 - 攻撃範囲を出すツールは、`calc/coverage-notices.ts` の注意書きを `withNotices` で返す。覚える技のデータがないポケモンがいることを知らせないと、AI がどのタイプにも抜群を取れないと誤解する
 - 覚える技からダメージ計算の候補や先制技を出すツールも、`calc/coverage-notices.ts` の注意書きを返す。覚える技のデータがないポケモンは、ダメージも先制技も空になるので、知らせないと AI がダメージを与えられないと誤解する
-- 弱点と耐性や、技の攻撃範囲を出すツールは、`calc/assumed-ability.ts` の `unadjustedAbilityNotices` の結果を `withNotices` で返す。特性の補正を入れていないことを知らせないと、AI がタイプ相性だけの倍率を特性込みと誤解する
+- 弱点と耐性、技の攻撃範囲、攻撃側のタイプで取れる最大の倍率を出すツールは、`calc/assumed-ability.ts` の `unadjustedAbilityNotices` の結果を `withNotices` で返す。特性の補正を入れていないことを知らせないと、AI がタイプ相性だけの倍率を特性込みと誤解する
 - エラーは `toErrorResponse` で返し、`isError` を自前で書かない
 - AI クライアントに見せてよい文面は `UserFacingError` で投げる。それ以外の例外は固定の文面に置き換わる
 - 複数技のダメ計は `summarizeMoveDamages` で要約する。乱数の配列を全技ぶん返すと AI のコンテキストを圧迫するので、乱数の内訳は単発のダメ計でだけ返す

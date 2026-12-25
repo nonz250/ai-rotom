@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TYPELESS } from "@nonz250/pokemon-damage-calculator";
-import { maxTypeMultiplier, typeEffectiveness } from "./type-matchup";
+import { typeEffectiveness } from "./type-matchup";
 
 const IMMUNE = 0;
 const QUARTER = 0.25;
@@ -35,13 +35,5 @@ describe("typeEffectiveness", () => {
 describe("タイプのない技", () => {
   it.each([["Ghost"], ["Fairy", "Steel"]] as const)("%s %s にも等倍", (...defenders) => {
     expect(typeEffectiveness(TYPELESS, defenders)).toBe(NEUTRAL);
-  });
-});
-
-describe("maxTypeMultiplier", () => {
-  it("攻撃側のタイプのうち、いちばん高い倍率を返す", () => {
-    expect(maxTypeMultiplier(["Water", "Ground"], ["Fire", "Steel"])).toBe(
-      DOUBLE_SUPER_EFFECTIVE,
-    );
   });
 });

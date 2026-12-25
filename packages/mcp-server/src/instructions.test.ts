@@ -187,6 +187,15 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("この特性のポケモンが受けるフェアリーの倍率にも含める");
   });
 
+  it("対面と選出の分析のタイプ相性の倍率は、ability を省略すると注意書きだけで知らせると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- analyze_matchup の typeSummary"));
+
+    expect(line).toContain("analyze_selection の typeAdvantage");
+    expect(line).toContain("ability を省略したときは弱点を調べるツールと同じ決め方をする");
+    expect(line).toContain("ability の項目は返さず、特性の補正を入れていないポケモンを注意書きだけで知らせる");
+    expect(line).toContain("倍率とダメージが食い違うことがある");
+  });
+
   it("攻撃範囲を調べるツールは、ability を省略したときに弱点を調べるツールと同じ決め方をすると案内する", () => {
     const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 攻撃範囲を調べるツール ("));
 
