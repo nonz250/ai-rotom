@@ -1016,3 +1016,136 @@ describe("行動順", () => {
     expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
   });
 });
+
+describe("ギルガルドのフォルム", () => {
+  const SHIELD_FORME = "ギルガルド(シールドフォルム)";
+  const BLADE_FORME = "ギルガルド(ブレードフォルム)";
+  const GARCHOMP = { name: "ガブリアス" };
+  const SHADOW_BALL = "シャドーボール";
+  const ONE_RANK_UP = 1;
+  // ブレードフォルムのとくこう 160 から、HP 183・とくぼう 105 のガブリアスへのダメージ。
+  const BLADE_SHADOW_BALL = { min: 69, max: 82, minPercent: 37.7, maxPercent: 44.8 };
+  // シールドフォルムのとくこう 70 で計算したときのダメージ。
+  const SHIELD_SHADOW_BALL = { min: 31, max: 37, minPercent: 16.9, maxPercent: 20.2 };
+
+  async function single(args: unknown) {
+    const res = await captureHandler("calculate_damage_single")(args);
+    expect(res.isError).toBeUndefined();
+    return JSON.parse(res.content[0].text);
+  }
+
+  async function damageFrom(name: string, moveName: string, modifier: object = {}) {
+    const {
+      attacker: _attacker,
+      description: _description,
+      ...damage
+    } = await single({ attacker: { name, ...modifier }, defender: GARCHOMP, moveName });
+    return damage;
+  }
+
+  it("攻撃側のシールドフォルムは、名前を変えずにブレードフォルムの能力で計算する", async () => {
+    const output = await single({
+      attacker: { name: SHIELD_FORME },
+      defender: GARCHOMP,
+      moveName: SHADOW_BALL,
+    });
+
+    expect(output).toMatchObject({ attacker: "Aegislash (Shield Forme)", ...BLADE_SHADOW_BALL });
+    expect(output.description).toContain(
+      "ギルガルド(シールドフォルム) の シャドーボール → ガブリアス: 69 - 82 (37.7% - 44.8%)",
+    );
+  });
+
+  it.each([
+    ["何も指定しない", {}],
+    ["SP を指定した", { evs: { spa: MAX_STAT_POINT_PER_STAT } }],
+    ["性格を指定した", { nature: "ひかえめ" }],
+    ["ランクを指定した", { boosts: { spa: ONE_RANK_UP } }],
+    ["持ち物を指定した", { item: "いのちのたま" }],
+    ["特性にバトルスイッチを指定した", { ability: "バトルスイッチ" }],
+    ["残り HP と状態異常を指定した", { currentHp: MIN_CURRENT_HP, status: "brn" }],
+    [
+      "すべてを指定した",
+      {
+        evs: { spa: MAX_STAT_POINT_PER_STAT },
+        nature: "ひかえめ",
+        boosts: { spa: ONE_RANK_UP },
+        item: "いのちのたま",
+        ability: "バトルスイッチ",
+        currentHp: MIN_CURRENT_HP,
+        status: "brn",
+      },
+    ],
+  ])("%sとき、どちらのフォルムを攻撃側に渡しても、与えるダメージが一致する", async (_label, modifier) => {
+    const damage = await damageFrom(SHIELD_FORME, SHADOW_BALL, modifier);
+
+    expect(damage.min).toBeGreaterThanOrEqual(BLADE_SHADOW_BALL.min);
+    expect(damage).toEqual(await damageFrom(BLADE_FORME, SHADOW_BALL, modifier));
+  });
+
+  it.each([
+    "せいなるつるぎ",
+    "ボディプレス",
+    "イカサマ",
+    "ナイトヘッド",
+    "きしかいせい",
+    "ふくろだたき",
+    "つばめがえし",
+    "トリプルアクセル",
+    "シェルアームズ",
+  ])("%s でも、どちらのフォルムを攻撃側に渡しても、与えるダメージが一致する", async (moveName) => {
+    const damage = await damageFrom(SHIELD_FORME, moveName);
+
+    expect(damage.hasNoEffect).toBe(false);
+    expect(damage).toEqual(await damageFrom(BLADE_FORME, moveName));
+  });
+
+  it("ボディプレスは、ブレードフォルムのぼうぎょで計算する", async () => {
+    // シールドフォルムのぼうぎょ 160 なら 42 - 50 になる。
+    const BLADE_BODY_PRESS = { min: 19, max: 23 };
+
+    expect(await damageFrom(SHIELD_FORME, "ボディプレス")).toMatchObject(BLADE_BODY_PRESS);
+  });
+
+  it("バトルスイッチでない特性を指定すると、渡されたシールドフォルムの能力で計算する", async () => {
+    expect(await damageFrom(SHIELD_FORME, SHADOW_BALL, { ability: "さめはだ" })).toMatchObject(
+      SHIELD_SHADOW_BALL,
+    );
+  });
+
+  it.each([
+    { attacker: "ガブリアス", moveName: "じしん", expected: { min: 108, max: 128 } },
+    { attacker: "ガブリアス", moveName: "イカサマ", expected: { min: 34, max: 40 } },
+    { attacker: SHIELD_FORME, moveName: SHADOW_BALL, expected: { min: 92, max: 110 } },
+  ])(
+    "防御側のシールドフォルムは、$attacker の$moveName をシールドフォルムの能力で受ける",
+    async ({ attacker, moveName, expected }) => {
+      const output = await single({
+        attacker: { name: attacker },
+        defender: { name: SHIELD_FORME },
+        moveName,
+      });
+
+      expect(output).toMatchObject({ defender: "Aegislash (Shield Forme)", ...expected });
+    },
+  );
+
+  it("calculate_damage_all_moves と calculate_damage_party_matchup も、ブレードフォルムの能力で計算する", async () => {
+    const attacker = { name: SHIELD_FORME, moves: [SHADOW_BALL] };
+    const allMoves = await captureHandler("calculate_damage_all_moves")({
+      attacker,
+      defender: GARCHOMP,
+    });
+    const party = await captureHandler("calculate_damage_party_matchup")({
+      myParty: [attacker],
+      opponentParty: [GARCHOMP],
+    });
+
+    expect(JSON.parse(allMoves.content[0].text).results[0].maxPercent).toBe(
+      BLADE_SHADOW_BALL.maxPercent,
+    );
+    expect(JSON.parse(party.content[0].text).matchups[0].results[0].maxDamagePercent).toBe(
+      BLADE_SHADOW_BALL.maxPercent,
+    );
+  });
+});

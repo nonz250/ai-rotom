@@ -552,3 +552,29 @@ describe("analyze_matchup のエラー", () => {
     expect(text).toContain(message);
   });
 });
+
+describe("analyze_matchup のギルガルドのフォルム", () => {
+  const GARCHOMP = { name: "ガブリアス", moves: ["じしん"] };
+  const DEALT_BY_BLADE = { minPercent: 37.7, maxPercent: 44.8 };
+  const TAKEN_BY_SHIELD = { minPercent: 80, maxPercent: 94.8 };
+  const TAKEN_BY_BLADE = { minPercent: 179.3, maxPercent: 213.3 };
+
+  it.each([
+    { name: "ギルガルド(シールドフォルム)", taken: TAKEN_BY_SHIELD },
+    { name: "ギルガルド(ブレードフォルム)", taken: TAKEN_BY_BLADE },
+  ])(
+    "$name は、与えるダメージをブレードフォルム、受けるダメージを渡されたフォルムの能力で計算する",
+    async ({ name, taken }) => {
+      const aegislash = { name, moves: ["シャドーボール"] };
+
+      const first = await analyzeMatchupOutput({ pokemon1: aegislash, pokemon2: GARCHOMP });
+      const second = await analyzeMatchupOutput({ pokemon1: GARCHOMP, pokemon2: aegislash });
+
+      expect(first.pokemon1Attacks).toEqual([expect.objectContaining(DEALT_BY_BLADE)]);
+      expect(first.pokemon2Attacks).toEqual([expect.objectContaining(taken)]);
+      expect(second.pokemon2Attacks).toEqual(first.pokemon1Attacks);
+      expect(second.pokemon1Attacks).toEqual(first.pokemon2Attacks);
+      expect(first.pokemon1.nameJa).toBe(name);
+    },
+  );
+});

@@ -18,6 +18,11 @@ const CHARIZARD_WITH_STONE_Y: PokemonInput = { ...CHARIZARD, item: "リザード
 const CHARIZARD_Y_NOTICE =
   "リザードンはリザードナイトYを持っていますが、メガシンカ前の能力で計算しています。メガシンカ後は、name に「メガリザードンY」、ability に「ひでり」を指定すると計算できます。";
 
+const SHIELD_FORME: PokemonInput = { name: "ギルガルド(シールドフォルム)" };
+const BLADE_FORME: PokemonInput = { name: "ギルガルド(ブレードフォルム)" };
+const SHIELD_FORME_NOTICE =
+  "ギルガルド(シールドフォルム)は攻撃技を使うとギルガルド(ブレードフォルム)になるため、与えるダメージはギルガルド(ブレードフォルム)の能力で計算しています。";
+
 const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions は、1 回の呼び出しで計算するすべての対面に掛かります。";
@@ -268,6 +273,29 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
   );
 });
 
+describe("damageNotices の攻撃するとフォルムが変わるポケモンの注意書き", () => {
+  function attackerNoticesOf(attacker: PokemonInput): string[] {
+    return damageNotices([attacker, OPPONENT], {
+      attackers: [attacker],
+      acceptsFieldConditions: true,
+    });
+  }
+
+  it.each<[string, PokemonInput]>([
+    ["省略した", SHIELD_FORME],
+    ["バトルスイッチにした", { ...SHIELD_FORME, ability: "バトルスイッチ" }],
+  ])("特性を%sシールドフォルムが攻撃側にいると知らせる", (_label, attacker) => {
+    expect(attackerNoticesOf(attacker)).toEqual([SHIELD_FORME_NOTICE]);
+  });
+
+  it.each<[string, PokemonInput]>([
+    ["ブレードフォルム", BLADE_FORME],
+    ["バトルスイッチでない特性のシールドフォルム", { ...SHIELD_FORME, ability: "さめはだ" }],
+  ])("%sが攻撃側にいても知らせない", (_label, attacker) => {
+    expect(attackerNoticesOf(attacker)).toEqual([]);
+  });
+});
+
 type Side = "attacker" | "defender";
 
 interface ToolCall {
@@ -276,6 +304,7 @@ interface ToolCall {
 }
 
 const SELECTION_TOOL_NAME = "analyze_selection";
+const MATCHUP_TOOL_NAME = "analyze_matchup";
 
 const DAMAGE_TOOLS: ToolCall[] = [
   {
@@ -301,7 +330,7 @@ const DAMAGE_TOOLS: ToolCall[] = [
     argumentsOf: (attacker, defender) => ({ attacker, defender, moveName: MOVE_NAME }),
   },
   {
-    name: "analyze_matchup",
+    name: MATCHUP_TOOL_NAME,
     argumentsOf: (attacker, defender) => ({
       pokemon1: { ...attacker, moves: [MOVE_NAME] },
       pokemon2: { ...defender, moves: [MOVE_NAME] },
@@ -437,11 +466,53 @@ describe("ダメージを計算するツールの注意書き", () => {
     },
   );
 
-  it("変化技の指定でエラーになるときは、注意書きを付けない", async () => {
+  it.each(DAMAGE_TOOLS.map((tool) => ({ tool, toolName: tool.name })))(
+    "$toolName は、攻撃側のシールドフォルムをブレードフォルムの能力で計算したことを知らせ、ブレードフォルムでは知らせない",
+    async ({ tool }) => {
+      const shield = await callTool(tool.name, tool.argumentsOf(SHIELD_FORME, OPPONENT));
+      const blade = await callTool(tool.name, tool.argumentsOf(BLADE_FORME, OPPONENT));
+
+      expect(shield.texts.slice(1)).toEqual([
+        `注意\n- ${SHIELD_FORME_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+      expect(blade.isError).toBe(false);
+      expect(blade.texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(
+    DAMAGE_TOOLS.filter(({ name }) => name !== MATCHUP_TOOL_NAME).map((tool) => ({
+      tool,
+      toolName: tool.name,
+    })),
+  )("$toolName は、シールドフォルムが防御側にしかいなければ知らせない", async ({ tool }) => {
+    const { isError, texts } = await callTool(tool.name, tool.argumentsOf(OPPONENT, SHIELD_FORME));
+
+    expect(isError).toBe(false);
+    expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it.each([
+    ["pokemon2 だけ", OPPONENT],
+    ["両方", SHIELD_FORME],
+  ])("analyze_matchup は、シールドフォルムが%sにいるとき、1 回だけ知らせる", async (_label, pokemon1) => {
+    const { texts } = await callTool(MATCHUP_TOOL_NAME, {
+      pokemon1: { ...pokemon1, moves: [MOVE_NAME] },
+      pokemon2: { ...SHIELD_FORME, moves: [MOVE_NAME] },
+    });
+
+    expect(texts.slice(1)).toEqual([`注意\n- ${SHIELD_FORME_NOTICE}`, TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it.each([
+    { attacker: CHARIZARD_WITH_STONE_Y, moveName: "おにび" },
+    { attacker: SHIELD_FORME, moveName: "キングシールド" },
+  ])("変化技の$moveName の指定でエラーになるときは、注意書きを付けない", async ({ attacker, moveName }) => {
     const { isError, texts } = await callTool("calculate_damage_single", {
-      attacker: CHARIZARD_WITH_STONE_Y,
+      attacker,
       defender: OPPONENT,
-      moveName: "おにび",
+      moveName,
     });
 
     expect(isError).toBe(true);
