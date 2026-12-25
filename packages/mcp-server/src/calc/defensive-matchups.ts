@@ -1,5 +1,5 @@
 import { calculateDefensiveTypeMultiplier } from "@nonz250/pokemon-damage-calculator";
-import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
+import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { classifyTypeMultipliers } from "@ai-rotom/shared";
 import type { PokemonTypeMatchups } from "@ai-rotom/shared";
 import { championsTypes } from "../data-store.js";
@@ -38,4 +38,16 @@ export function defensiveMatchups(
     multiplier: calculateDefensiveTypeMultiplier(pokemonId, id, abilityId),
   }));
   return { ability: toAbilityRef(abilityId), ...classifyTypeMultipliers(multipliers) };
+}
+
+export function maxDefensiveTypeMultiplier(
+  attackerTypes: readonly TypeId[],
+  defenderId: PokemonId,
+  defenderAbilityId: AbilityId | undefined,
+): number {
+  return Math.max(
+    ...attackerTypes.map((attackType) =>
+      calculateDefensiveTypeMultiplier(defenderId, attackType, defenderAbilityId),
+    ),
+  );
 }

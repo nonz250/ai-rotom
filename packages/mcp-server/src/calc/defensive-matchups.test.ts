@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
-import { defensiveMatchups, describeDefensiveMatchups } from "./defensive-matchups";
+import {
+  defensiveMatchups,
+  describeDefensiveMatchups,
+  maxDefensiveTypeMultiplier,
+} from "./defensive-matchups";
 
+const IMMUNE = 0;
 const HALF = 0.5;
+const NEUTRAL = 1;
 const DOUBLE = 2;
 const QUADRUPLE = 4;
 /** ハードロックとフィルターが抜群の倍率に掛ける補正 */
@@ -80,6 +86,33 @@ describe("defensiveMatchups", () => {
       { type: "Fire", multiplier: HALF },
       { type: "Ice", multiplier: HALF },
     ]);
+  });
+});
+
+describe("maxDefensiveTypeMultiplier", () => {
+  it.each([[["Water", "Ground"]], [["Ground", "Water"]]] as const)(
+    "攻撃側のタイプが %s の順でも、バクーダが受ける大きいほうの 4 倍を返す",
+    (attackerTypes) => {
+      expect(maxDefensiveTypeMultiplier(attackerTypes, "Camerupt", undefined)).toBe(QUADRUPLE);
+    },
+  );
+
+  it("攻撃側のタイプが 1 つで、防御側の特性が無効にするなら 0 倍を返す", () => {
+    expect(maxDefensiveTypeMultiplier(["Ground"], "Wash-Rotom", "Levitate")).toBe(IMMUNE);
+  });
+
+  it("防御側の特性が片方のタイプだけを無効にするなら、残りのタイプの倍率を返す", () => {
+    expect(maxDefensiveTypeMultiplier(["Dragon", "Ground"], "Wash-Rotom", "Levitate")).toBe(NEUTRAL);
+  });
+
+  it("ハードロックのバクーダが受けるみずは、4 倍に 0.75 を掛けた 3 倍を返す", () => {
+    expect(maxDefensiveTypeMultiplier(["Water"], "Camerupt", "Solid-Rock")).toBe(
+      QUADRUPLE * SOLID_ROCK_MODIFIER,
+    );
+  });
+
+  it("防御側の特性を渡さなければ、特性が 1 つのポケモンでもタイプ相性だけの倍率を返す", () => {
+    expect(maxDefensiveTypeMultiplier(["Ground"], "Wash-Rotom", undefined)).toBe(DOUBLE);
   });
 });
 
