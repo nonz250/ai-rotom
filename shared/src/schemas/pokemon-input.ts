@@ -139,6 +139,20 @@ export const pokemonWithMovesSchema: z.ZodType<PokemonInput> = z.object({
 });
 
 /**
+ * ダメージを計算するツールで、技構成を先制技の一覧にだけ使うポケモンの入力スキーマ。
+ * pokemonWithMovesSchema を使わないのは、技の説明が攻撃側の計算のためのもので、AI が相手から受けるダメージも計算されると誤解するため。
+ */
+export const pokemonWithPriorityMovesSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  ...damageStateFields,
+  moves: movesInputSchema
+    .optional()
+    .describe(
+      "技構成（日本語 or 英語、最大 4）。priorityMoves を、指定した技の中の先制技だけにする。ダメージの計算には使わない。省略するか空にすると、覚える先制技をすべて載せる。",
+    ),
+});
+
+/**
  * 攻撃範囲を調べるツール向けのポケモン入力スキーマ。
  * pokemonWithMovesSchema を使わないのは、スロースタートの解除を受け付けると、AI が指定を反映されたものと誤解するため。
  */

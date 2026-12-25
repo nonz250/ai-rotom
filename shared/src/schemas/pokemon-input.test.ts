@@ -9,6 +9,7 @@ import {
   movesByPokemonSchema,
   pokemonSchema,
   pokemonWithMovesSchema,
+  pokemonWithPriorityMovesSchema,
   turnOrderSchema,
 } from "./pokemon-input";
 
@@ -16,6 +17,7 @@ const MOVE_NAMES = ["じしん", "げきりん", "ストーンエッジ", "つ�
 
 describe.each([
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+  ["pokemonWithPriorityMovesSchema", pokemonWithPriorityMovesSchema],
   ["coveragePokemonSchema", coveragePokemonSchema],
 ])("%s.moves", (_label, schema) => {
   it("技を 4 個まで指定できる", () => {
@@ -73,6 +75,7 @@ describe("damagePokemonSchema", () => {
 describe.each([
   ["damagePokemonSchema", damagePokemonSchema],
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+  ["pokemonWithPriorityMovesSchema", pokemonWithPriorityMovesSchema],
 ])("%s.slowStartEnded", (_label, schema) => {
   it.each([true, false])("%s を受け付ける", (slowStartEnded) => {
     expect(schema.parse({ name: "レジギガス", slowStartEnded })).toMatchObject({ slowStartEnded });
@@ -96,6 +99,7 @@ describe.each([
   ["pokemonSchema", pokemonSchema],
   ["damagePokemonSchema", damagePokemonSchema],
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
+  ["pokemonWithPriorityMovesSchema", pokemonWithPriorityMovesSchema],
   ["coveragePokemonSchema", coveragePokemonSchema],
 ])("%s の文字列項目", (_label, schema) => {
   it.each(POKEMON_STRING_FIELDS)("%s は最大文字数まで受け付ける", (field) => {
