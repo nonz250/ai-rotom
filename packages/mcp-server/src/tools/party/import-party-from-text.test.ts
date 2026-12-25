@@ -112,6 +112,12 @@ const BLOCK_GYARADOS = `ギャラドス @ ギャラドスナイト
 特性: いかく
 能力補正: ようき`;
 
+const BLOCK_MEGA_CHARIZARD_Y = `メガリザードンＹ @ リザードナイトＹ
+特性: ひでり(もうか)
+能力補正: ひかえめ
+153-93-98-211(32)-135-120
+かえんほうしゃ / ソーラービーム`;
+
 describe("import_party_from_text tool", () => {
   let handlers: Map<string, ToolHandler>;
   let store: ReturnType<typeof createInMemoryStore>;
@@ -199,7 +205,7 @@ describe("import_party_from_text tool", () => {
     ]);
   });
 
-  it("メガシンカ記法は preMega 特性を ability に保存し warning を返す", async () => {
+  it("名前がメガシンカ前なら、メガシンカ記法は preMega 特性を ability に保存し warning を返す", async () => {
     const text = `バンギラス @ バンギラスナイト
 特性: すなのちから(さめはだ)
 能力補正: いじっぱり`;
@@ -213,6 +219,43 @@ describe("import_party_from_text tool", () => {
     expect(party.members[0]!.ability).toBe("さめはだ");
     const warnings = data.warnings as string[];
     expect(warnings.some((w) => w.includes("メガ前特性"))).toBe(true);
+  });
+
+  it("名前がメガシンカ後なら、メガシンカ後の特性を警告なしで保存する", async () => {
+    const result = await handlers.get("import_party_from_text")!({
+      text: BLOCK_MEGA_CHARIZARD_Y,
+      name: "メガパ",
+    });
+
+    const { data, isError } = parseResult(result);
+    expect(isError).toBe(false);
+    expect(data.warnings).toEqual([]);
+    expect(store.current().parties[0]!.members).toEqual([
+      {
+        name: "メガリザードンＹ",
+        item: "リザードナイトＹ",
+        ability: "ひでり",
+        nature: "ひかえめ",
+        evs: { hp: 0, atk: 0, def: 0, spa: MAX_STAT_POINT_PER_STAT, spd: 0, spe: 0 },
+        moves: ["かえんほうしゃ", "ソーラービーム"],
+      },
+    ]);
+  });
+
+  it("2 匹目の特性がメガシンカ後の名前と合わなければ、保存済みのパーティを変えずにエラー応答", async () => {
+    const importParty = handlers.get("import_party_from_text")!;
+    await importParty({ text: BLOCK_GARCHOMP, name: "メインパ" });
+    const savedFile = structuredClone(store.current());
+
+    const result = await importParty({
+      text: `${BLOCK_GYARADOS}\n\nメガリザードンＹ\n特性: いかく\n能力補正: ひかえめ`,
+      name: "メインパ",
+    });
+
+    const { data, isError } = parseResult(result);
+    expect(isError).toBe(true);
+    expect(data.error).toContain("ブロック 2: 特性「いかく」は");
+    expect(store.current()).toEqual(savedFile);
   });
 
   it("性格省略はデフォルト まじめ を補完し warning を返す", async () => {

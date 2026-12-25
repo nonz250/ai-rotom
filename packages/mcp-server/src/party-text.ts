@@ -1,6 +1,17 @@
 import { parse, type PokesolTextParseReult } from "@pokesol/pokesol-text-parser-ts";
 import type { EvsInput, PartyMember } from "@ai-rotom/shared";
 import { UserFacingError } from "@ai-rotom/shared";
+import type { Mega } from "@nonz250/pokemon-damage-calculator";
+import {
+  getAbilityEntry,
+  getPokemonEntry,
+  megaEvolutions,
+} from "./data-store.js";
+import {
+  ABILITY_LABEL,
+  resolveAbilityId,
+  resolvePokemonId,
+} from "./name-resolvers.js";
 import {
   buildUnreadableTextMessage,
   describeUnreadHeading,
@@ -241,13 +252,13 @@ export function parsePokesolTextMultiple(
 
 /**
  * パーサー出力 (`PokesolTextParseReult`) を `PartyMember` に変換する。
- * - `abilityNames[1..]` (括弧内のメガ前特性) が存在すれば最も元の状態 (末尾) を
- *   `ability` として保存 (通常状態の特性が基本。メガ進化時の特性変化は計算側の責務)
+ * - ポケモン名がメガシンカ後ならメガシンカ後の特性を、メガシンカ前なら
+ *   メガシンカ前の特性を `ability` として保存
  * - `natureName` が null の場合は `DEFAULT_NATURE_NAME` で補完
  * - `terastalName` が存在する場合はポケチャン未対応のため無視
  * - `moveNames` が空配列の場合は `moves` フィールド自体を省く
  *
- * 補完・無視を行った場合はブロック番号付きの warnings を返す。
+ * 補完・無視・置き換えを行った場合はブロック番号付きの warnings を返す。
  */
 export function mapPokesolResultToPartyMember(
   result: PokesolTextParseReult,
@@ -261,21 +272,30 @@ export function mapPokesolResultToPartyMember(
     );
   }
 
+  const pokemonId = resolvePokemonId(
+    result.pokemonName,
+    `ブロック ${blockNumber}: ポケモン名`,
+  );
+  // 持ち物のメガストーンは見ない。計算のツールは名前だけで姿を決めるので、持ち物で決めると計算と食い違う。
+  const megas = megaEvolutions.filter(
+    ({ megaPokemonId }) => megaPokemonId === pokemonId,
+  );
+
   const member: PartyMember = { name: result.pokemonName };
 
   if (result.itemName !== null) {
     member.item = result.itemName;
   }
 
-  const { ability, ignoredAbilities } = selectAbility(result.abilityNames);
+  const { ability, warning } =
+    megas.length > 0
+      ? selectMegaAbility(megas, result.pokemonName, result.abilityNames, blockNumber)
+      : selectBaseAbility(result.abilityNames, blockNumber);
   if (ability !== undefined) {
     member.ability = ability;
-    if (ignoredAbilities.length > 0) {
-      const ignored = ignoredAbilities.map((name) => `「${name}」`).join("");
-      warnings.push(
-        `ブロック ${blockNumber}: メガ進化特性${ignored}は無視し、メガ前特性「${ability}」を ability として保存しました。`,
-      );
-    }
+  }
+  if (warning !== undefined) {
+    warnings.push(warning);
   }
 
   if (result.natureName !== null) {
@@ -309,19 +329,28 @@ export function mapPokesolResultToPartyMember(
   return { member, warnings };
 }
 
+interface SelectedAbility {
+  ability: string | undefined;
+  warning?: string;
+}
+
+function quoteNames(names: readonly string[]): string {
+  return names.map((name) => `「${name}」`).join("");
+}
+
 /**
- * パーサー出力の `abilityNames` から `PartyMember.ability` に保存する特性を選ぶ。
+ * ポケモン名がメガシンカ前のときに、`PartyMember.ability` に保存する特性を選ぶ。
  * `abilityNames` は `[現在の特性, ...括弧内の以前の特性]` の順で、
  * 特性名が省略された位置 (`特性: (さめはだ)` の先頭など) は null になる。
  *
  * - 括弧内に特性があれば、最も元の状態である末尾の特性を採用する
  * - 括弧内が全て空なら現在の特性を採用する
- * - 採用しなかった特性 (重複を除く) は ignoredAbilities として返す
+ * - 採用しなかった特性 (重複を除く) は警告で知らせる
  */
-function selectAbility(abilityNames: PokesolTextParseReult["abilityNames"]): {
-  ability: string | undefined;
-  ignoredAbilities: string[];
-} {
+function selectBaseAbility(
+  abilityNames: PokesolTextParseReult["abilityNames"],
+  blockNumber: number,
+): SelectedAbility {
   const names = abilityNames.filter((name): name is string => name !== null);
   const [currentAbility, ...previousAbilities] = abilityNames;
   const ability =
@@ -331,7 +360,57 @@ function selectAbility(abilityNames: PokesolTextParseReult["abilityNames"]): {
   const ignoredAbilities = [...new Set(names)].filter(
     (name) => name !== ability,
   );
-  return { ability, ignoredAbilities };
+  if (ignoredAbilities.length === 0) {
+    return { ability };
+  }
+  return {
+    ability,
+    warning: `ブロック ${blockNumber}: メガ進化特性${quoteNames(ignoredAbilities)}は無視し、メガ前特性「${ability}」を ability として保存しました。`,
+  };
+}
+
+function selectMegaAbility(
+  megas: readonly Mega[],
+  pokemonName: string,
+  abilityNames: PokesolTextParseReult["abilityNames"],
+  blockNumber: number,
+): SelectedAbility {
+  const writtenAbilities = [...new Set(abilityNames)]
+    .filter((name): name is string => name !== null)
+    .map((name) =>
+      getAbilityEntry(
+        resolveAbilityId(name, `ブロック ${blockNumber}: ${ABILITY_LABEL}`),
+      ),
+    );
+  const megaAbilityId = megas[0]!.abilityId;
+  const ability = getAbilityEntry(megaAbilityId).nameJa;
+
+  if (writtenAbilities.length === 0) {
+    return {
+      ability,
+      warning: `ブロック ${blockNumber}: 特性が省略されていたため、「${pokemonName}」の特性「${ability}」を補完しました。`,
+    };
+  }
+  if (writtenAbilities.some(({ id }) => id === megaAbilityId)) {
+    return { ability };
+  }
+
+  const baseAbilities = new Set(
+    megas.flatMap(({ pokemonId }) => getPokemonEntry(pokemonId).abilities),
+  );
+  const unrelatedAbilities = writtenAbilities.filter(
+    ({ name }) => !baseAbilities.has(name),
+  );
+  // 置き換えて保存しない。ポケモン名と特性のどちらの誤りか決められない。
+  if (unrelatedAbilities.length > 0) {
+    throw new UserFacingError(
+      `ブロック ${blockNumber}: 特性${quoteNames(unrelatedAbilities.map(({ nameJa }) => nameJa))}は、「${pokemonName}」の特性ではありません。メガシンカ後の特性「${ability}」を書くか、ポケモン名を直してください。`,
+    );
+  }
+  return {
+    ability,
+    warning: `ブロック ${blockNumber}: 「${pokemonName}」はメガシンカ後の名前なので、特性${quoteNames(writtenAbilities.map(({ nameJa }) => nameJa))}をメガシンカ後の特性「${ability}」に置き換えて保存しました。`,
+  };
 }
 
 /**

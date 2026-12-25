@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { UserFacingError } from "@ai-rotom/shared";
 import {
   championsAbilities,
   championsItems,
   championsMoves,
   championsNatures,
   championsPokemon,
+  getAbilityEntry,
+  getPokemonEntry,
+  megaEvolutions,
 } from "./data-store.js";
 import { toPartyTextMoveName } from "./party-text-errors.js";
 import {
@@ -222,7 +226,7 @@ describe("mapPokesolResultToPartyMember", () => {
     expect(warnings).toEqual([]);
   });
 
-  it("メガ進化特性はメガ前特性 (preMega) を ability として保存し warning を記録する", () => {
+  it("名前がメガシンカ前なら、メガ進化特性はメガ前特性 (preMega) を ability として保存し warning を記録する", () => {
     const result = parsed(
       `バンギラス @ バンギラスナイト
 特性: すなのちから(さめはだ)
@@ -234,7 +238,7 @@ describe("mapPokesolResultToPartyMember", () => {
     expect(warnings.some((w) => w.includes("すなのちから"))).toBe(true);
   });
 
-  it("現在の特性が省略されていても括弧内の特性を ability として保存し warning を記録しない", () => {
+  it("名前がメガシンカ前なら、現在の特性が省略されていても括弧内の特性を ability として保存し warning を記録しない", () => {
     const result = parsed(
       `バンギラス @ バンギラスナイト
 特性: (さめはだ)
@@ -246,7 +250,7 @@ describe("mapPokesolResultToPartyMember", () => {
     expect(warnings.some((w) => w.includes("特性"))).toBe(false);
   });
 
-  it("括弧内が空の場合は現在の特性を ability として保存する", () => {
+  it("名前がメガシンカ前なら、括弧内が空の場合は現在の特性を ability として保存する", () => {
     const result = parsed(
       `バンギラス @ バンギラスナイト
 特性: すなのちから()
@@ -258,7 +262,7 @@ describe("mapPokesolResultToPartyMember", () => {
     expect(warnings.some((w) => w.includes("特性"))).toBe(false);
   });
 
-  it("括弧内に複数の特性がある場合は末尾 (最も元の状態) を ability として保存する", () => {
+  it("名前がメガシンカ前なら、括弧内に複数の特性がある場合は末尾 (最も元の状態) を ability として保存する", () => {
     const result = parsed(
       `バンギラス @ バンギラスナイト
 特性: すなのちから(いかく)(さめはだ)
@@ -270,7 +274,7 @@ describe("mapPokesolResultToPartyMember", () => {
     expect(warnings.some((w) => w.includes("いかく"))).toBe(true);
   });
 
-  it("特性が省略された場合は ability を設定しない", () => {
+  it("名前がメガシンカ前なら、特性が省略された場合は ability を設定しない", () => {
     const result = parsed(
       `ガブリアス
 特性:
@@ -312,5 +316,135 @@ describe("mapPokesolResultToPartyMember", () => {
     const { member, warnings } = mapPokesolResultToPartyMember(result, 1);
     expect(member.moves).toBeUndefined();
     expect(warnings.some((w) => w.includes("技行"))).toBe(true);
+  });
+});
+
+describe("メガシンカするポケモンの特性の保存", () => {
+  const BLOCK_NUMBER = 2;
+
+  function importMember(heading: string, ability: string) {
+    const [result] = parsePokesolTextMultiple(
+      `${heading}\n特性: ${ability}\n能力補正: ひかえめ\nまもる`,
+    );
+    return mapPokesolResultToPartyMember(result!, BLOCK_NUMBER);
+  }
+
+  it.each([
+    { name: "メガリザードンＹ", written: "ひでり(もうか)", saved: "ひでり" },
+    { name: "メガリザードンＹ", written: "もうか(ひでり)", saved: "ひでり" },
+    { name: "メガリザードンＹ", written: "ひでり", saved: "ひでり" },
+    { name: "メガリザードンＹ", written: "ひでり()", saved: "ひでり" },
+    { name: "メガリザードンＹ", written: "ひでり(いかく)", saved: "ひでり" },
+    { name: "メガリザードンＸ", written: "かたいツメ(もうか)", saved: "かたいツメ" },
+    { name: "メガバンギラス", written: "すなおこし", saved: "すなおこし" },
+    { name: "メガバンギラス", written: "すなおこし(きんちょうかん)", saved: "すなおこし" },
+  ])(
+    "$name に「$written」と書けば、メガシンカ後の特性「$saved」を警告なしで保存する",
+    ({ name, written, saved }) => {
+      const { member, warnings } = importMember(name, written);
+
+      expect(member).toMatchObject({ name, ability: saved });
+      expect(warnings).toEqual([]);
+    },
+  );
+
+  it.each([
+    { heading: "メガリザードンＹ @ リザードナイトＹ", written: "もうか", replaced: "「もうか」" },
+    { heading: "メガリザードンＹ @ リザードナイトＹ", written: "(もうか)", replaced: "「もうか」" },
+    { heading: "メガリザードンＹ @ リザードナイトＹ", written: "サンパワー", replaced: "「サンパワー」" },
+    {
+      heading: "メガリザードンＹ @ リザードナイトＹ",
+      written: "もうか(サンパワー)",
+      replaced: "「もうか」「サンパワー」",
+    },
+    { heading: "メガリザードンＹ @ リザードナイトＸ", written: "もうか", replaced: "「もうか」" },
+    { heading: "メガリザードンＹ", written: "もうか", replaced: "「もうか」" },
+  ])(
+    "「$heading」にメガシンカ前の特性「$written」だけを書けば、ひでりに置き換えて警告する",
+    ({ heading, written, replaced }) => {
+      const { member, warnings } = importMember(heading, written);
+
+      expect(member.ability).toBe("ひでり");
+      expect(warnings).toEqual([
+        `ブロック 2: 「メガリザードンＹ」はメガシンカ後の名前なので、特性${replaced}をメガシンカ後の特性「ひでり」に置き換えて保存しました。`,
+      ]);
+    },
+  );
+
+  it.each([
+    { name: "メガバンギラス", written: "きんちょうかん", saved: "すなおこし" },
+    { name: "メガシャリタツ", written: "しれいとう", saved: "とくじょう" },
+  ])(
+    "$name にメガシンカ前の特性「$written」だけを書けば、「$saved」に置き換えて警告する",
+    ({ name, written, saved }) => {
+      const { member, warnings } = importMember(name, written);
+
+      expect(member.ability).toBe(saved);
+      expect(warnings).toEqual([
+        `ブロック 2: 「${name}」はメガシンカ後の名前なので、特性「${written}」をメガシンカ後の特性「${saved}」に置き換えて保存しました。`,
+      ]);
+    },
+  );
+
+  it.each(["", "()"])(
+    "名前がメガシンカ後で特性の値が「%s」なら、メガシンカ後の特性を補って警告する",
+    (written) => {
+      const { member, warnings } = importMember("メガリザードンＹ", written);
+
+      expect(member.ability).toBe("ひでり");
+      expect(warnings).toEqual([
+        "ブロック 2: 特性が省略されていたため、「メガリザードンＹ」の特性「ひでり」を補完しました。",
+      ]);
+    },
+  );
+
+  it("名前がメガシンカ前なら、メガストーンを持っていてもメガシンカ前の特性を保存する", () => {
+    const { member, warnings } = importMember(
+      "リザードン @ リザードナイトＹ",
+      "ひでり(もうか)",
+    );
+
+    expect(member.ability).toBe("もうか");
+    expect(warnings).toEqual([
+      "ブロック 2: メガ進化特性「ひでり」は無視し、メガ前特性「もうか」を ability として保存しました。",
+    ]);
+  });
+
+  it.each(["いかく", "いかく(もうか)", "もうか(いかく)"])(
+    "メガリザードンＹに、メガシンカの前後どちらの特性でもない名前を「%s」と書けばエラーにする",
+    (written) => {
+      expect(() => importMember("メガリザードンＹ", written)).toThrow(
+        new UserFacingError(
+          "ブロック 2: 特性「いかく」は、「メガリザードンＹ」の特性ではありません。メガシンカ後の特性「ひでり」を書くか、ポケモン名を直してください。",
+        ),
+      );
+    },
+  );
+
+  it.each(["でたらめ", "でたらめ(もうか)", "ひでり(でたらめ)"])(
+    "メガリザードンＹの特性の「%s」に実在しない特性があればエラーにする",
+    (written) => {
+      expect(() => importMember("メガリザードンＹ", written)).toThrow(
+        "ブロック 2: 特性「でたらめ」が見つかりません",
+      );
+    },
+  );
+
+  it("メガシンカ後のすべてのポケモンで、メガシンカ前のどの特性を書いても、メガシンカ後の特性を保存する", () => {
+    const cases = megaEvolutions.flatMap(({ pokemonId, megaPokemonId, abilityId }) =>
+      getPokemonEntry(pokemonId).abilitiesJa.map((written) => ({
+        name: getPokemonEntry(megaPokemonId).nameJa,
+        written,
+        saved: getAbilityEntry(abilityId).nameJa,
+      })),
+    );
+
+    expect(cases).not.toEqual([]);
+    for (const { name, written, saved } of cases) {
+      expect(importMember(name, written).member, `${name} ${written}`).toMatchObject({
+        name,
+        ability: saved,
+      });
+    }
   });
 });

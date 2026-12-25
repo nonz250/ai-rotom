@@ -19,7 +19,6 @@ import {
   resolveItemId,
   resolveMoveId,
   resolveNatureId,
-  resolvePokemonId,
 } from "../../name-resolvers.js";
 import {
   loadPartiesFile,
@@ -101,10 +100,9 @@ interface ImportInput {
   memo?: string;
 }
 
-/** 知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
+/** ポケモン名のほかに知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
 function validateMemberNames(member: PartyMember, blockNumber: number): void {
   const labelOf = (label: string): string => `ブロック ${blockNumber}: ${label}`;
-  resolvePokemonId(member.name, labelOf("ポケモン名"));
   if (member.nature !== undefined) {
     resolveNatureId(member.nature, labelOf(NATURE_LABEL));
   }
