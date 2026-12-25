@@ -656,6 +656,13 @@ describe("analyze_selection の moves 引数", () => {
     );
   });
 
+  it("moves の説明に、パーティにいないポケモンとフォルムが違うポケモンの扱いを書く", () => {
+    expect(captureTool().schema.moves.description).toContain(
+      "myParty にいないポケモンをキーに書くとエラーになる。"
+        + "フォルムが違うポケモンも、myParty にいないものとして扱う。",
+    );
+  });
+
   it("先制技の一覧は moves の指定に揃う", async () => {
     const res = await captureHandler()({
       myParty: [{ name: "ハッサム" }],

@@ -21,6 +21,7 @@ type ToolHandler = (args: unknown) => Promise<{
 interface CapturedTool {
   handler: ToolHandler;
   description: string;
+  schema: Record<string, ZodType>;
 }
 
 /** MCP SDK と同じく、入力スキーマを通してからハンドラを呼ぶ。 */
@@ -31,6 +32,7 @@ function captureTool(toolName: string, register: (server: McpServer) => void): C
       tools.set(name, {
         handler: async (args) => handler(z.object(schema).parse(args)),
         description,
+        schema,
       });
     },
   } as unknown as McpServer);
@@ -1068,6 +1070,13 @@ describe("analyze_party_coverage の、引数の moves のキー", () => {
     const myParty = [{ name: "ガブリアス" }];
 
     expect(await callCoverage({ myParty, moves: {} })).toEqual(await callCoverage({ myParty }));
+  });
+
+  it("moves の説明に、パーティにいないポケモンとフォルムが違うポケモンの扱いを書く", () => {
+    expect(coverageTool.schema.moves.description).toContain(
+      "myParty にいないポケモンをキーに書くとエラーになる。"
+        + "フォルムが違うポケモンも、myParty にいないものとして扱う。",
+    );
   });
 });
 

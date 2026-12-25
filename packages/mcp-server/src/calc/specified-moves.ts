@@ -3,6 +3,12 @@ import { UserFacingError } from "@ai-rotom/shared";
 import { resolvePokemonId } from "../name-resolvers.js";
 import { resolveSpecifiedMoveIds } from "./all-moves-damage.js";
 
+/** 引数の moves を受け取るツールに共通する、キーの書き方の説明。 */
+export const SPECIFIED_MOVES_KEY_DESCRIPTION =
+  "キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。"
+  + "myParty にいないポケモンをキーに書くとエラーになる。"
+  + "フォルムが違うポケモンも、myParty にいないものとして扱う。";
+
 /**
  * ポケモンごとの候補技を、ポケモンの ID で引けるようにする。
  * 知らない技と、パーティにいないポケモンは先にエラーにする。
