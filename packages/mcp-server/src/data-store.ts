@@ -17,6 +17,7 @@ import type {
   AbilityId,
   CatalogKind,
   ItemId,
+  Mega,
   Move,
   MoveId,
   MoveTypeId,
@@ -201,6 +202,10 @@ export const getPokemonEntry = indexById(championsPokemon);
 export const getMoveEntry = indexById(championsMoves);
 export const getNatureEntry = indexById(championsNatures);
 
+export const megaEvolutions: readonly Mega[] = championsItems.flatMap(
+  (item) => getMega(item.id) ?? [],
+);
+
 export const megaPokemonIds: ReadonlySet<PokemonId> = new Set(
-  championsItems.flatMap((item) => (getMega(item.id) ?? []).map((mega) => mega.megaPokemonId)),
+  megaEvolutions.map((mega) => mega.megaPokemonId),
 );
