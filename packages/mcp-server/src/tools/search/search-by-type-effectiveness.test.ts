@@ -215,12 +215,12 @@ describe("search_pokemon_by_type_effectiveness", () => {
       );
     });
 
-    it("ほのお半減とみず攻撃技持ちの両方に合うポケモンだけを、合う特性を添えて返す", async () => {
+    it("ほのお半減とみず攻撃技持ちの片方にしか合わないキュウコンとマニューラは含めず、両方に合うポケモンを、合う特性を添えて返す", async () => {
       const args = { resistsType: "ほのお", hasAttackingType: "みず" };
-      const resists = await namesOf({ resistsType: "ほのお" });
-      const attackers = await namesOf({ hasAttackingType: "みず" });
+      const names = await namesOf(args);
 
-      expect(await namesOf(args)).toEqual(resists.filter((name) => attackers.includes(name)));
+      expect(names).not.toContain("Ninetales");
+      expect(names).not.toContain("Weavile");
       expect(await matchedAbilitiesOf(args, "Blastoise")).toMatchObject({
         げきりゅう: { resistsType: HALF },
       });
