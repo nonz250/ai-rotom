@@ -270,6 +270,12 @@ describe("analyze_selection のマトリクス", () => {
     expect(description).toContain("相手から自分へのダメージは計算しない。");
   });
 
+  it("ツールの説明に、moves に書いた変化技の先制技も priorityMoves に載せると書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain("moves に書いた先制技は、変化技でも priorityMoves に載せる。");
+  });
+
   it("opponentParty の説明に、技構成がわかっている場合と、一部しかわからない場合の書き方を書く", () => {
     const { description } = captureTool().schema.opponentParty;
 
