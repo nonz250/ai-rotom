@@ -8,17 +8,21 @@ import {
   MAX_STAT_POINT_TOTAL,
 } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
-import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
+import { createCoreServer } from "../../core-server.js";
+import { CORE_INSTRUCTIONS, PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
 import { resolveMoveId, resolvePokemonId } from "../../name-resolvers.js";
 import type { PartyStoreIO } from "./import-party-from-text.js";
 import {
   registerImportPartyFromTextTool,
   runImportPartyFromText,
 } from "./import-party-from-text.js";
+import { registerPartyTools } from "./party-tools.js";
 
 type ToolResult = {
   content: { type: "text"; text: string }[];
@@ -440,6 +444,38 @@ describe("runImportPartyFromText", () => {
     );
     expect(result.party.memo).toBe("対面構築、ガブが起点作り");
     expect(store.current().parties[0]!.memo).toBe("対面構築、ガブが起点作り");
+  });
+});
+
+describe("取り込んだパーティのダメージ計算", () => {
+  it("取り込んだメガリザードンＹを load_party で読んで計算に渡すと、天候の指定を促す", async () => {
+    const { io: storeIO } = createInMemoryStore();
+    const server = createCoreServer(CORE_INSTRUCTIONS);
+    registerImportPartyFromTextTool(server, { storeIO });
+    registerPartyTools(server, { storeIO });
+    const client = new Client({ name: "test", version: "0.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const call = async (name: string, args: Record<string, unknown>): Promise<ToolResult> =>
+      (await client.callTool({ name, arguments: args })) as ToolResult;
+
+    try {
+      await call("import_party_from_text", { text: BLOCK_MEGA_CHARIZARD_Y, name: "メガパ" });
+      const { data } = parseResult(await call("load_party", { name: "メガパ" }));
+      const { members } = data.party as { members: Record<string, unknown>[] };
+      const result = await call("calculate_damage_single", {
+        attacker: members[0],
+        defender: { name: "カバルドン" },
+        moveName: "かえんほうしゃ",
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.content.map(({ text }) => text).join("\n")).toContain(
+        "メガリザードンYの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。",
+      );
+    } finally {
+      await client.close();
+    }
   });
 });
 
