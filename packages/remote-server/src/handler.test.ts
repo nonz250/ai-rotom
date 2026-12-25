@@ -694,6 +694,20 @@ describe("handleRequest の技構成の要求", () => {
     );
   });
 
+  it("選出分析は相手パーティの moves を指定すると、相手の先制技をその技に絞る", async () => {
+    const result = await callTool("analyze_selection", {
+      myParty: [{ name: "ガブリアス", moves: GARCHOMP_MOVES }],
+      opponentParty: [{ name: "ハッサム", moves: ["バレットパンチ", "つるぎのまい"] }],
+      battleFormat: "singles",
+    });
+
+    expect(result.isError).toBeUndefined();
+    const { opponentParty } = JSON.parse(result.content[0].text) as {
+      opponentParty: { priorityMoves: { moveJa: string }[] }[];
+    };
+    expect(opponentParty[0].priorityMoves.map(({ moveJa }) => moveJa)).toEqual(["バレットパンチ"]);
+  });
+
   it("選出分析は相手パーティの moves を求めない", async () => {
     const result = await callTool("analyze_selection", {
       myParty: [{ name: "ガブリアス", moves: GARCHOMP_MOVES }],
