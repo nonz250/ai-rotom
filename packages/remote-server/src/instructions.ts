@@ -25,7 +25,7 @@ export const REQUIRED_MOVES_INSTRUCTIONS = `
   - analyze_matchup の pokemon1
   - analyze_selection の myParty の各メンバー
 - 自分側の技構成が分からない場合は、ユーザーに確認するか、get_learnset で覚える技を確認して主要な攻撃技を選んで指定すること。選んだ技構成はユーザーに伝えること。
-- 相手側の技構成は必須ではありません。analyze_matchup の pokemon2 などは、技構成がわかっている場合だけ指定すること。
+- 相手側の技構成は必須ではありません。analyze_matchup の pokemon2 と analyze_selection の opponentParty の各メンバーは、技構成がわかっている場合だけ指定すること。
 `.trim();
 
 export function buildRemoteServerInstructions(requireMoves: boolean): string {

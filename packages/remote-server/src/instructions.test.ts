@@ -40,6 +40,12 @@ describe("buildRemoteServerInstructions", () => {
     expect(section).toContain(`${MAX_MOVES_PER_MEMBER} つまで`);
   });
 
+  it("技構成が必須でも、相手の技構成はわかっている場合だけ指定すると案内する", () => {
+    expect(buildRemoteServerInstructions(true)).toContain(
+      "相手側の技構成は必須ではありません。analyze_matchup の pokemon2 と analyze_selection の opponentParty の各メンバーは、技構成がわかっている場合だけ指定すること。",
+    );
+  });
+
   it("技構成が任意なら、技構成の指定を求めない", () => {
     expect(buildRemoteServerInstructions(false)).not.toContain(MOVES_SECTION_HEADING);
   });
