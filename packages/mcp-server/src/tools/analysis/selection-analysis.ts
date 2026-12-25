@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import type { PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
+import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import {
   MAX_PARTY_MEMBERS,
   MIN_PARTY_MEMBERS,
@@ -30,7 +30,11 @@ import { resolvePokemon } from "../../calc/damage-input.js";
 import { explicitMovesFor, resolveMovesMap } from "../../calc/specified-moves.js";
 import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
-import { maxTypeMultiplier } from "../../calc/type-matchup.js";
+import { assumedAbility, unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
+import {
+  describeMaxDefensiveTypeMultiplier,
+  maxDefensiveTypeMultiplier,
+} from "../../calc/defensive-matchups.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -47,6 +51,7 @@ const TOOL_DESCRIPTION =
   + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので、確かめるのには使えない。"
   + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
+  + describeMaxDefensiveTypeMultiplier("typeAdvantage")
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
 
@@ -105,7 +110,7 @@ interface DamageEstimate {
   move: DamageEstimateMove;
   /**
    * 採用技タイプの、防御側複合タイプに対する相性倍率 (0/0.25/0.5/1/2/4)。
-   * `MatchupEntry.typeAdvantage`（ポケモン種族タイプ基準のサマリ）と異なり、
+   * `MatchupEntry.typeAdvantage`（種族のタイプと防御側の特性で決まるサマリ）と異なり、
    * 実際に採用された best 技タイプに対する精密な倍率。
    */
   typeMultiplier: number;
@@ -197,6 +202,7 @@ export function registerSelectionAnalysisTool(
         profile: PokemonProfile;
         entryId: PokemonId;
         types: readonly TypeId[];
+        abilityId: AbilityId | undefined;
       }
 
       function buildMemberContext(
@@ -237,7 +243,17 @@ export function registerSelectionAnalysisTool(
           profile,
           entryId,
           types: resolved.pokemon.types,
+          abilityId: assumedAbility(entryId, input.ability),
         };
+      }
+
+      function membersWithoutAbility(
+        field: "myParty" | "opponentParty",
+        members: readonly PartyMemberContext[],
+      ): string[] {
+        return members
+          .filter(({ abilityId }) => abilityId === undefined)
+          .map(({ profile }) => `${field} の${profile.nameJa}`);
       }
 
       const myMembers = args.myParty.map((input) => buildMemberContext(input, movesMap));
@@ -256,8 +272,8 @@ export function registerSelectionAnalysisTool(
 
       for (const mine of myMembers) {
         for (const opp of oppMembers) {
-          const myToOpp = maxTypeMultiplier(mine.types, opp.types);
-          const oppToMy = maxTypeMultiplier(opp.types, mine.types);
+          const myToOpp = maxDefensiveTypeMultiplier(mine.types, opp.entryId, opp.abilityId);
+          const oppToMy = maxDefensiveTypeMultiplier(opp.types, mine.entryId, mine.abilityId);
 
           const speedCompare = compareSpeed(
             mine.profile.actualStats.spe,
@@ -303,6 +319,13 @@ export function registerSelectionAnalysisTool(
         ...uncalculatedDamageNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("opponentParty", args.opponentParty),
+        ...unadjustedAbilityNotices(
+          [
+            ...membersWithoutAbility("myParty", myMembers),
+            ...membersWithoutAbility("opponentParty", oppMembers),
+          ],
+          "typeAdvantage の倍率",
+        ),
       ]);
     } catch (error: unknown) {
       return toErrorResponse(error);
