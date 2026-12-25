@@ -539,6 +539,8 @@ describe("analyze_matchup のエラー", () => {
     [{ pokemon1: { name: "ソニック" } }, "ポケモン「ソニック」が見つかりません。"],
     [{ conditions: { weather: "Hail" } }, "天候「Hail」は計算できません。"],
     [{ pokemon1: { name: "ガブリアス", moves: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
+    [{ pokemon2: { name: "カビゴン", ability: "あついしぼお" } }, "特性「あついしぼお」が見つかりません。"],
+    [{ pokemon2: { name: "ウォッシュロトム", ability: "" } }, "特性「」が見つかりません。"],
   ])("計算できない入力はエラーを返す (%o)", async (override, message) => {
     const { isError, text } = await analyzeMatchup({
       pokemon1: { name: "ガブリアス", moves: ["じしん"] },

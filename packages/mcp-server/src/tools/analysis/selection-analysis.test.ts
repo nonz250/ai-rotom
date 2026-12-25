@@ -402,6 +402,8 @@ describe("analyze_selection のエラー", () => {
     [{ opponentParty: [{ name: "メタグロスx" }] }, "ポケモン「メタグロスx」が見つかりません。"],
     [{ myParty: [{ name: "ガブリアス", moves: ["たいあたり"] }] }, "技「たいあたり」が見つかりません。"],
     [{ moves: { ガブリアス: ["たいあたり"] } }, "技「たいあたり」が見つかりません。"],
+    [{ opponentParty: [{ name: "カビゴン", ability: "あついしぼお" }] }, "特性「あついしぼお」が見つかりません。"],
+    [{ opponentParty: [{ name: "ウォッシュロトム", ability: "" }] }, "特性「」が見つかりません。"],
   ])("計算できない入力は、対面を null にせずエラーを返す (%o)", async (override, message) => {
     const res = await captureHandler()({
       myParty: [{ name: "ガブリアス", moves: ["じしん"] }],
