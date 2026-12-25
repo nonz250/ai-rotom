@@ -1,8 +1,8 @@
-import { calculateDefensiveTypeMultiplier } from "@nonz250/pokemon-damage-calculator";
+import { calculateDefensiveTypeMultiplier, getPokemonAbilities } from "@nonz250/pokemon-damage-calculator";
 import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { classifyTypeMultipliers } from "@ai-rotom/shared";
 import type { PokemonTypeMatchups } from "@ai-rotom/shared";
-import { championsTypes } from "../data-store.js";
+import { championsTypes, getAbilityEntry } from "../data-store.js";
 import { assumedAbility, toAbilityRef } from "./assumed-ability.js";
 import type { AbilityRef } from "./assumed-ability.js";
 
@@ -74,4 +74,42 @@ export function maxDefensiveTypeMultiplier(
       calculateDefensiveTypeMultiplier(defenderId, attackType, defenderAbilityId),
     ),
   );
+}
+
+export interface TypeMultiplierCondition<Name extends string> {
+  name: Name;
+  attackType: TypeId;
+  matches: (multiplier: number) => boolean;
+}
+
+export interface MatchedAbility<Name extends string> extends AbilityRef {
+  /** 条件の名前ごとの倍率 */
+  multipliers: Partial<Record<Name, number>>;
+}
+
+function multipliersIfAllMatch<Name extends string>(
+  pokemonId: PokemonId,
+  abilityId: AbilityId,
+  conditions: readonly TypeMultiplierCondition<Name>[],
+): Partial<Record<Name, number>> | null {
+  const multipliers: Partial<Record<Name, number>> = {};
+  for (const { name, attackType, matches } of conditions) {
+    const multiplier = calculateDefensiveTypeMultiplier(pokemonId, attackType, abilityId);
+    if (!matches(multiplier)) return null;
+    multipliers[name] = multiplier;
+  }
+  return multipliers;
+}
+
+/** ポケモンが持てる特性のうち、1 つですべての条件に合うものを、ポケモンの特性の並びで返す。 */
+export function matchAbilities<Name extends string>(
+  pokemonId: PokemonId,
+  conditions: readonly TypeMultiplierCondition<Name>[],
+): MatchedAbility<Name>[] {
+  return (getPokemonAbilities(pokemonId) ?? []).flatMap((abilityId) => {
+    const multipliers = multipliersIfAllMatch(pokemonId, abilityId, conditions);
+    if (multipliers === null) return [];
+    const { name, nameJa } = getAbilityEntry(abilityId);
+    return [{ name, nameJa, multipliers }];
+  });
 }

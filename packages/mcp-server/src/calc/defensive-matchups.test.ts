@@ -3,6 +3,7 @@ import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
 import {
   defensiveMatchups,
   describeDefensiveMatchups,
+  matchAbilities,
   maxDefensiveTypeMultiplier,
 } from "./defensive-matchups";
 
@@ -113,6 +114,57 @@ describe("maxDefensiveTypeMultiplier", () => {
 
   it("防御側の特性を渡さなければ、特性が 1 つのポケモンでもタイプ相性だけの倍率を返す", () => {
     expect(maxDefensiveTypeMultiplier(["Ground"], "Wash-Rotom", undefined)).toBe(DOUBLE);
+  });
+});
+
+describe("matchAbilities", () => {
+  const isDoubleOrMore = (multiplier: number): boolean => multiplier >= DOUBLE;
+  const isHalfOrLess = (multiplier: number): boolean => multiplier <= HALF;
+
+  it("条件に合う特性だけを、ポケモンの特性の並びで返す", () => {
+    expect(
+      matchAbilities("Camerupt", [
+        { name: "ground", attackType: "Ground", matches: isDoubleOrMore },
+      ]),
+    ).toEqual([
+      { name: "Magma Armor", nameJa: "マグマのよろい", multipliers: { ground: DOUBLE } },
+      { name: "Anger Point", nameJa: "いかりのつぼ", multipliers: { ground: DOUBLE } },
+    ]);
+  });
+
+  it("条件が 2 つなら、両方に合う特性だけを、条件ごとの倍率を付けて返す", () => {
+    expect(
+      matchAbilities("Camerupt", [
+        { name: "water", attackType: "Water", matches: isDoubleOrMore },
+        { name: "ground", attackType: "Ground", matches: (multiplier) => multiplier < DOUBLE },
+      ]),
+    ).toEqual([
+      {
+        name: "Solid Rock",
+        nameJa: "ハードロック",
+        multipliers: {
+          water: QUADRUPLE * SOLID_ROCK_MODIFIER,
+          ground: DOUBLE * SOLID_ROCK_MODIFIER,
+        },
+      },
+    ]);
+  });
+
+  it("2 つの条件を別々の特性でしか満たせないなら、空の配列を返す", () => {
+    const resistsIce = { name: "ice", attackType: "Ice", matches: isHalfOrLess } as const;
+    const weakToFire = { name: "fire", attackType: "Fire", matches: isDoubleOrMore } as const;
+
+    expect(matchAbilities("Mamoswine", [resistsIce])).not.toEqual([]);
+    expect(matchAbilities("Mamoswine", [weakToFire])).not.toEqual([]);
+    expect(matchAbilities("Mamoswine", [resistsIce, weakToFire])).toEqual([]);
+  });
+
+  it("どの特性でも条件に合わないなら、空の配列を返す", () => {
+    expect(
+      matchAbilities("Wash-Rotom", [
+        { name: "ground", attackType: "Ground", matches: isDoubleOrMore },
+      ]),
+    ).toEqual([]);
   });
 });
 
