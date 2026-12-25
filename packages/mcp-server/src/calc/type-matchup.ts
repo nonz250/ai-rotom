@@ -16,13 +16,3 @@ export function typeEffectiveness(
     NEUTRAL_MULTIPLIER,
   );
 }
-
-/** 攻撃側が自分のタイプの技で取れる、防御側のタイプへの最大の相性倍率。特性や技の仕様は見ない。 */
-export function maxTypeMultiplier(
-  attackerTypes: readonly TypeId[],
-  defenderTypes: readonly TypeId[],
-): number {
-  return Math.max(
-    ...attackerTypes.map((attackType) => typeEffectiveness(attackType, defenderTypes)),
-  );
-}
