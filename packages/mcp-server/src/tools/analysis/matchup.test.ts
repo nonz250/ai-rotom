@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { getLearnset } from "@nonz250/pokemon-damage-calculator";
+import {
+  calculateDefensiveTypeMultiplier,
+  getLearnset,
+} from "@nonz250/pokemon-damage-calculator";
+import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import { registerMatchupTool } from "./matchup";
 
@@ -40,6 +44,11 @@ async function analyzeMatchup(args: unknown) {
 async function analyzeMatchupOutput(args: unknown) {
   const { text } = await analyzeMatchup(args);
   return JSON.parse(text);
+}
+
+async function analyzeMatchupNotices(args: unknown): Promise<string[]> {
+  const [, ...notices] = (await captureHandler()(args)).content;
+  return notices.map(({ text }) => text).filter((text) => text !== TOOL_RESPONSE_HINT_TEXT);
 }
 
 async function calculateAllMovesResults(args: unknown) {
@@ -421,6 +430,107 @@ describe("analyze_matchup のタイプ相性の要約", () => {
       p1ToP2MaxByPokemonType: CHARIZARD_TO_GYARADOS_MAX,
       p2ToP1MaxByPokemonType: GYARADOS_TO_CHARIZARD_MAX,
     });
+  });
+
+  const IMMUNE = 0;
+  const HALF_EFFECTIVE = 0.5;
+  const NEUTRAL = 1;
+  const SUPER_EFFECTIVE = 2;
+
+  it.each([
+    ["カバルドンのじめんは、特性を省いたウォッシュロトムに無効", "カバルドン", { name: "ウォッシュロトム" }, IMMUNE],
+    ["ガブリアスは、特性を省いたウォッシュロトムにドラゴンの等倍が残る", "ガブリアス", { name: "ウォッシュロトム" }, NEUTRAL],
+    ["カバルドンのじめんは、どしょくのミミズズに無効", "カバルドン", { name: "ミミズズ", ability: "どしょく" }, IMMUNE],
+    ["カバルドンのじめんは、特性を省いたミミズズに抜群", "カバルドン", { name: "ミミズズ" }, SUPER_EFFECTIVE],
+    ["ウインディのほのおは、あついしぼうのカビゴンに半減", "ウインディ", { name: "カビゴン", ability: "あついしぼう" }, HALF_EFFECTIVE],
+  ])("%s になる", async (_label, attackerName, defender, expected) => {
+    const attacker = { name: attackerName };
+
+    const forward = await analyzeMatchupOutput({ pokemon1: attacker, pokemon2: defender });
+    const backward = await analyzeMatchupOutput({ pokemon1: defender, pokemon2: attacker });
+
+    expect(forward.typeSummary.p1ToP2MaxByPokemonType).toBe(expected);
+    expect(backward.typeSummary.p2ToP1MaxByPokemonType).toBe(expected);
+  });
+
+  it("どしょくのミミズズが pokemon1 なら、カバルドンからの倍率だけを無効にする", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ミミズズ", ability: "どしょく" },
+      pokemon2: { name: "カバルドン" },
+    });
+
+    expect(output.typeSummary).toEqual({
+      p1ToP2MaxByPokemonType: NEUTRAL,
+      p2ToP1MaxByPokemonType: IMMUNE,
+    });
+  });
+
+  const ORTHWORM = { id: "Orthworm", types: ["Steel"], abilityId: "Earth-Eater", name: "ミミズズ", ability: "どしょく" } as const;
+  const GARCHOMP = { id: "Garchomp", types: ["Dragon", "Ground"], abilityId: "Rough-Skin", name: "ガブリアス", ability: "さめはだ" } as const;
+  const CAMERUPT = { id: "Camerupt", types: ["Fire", "Ground"], abilityId: "Solid-Rock", name: "バクーダ", ability: "ハードロック" } as const;
+  const SNORLAX = { id: "Snorlax", types: ["Normal"], abilityId: "Thick-Fat", name: "カビゴン", ability: "あついしぼう" } as const;
+  const GYARADOS = { id: "Gyarados", types: ["Water", "Flying"], abilityId: "Intimidate", name: "ギャラドス", ability: "いかく" } as const;
+  type Combatant = typeof ORTHWORM | typeof GARCHOMP | typeof CAMERUPT | typeof SNORLAX | typeof GYARADOS;
+
+  function maxMultiplier(attacker: Combatant, defender: Combatant): number {
+    return Math.max(
+      ...attacker.types.map((type) =>
+        calculateDefensiveTypeMultiplier(defender.id, type, defender.abilityId),
+      ),
+    );
+  }
+
+  it.each<[Combatant, Combatant]>([
+    [ORTHWORM, GARCHOMP],
+    [CAMERUPT, GYARADOS],
+    [SNORLAX, CAMERUPT],
+  ])("双方向の倍率は、計算機が返す攻撃側のタイプごとの倍率の最大と一致する ($0.name と $1.name)", async (one, other) => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: one.name, ability: one.ability },
+      pokemon2: { name: other.name, ability: other.ability },
+    });
+
+    expect(output.typeSummary).toEqual({
+      p1ToP2MaxByPokemonType: maxMultiplier(one, other),
+      p2ToP1MaxByPokemonType: maxMultiplier(other, one),
+    });
+  });
+
+  it.each([
+    ["両方の特性を指定した", { name: "ガブリアス", ability: "さめはだ" }, { name: "ミミズズ", ability: "どしょく" }],
+    ["特性が 1 つしかないポケモンの特性を省いた", { name: "ガブリアス", ability: "さめはだ" }, { name: "ウォッシュロトム" }],
+  ])("%sときは、特性の補正の注意書きを付けない", async (_label, pokemon1, pokemon2) => {
+    expect(await analyzeMatchupNotices({ pokemon1, pokemon2 })).toEqual([]);
+  });
+
+  it.each([
+    [
+      "両方の特性が決まらないと、両方を 1 行にまとめて",
+      { name: "ガブリアス" },
+      { name: "ミミズズ" },
+      "pokemon1 のガブリアス、pokemon2 のミミズズ",
+    ],
+    [
+      "同じポケモンの片方だけ特性を省くと、省いたほうだけを",
+      { name: "ミミズズ", ability: "どしょく" },
+      { name: "ミミズズ" },
+      "pokemon2 のミミズズ",
+    ],
+  ])("%s、特性の補正を入れていないと知らせる", async (_label, pokemon1, pokemon2, subjects) => {
+    expect(await analyzeMatchupNotices({ pokemon1, pokemon2 })).toEqual([
+      `注意\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeSummary の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
+    ]);
+  });
+
+  it("ツールの説明に、特性を省いたときの扱いと、倍率に含めない効果と、ダメージの結果との違いを書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain("倍率には防御側の特性を反映する。");
+    expect(description).toContain("ability を省略すると、typeSummary は、特性が 1 つしかないポケモンをその特性で判定する。特性が 2 つ以上あるポケモンは特性の補正を入れず、注意書きで知らせる。");
+    expect(description).toContain("特性が 2 つ以上あるポケモンの ability を省略すると、typeSummary とダメージが食い違うことがある。");
+    expect(description).toContain("typeSummary の倍率には、持ち物・天候・フィールド・攻撃側の特性と、マルチスケイルのように攻撃のタイプ以外の条件で決まる特性の効果を含めない。");
+    expect(description).toContain("攻撃側がフェアリーオーラを持つときの補正は含めない。");
+    expect(description).toContain("かたやぶりのように相手の特性を無視する攻撃側の特性も反映しない");
   });
 });
 

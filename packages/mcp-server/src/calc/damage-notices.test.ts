@@ -13,7 +13,8 @@ import { damageNotices } from "./damage-notices";
 
 const MOVE_NAME = "かえんほうしゃ";
 const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ" };
-const CHARIZARD_WITH_STONE_Y: PokemonInput = { name: "リザードン", item: "リザードナイトＹ" };
+const CHARIZARD: PokemonInput = { name: "リザードン", ability: "もうか" };
+const CHARIZARD_WITH_STONE_Y: PokemonInput = { ...CHARIZARD, item: "リザードナイトＹ" };
 const CHARIZARD_Y_NOTICE =
   "リザードンはリザードナイトYを持っていますが、メガシンカ前の能力で計算しています。メガシンカ後は、name に「メガリザードンY」、ability に「ひでり」を指定すると計算できます。";
 
@@ -300,7 +301,7 @@ describe("ダメージを計算するツールの注意書き", () => {
       );
       const withoutItem = await callTool(
         tool.name,
-        argumentsWith(tool, side, { name: CHARIZARD_WITH_STONE_Y.name }),
+        argumentsWith(tool, side, CHARIZARD),
       );
 
       expect(withoutItem.isError).toBe(false);
