@@ -100,7 +100,6 @@ export interface TypeMultiplierCondition<Name extends string> {
 }
 
 export interface MatchedAbility<Name extends string> extends AbilityRef {
-  /** 条件の名前ごとの倍率 */
   multipliers: Partial<Record<Name, number>>;
 }
 
@@ -118,7 +117,6 @@ function multipliersIfAllMatch<Name extends string>(
   return multipliers;
 }
 
-/** ポケモンが持てる特性のうち、1 つですべての条件に合うものを、ポケモンの特性の並びで返す。 */
 export function matchAbilities<Name extends string>(
   pokemonId: PokemonId,
   conditions: readonly TypeMultiplierCondition<Name>[],
