@@ -93,6 +93,7 @@ function fieldChangeNotices(
 }
 
 export interface DamageNoticeContext {
+  attackers: readonly PokemonInput[];
   conditions?: ConditionsInput;
   /** 天候とフィールドを入力で受け取るツールか。 */
   acceptsFieldConditions: boolean;

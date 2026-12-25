@@ -147,7 +147,11 @@ export function registerDamageCalculationTools(
 
         return withNotices(
           result,
-          damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+          damageNotices([args.attacker, args.defender], {
+            attackers: [args.attacker],
+            conditions: args.conditions,
+            acceptsFieldConditions: true,
+          }),
         );
       } catch (error: unknown) {
         return toErrorResponse(error);
@@ -177,7 +181,11 @@ export function registerDamageCalculationTools(
         return withNotices(
           output,
           [
-            ...damageNotices([args.attacker, args.defender], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...damageNotices([args.attacker, args.defender], {
+              attackers: [args.attacker],
+              conditions: args.conditions,
+              acceptsFieldConditions: true,
+            }),
             ...uncalculatedDamageNotices("attacker", [args.attacker]),
           ],
         );
@@ -241,7 +249,11 @@ export function registerDamageCalculationTools(
         return withNotices(
           output,
           [
-            ...damageNotices([...args.myParty, ...args.opponentParty], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...damageNotices([...args.myParty, ...args.opponentParty], {
+              attackers: args.myParty,
+              conditions: args.conditions,
+              acceptsFieldConditions: true,
+            }),
             ...uncalculatedDamageNotices("myParty", args.myParty),
           ],
         );

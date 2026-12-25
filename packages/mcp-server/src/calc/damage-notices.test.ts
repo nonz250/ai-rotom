@@ -25,7 +25,7 @@ const TORKOAL_UNSUPPORTED_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。ダブルでは conditions.battleFormat に doubles も指定します。";
 
 function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput): string[] {
-  return damageNotices(inputs, { conditions, acceptsFieldConditions: true });
+  return damageNotices(inputs, { attackers: [], conditions, acceptsFieldConditions: true });
 }
 
 function namesInNotice(notice: string): string[] {
@@ -253,7 +253,10 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
   it.each(FIELD_CHANGES)(
     "天候とフィールドを受け取らないツールでは、$ability を反映できないと知らせる",
     ({ ability, condition, value }) => {
-      const notices = damageNotices([{ ...OPPONENT, ability }], { acceptsFieldConditions: false });
+      const notices = damageNotices([{ ...OPPONENT, ability }], {
+        attackers: [],
+        acceptsFieldConditions: false,
+      });
 
       expect(notices).toEqual([expect.stringContaining("このツールでは反映できません")]);
       expect(notices).toEqual([
