@@ -792,3 +792,28 @@ describe("analyze_damage_range のターン経過の増減", () => {
     );
   });
 });
+
+describe("analyze_damage_range のギルガルドのフォルム", () => {
+  const ONE_RANK_UP = 1;
+  // シールドフォルムのとくこうで計算すると、SP を振らなくても耐える結果になる。
+  const SURVIVAL_SP_AGAINST_BLADE = { hpSp: 0, defenseSp: 16, defenseStat: "spd", naturePlus: null };
+
+  it.each(["ギルガルド(シールドフォルム)", "ギルガルド(ブレードフォルム)"])(
+    "攻撃側の%sの技を耐える SP を、ブレードフォルムの能力で探す",
+    async (name) => {
+      const { output } = await analyze({
+        attacker: {
+          name,
+          nature: "ひかえめ",
+          evs: { spa: MAX_STAT_POINT_PER_STAT },
+          boosts: { spa: ONE_RANK_UP },
+          item: "いのちのたま",
+        },
+        defender: { name: "ガブリアス" },
+        moveName: "シャドーボール",
+      });
+
+      expect(output.survivalSpConfig).toEqual(SURVIVAL_SP_AGAINST_BLADE);
+    },
+  );
+});

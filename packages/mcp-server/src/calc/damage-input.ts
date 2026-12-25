@@ -6,9 +6,11 @@ import {
   pokemon,
 } from "@nonz250/pokemon-damage-calculator";
 import type {
+  AbilityId,
   BattlePokemon,
   Build,
   CalculateDamageInput,
+  PokemonId,
   Ranks,
   StatPoints,
   StatusCondition,
@@ -28,6 +30,10 @@ import { getPokemonEntry, type BaseStats, type PokemonEntry } from "../data-stor
 const DEFAULT_NATURE = "Serious";
 const NO_STAT_POINT = 0;
 const NO_RANK_CHANGE = 0;
+
+const STANCE_CHANGE_ABILITY_ID: AbilityId = "Stance-Change";
+const SHIELD_FORME_ID: PokemonId = "Aegislash-Shield-Forme";
+const BLADE_FORME_ID: PokemonId = "Blade-Aegislash";
 
 const STATUS_ALIASES: ReadonlyMap<string, StatusCondition> = new Map([
   ["brn", "burn"],
@@ -127,6 +133,23 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
     },
     isDisguiseBroken,
   };
+}
+
+export function attackingFormIdOf({ pokemonId, abilityId }: Build): PokemonId | undefined {
+  return pokemonId === SHIELD_FORME_ID && abilityId === STANCE_CHANGE_ABILITY_ID
+    ? BLADE_FORME_ID
+    : undefined;
+}
+
+/** 実数値だけを差し替えないのは、ふくろだたきの威力を計算エンジンがポケモンの ID から決めるため。 */
+export function attackingPokemonOf({ build, pokemon: battlePokemon }: ResolvedPokemon): BattlePokemon {
+  const attackingFormId = attackingFormIdOf(build);
+  if (attackingFormId === undefined) return battlePokemon;
+  const real = pokemon({ ...build, pokemonId: attackingFormId });
+  if (real === undefined) {
+    throw new Error(`Unknown pokemon id: ${attackingFormId}`);
+  }
+  return { ...battlePokemon, ...real };
 }
 
 /** 計算エンジンの実数値を、ツールの出力のステータス名で返す。 */

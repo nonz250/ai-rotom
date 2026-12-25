@@ -325,7 +325,10 @@ export function registerSelectionAnalysisTool(
       }));
 
       return withNotices(output, [
-        ...damageNotices([...args.myParty, ...args.opponentParty], { acceptsFieldConditions: false }),
+        ...damageNotices([...args.myParty, ...args.opponentParty], {
+          attackers: args.myParty,
+          acceptsFieldConditions: false,
+        }),
         ...uncalculatedDamageNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("myParty", myPartyWithMoves),
         ...priorityMovesNotices("opponentParty", args.opponentParty),

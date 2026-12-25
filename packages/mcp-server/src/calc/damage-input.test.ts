@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { championsPokemon } from "../data-store";
 import {
+  attackingPokemonOf,
   resolveConditions,
   resolvePokemon,
 } from "./damage-input";
@@ -221,5 +223,50 @@ describe("resolveConditions", () => {
       screens: { isReflect: true, isLightScreen: true, isAuroraVeil: true },
       isCritical: true,
     });
+  });
+});
+
+describe("attackingPokemonOf", () => {
+  const SHIELD_FORME = "ギルガルド(シールドフォルム)";
+  const SHIELD_FORME_ID = "Aegislash-Shield-Forme";
+  // ブレードフォルムの種族値 60 / 140 / 50 / 140 / 50 / 60 に、HP は 75、ほかは 20 を足す。
+  const BLADE_FORME_STATS = { h: 135, a: 160, b: 70, c: 160, d: 70, s: 80 };
+
+  it("シールドフォルムは、ブレードフォルムの実数値に変わる", () => {
+    const attacking = attackingPokemonOf(resolvePokemon({ name: SHIELD_FORME }));
+
+    expect(attacking.pokemonId).toBe("Blade-Aegislash");
+    expect(attacking.realStats).toEqual(BLADE_FORME_STATS);
+  });
+
+  it("シールドフォルムに指定した残り HP・状態異常・ランク・持ち物を引き継ぐ", () => {
+    const ATTACK_RANK = 2;
+    const SPEED_RANK = -1;
+    const attacking = attackingPokemonOf(
+      resolvePokemon({
+        name: SHIELD_FORME,
+        item: "いのちのたま",
+        currentHp: MIN_CURRENT_HP,
+        status: "brn",
+        boosts: { atk: ATTACK_RANK, spe: SPEED_RANK },
+      }),
+    );
+
+    expect(attacking).toMatchObject({
+      itemId: "Life-Orb",
+      currentHp: MIN_CURRENT_HP,
+      status: "burn",
+      ranks: { a: ATTACK_RANK, s: SPEED_RANK },
+    });
+  });
+
+  it("シールドフォルムのほかのポケモンは、渡された姿のまま変わらない", () => {
+    expect(championsPokemon.map(({ id }) => id)).toContain(SHIELD_FORME_ID);
+    const others = championsPokemon.filter(({ id }) => id !== SHIELD_FORME_ID);
+
+    for (const { name } of others) {
+      const resolved = resolvePokemon({ name });
+      expect(attackingPokemonOf(resolved), name).toEqual(resolved.pokemon);
+    }
   });
 });

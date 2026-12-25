@@ -873,3 +873,21 @@ describe("analyze_selection の技構成の適用範囲", () => {
     expect(output.opponentParty[0].priorityMoves.map((m: { move: string }) => m.move)).toContain("Bullet Punch");
   });
 });
+
+describe("analyze_selection のギルガルドのフォルム", () => {
+  const SHIELD_FORME_STATS = { hp: 135, atk: 70, def: 160, spa: 70, spd: 160, spe: 80 };
+  const BLADE_SHADOW_BALL_MAX_PERCENT = 44.8;
+
+  it("シールドフォルムの名前と実数値を変えずに、与えるダメージをブレードフォルムの能力で計算する", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ギルガルド(シールドフォルム)", moves: ["シャドーボール"] }],
+      opponentParty: [{ name: "ガブリアス" }],
+    });
+
+    expect(output.myParty[0]).toMatchObject({
+      nameJa: "ギルガルド(シールドフォルム)",
+      actualStats: SHIELD_FORME_STATS,
+    });
+    expect(output.matchupMatrix[0].damageEstimate.max).toBe(BLADE_SHADOW_BALL_MAX_PERCENT);
+  });
+});

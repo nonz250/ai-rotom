@@ -3,7 +3,7 @@ import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calcu
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getPokemonEntry } from "../data-store.js";
 import { findItemId, resolvePokemonId } from "../name-resolvers.js";
-import { resolvePokemon } from "./damage-input.js";
+import { attackingFormIdOf, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
 interface FieldChange {
@@ -92,7 +92,18 @@ function fieldChangeNotices(
   ];
 }
 
+function attackingFormNotices({ entry, build }: ResolvedPokemon): string[] {
+  const attackingFormId = attackingFormIdOf(build);
+  if (attackingFormId === undefined) return [];
+  const { nameJa } = getPokemonEntry(attackingFormId);
+  return [
+    `${entry.nameJa}は攻撃技を使うと${nameJa}になるため、与えるダメージは${nameJa}の能力で計算しています。`
+      + "受けるダメージを計算するときは、渡されたフォルムの能力を使います。",
+  ];
+}
+
 export interface DamageNoticeContext {
+  attackers: readonly PokemonInput[];
   conditions?: ConditionsInput;
   /** 天候とフィールドを入力で受け取るツールか。 */
   acceptsFieldConditions: boolean;
@@ -102,16 +113,19 @@ export function damageNotices(
   inputs: readonly PokemonInput[],
   context: DamageNoticeContext,
 ): string[] {
-  return inputs.flatMap((input) => {
-    const resolved = resolvePokemon(input);
-    const { entry, build } = resolved;
-    return [
-      ...megaEvolutionNotices(build.pokemonId, build.itemId, {
-        subject: entry.nameJa,
-        premise: "能力で計算しています",
-        closing: "計算できます",
-      }),
-      ...fieldChangeNotices(resolved, context),
-    ];
-  });
+  return [
+    ...inputs.flatMap((input) => {
+      const resolved = resolvePokemon(input);
+      const { entry, build } = resolved;
+      return [
+        ...megaEvolutionNotices(build.pokemonId, build.itemId, {
+          subject: entry.nameJa,
+          premise: "能力で計算しています",
+          closing: "計算できます",
+        }),
+        ...fieldChangeNotices(resolved, context),
+      ];
+    }),
+    ...context.attackers.flatMap((input) => attackingFormNotices(resolvePokemon(input))),
+  ];
 }

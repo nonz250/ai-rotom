@@ -210,7 +210,11 @@ export function registerMatchupTool(
         return withNotices(
           output,
           [
-            ...damageNotices([args.pokemon1, args.pokemon2], { conditions: args.conditions, acceptsFieldConditions: true }),
+            ...damageNotices([args.pokemon1, args.pokemon2], {
+              attackers: [args.pokemon1, args.pokemon2],
+              conditions: args.conditions,
+              acceptsFieldConditions: true,
+            }),
             ...MATCHUP_POKEMON_KEYS.flatMap((key) => [
               ...uncalculatedDamageNotices(key, [args[key]]),
               ...priorityMovesNotices(key, [args[key]]),
