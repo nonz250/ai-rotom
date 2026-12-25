@@ -8,17 +8,21 @@ import {
   MAX_STAT_POINT_TOTAL,
 } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
-import { PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
+import { createCoreServer } from "../../core-server.js";
+import { CORE_INSTRUCTIONS, PARTY_STORAGE_INSTRUCTIONS } from "../../instructions.js";
 import { resolveMoveId, resolvePokemonId } from "../../name-resolvers.js";
 import type { PartyStoreIO } from "./import-party-from-text.js";
 import {
   registerImportPartyFromTextTool,
   runImportPartyFromText,
 } from "./import-party-from-text.js";
+import { registerPartyTools } from "./party-tools.js";
 
 type ToolResult = {
   content: { type: "text"; text: string }[];
@@ -112,6 +116,12 @@ const BLOCK_GYARADOS = `ギャラドス @ ギャラドスナイト
 特性: いかく
 能力補正: ようき`;
 
+const BLOCK_MEGA_CHARIZARD_Y = `メガリザードンＹ @ リザードナイトＹ
+特性: ひでり(もうか)
+能力補正: ひかえめ
+153-93-98-211(32)-135-120
+かえんほうしゃ / ソーラービーム`;
+
 describe("import_party_from_text tool", () => {
   let handlers: Map<string, ToolHandler>;
   let store: ReturnType<typeof createInMemoryStore>;
@@ -199,7 +209,7 @@ describe("import_party_from_text tool", () => {
     ]);
   });
 
-  it("メガシンカ記法は preMega 特性を ability に保存し warning を返す", async () => {
+  it("名前がメガシンカ前なら、メガシンカ記法は preMega 特性を ability に保存し warning を返す", async () => {
     const text = `バンギラス @ バンギラスナイト
 特性: すなのちから(さめはだ)
 能力補正: いじっぱり`;
@@ -213,6 +223,43 @@ describe("import_party_from_text tool", () => {
     expect(party.members[0]!.ability).toBe("さめはだ");
     const warnings = data.warnings as string[];
     expect(warnings.some((w) => w.includes("メガ前特性"))).toBe(true);
+  });
+
+  it("名前がメガシンカ後なら、メガシンカ後の特性を警告なしで保存する", async () => {
+    const result = await handlers.get("import_party_from_text")!({
+      text: BLOCK_MEGA_CHARIZARD_Y,
+      name: "メガパ",
+    });
+
+    const { data, isError } = parseResult(result);
+    expect(isError).toBe(false);
+    expect(data.warnings).toEqual([]);
+    expect(store.current().parties[0]!.members).toEqual([
+      {
+        name: "メガリザードンＹ",
+        item: "リザードナイトＹ",
+        ability: "ひでり",
+        nature: "ひかえめ",
+        evs: { hp: 0, atk: 0, def: 0, spa: MAX_STAT_POINT_PER_STAT, spd: 0, spe: 0 },
+        moves: ["かえんほうしゃ", "ソーラービーム"],
+      },
+    ]);
+  });
+
+  it("2 匹目の特性がメガシンカ後の名前と合わなければ、保存済みのパーティを変えずにエラー応答", async () => {
+    const importParty = handlers.get("import_party_from_text")!;
+    await importParty({ text: BLOCK_GARCHOMP, name: "メインパ" });
+    const savedFile = structuredClone(store.current());
+
+    const result = await importParty({
+      text: `${BLOCK_GYARADOS}\n\nメガリザードンＹ\n特性: いかく\n能力補正: ひかえめ`,
+      name: "メインパ",
+    });
+
+    const { data, isError } = parseResult(result);
+    expect(isError).toBe(true);
+    expect(data.error).toContain("ブロック 2: 特性「いかく」は");
+    expect(store.current()).toEqual(savedFile);
   });
 
   it("性格省略はデフォルト まじめ を補完し warning を返す", async () => {
@@ -397,6 +444,38 @@ describe("runImportPartyFromText", () => {
     );
     expect(result.party.memo).toBe("対面構築、ガブが起点作り");
     expect(store.current().parties[0]!.memo).toBe("対面構築、ガブが起点作り");
+  });
+});
+
+describe("取り込んだパーティのダメージ計算", () => {
+  it("取り込んだメガリザードンＹを load_party で読んで計算に渡すと、天候の指定を促す", async () => {
+    const { io: storeIO } = createInMemoryStore();
+    const server = createCoreServer(CORE_INSTRUCTIONS);
+    registerImportPartyFromTextTool(server, { storeIO });
+    registerPartyTools(server, { storeIO });
+    const client = new Client({ name: "test", version: "0.0.0" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    const call = async (name: string, args: Record<string, unknown>): Promise<ToolResult> =>
+      (await client.callTool({ name, arguments: args })) as ToolResult;
+
+    try {
+      await call("import_party_from_text", { text: BLOCK_MEGA_CHARIZARD_Y, name: "メガパ" });
+      const { data } = parseResult(await call("load_party", { name: "メガパ" }));
+      const { members } = data.party as { members: Record<string, unknown>[] };
+      const result = await call("calculate_damage_single", {
+        attacker: members[0],
+        defender: { name: "カバルドン" },
+        moveName: "かえんほうしゃ",
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.content.map(({ text }) => text).join("\n")).toContain(
+        "メガリザードンYの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。",
+      );
+    } finally {
+      await client.close();
+    }
   });
 });
 

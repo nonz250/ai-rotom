@@ -19,7 +19,6 @@ import {
   resolveItemId,
   resolveMoveId,
   resolveNatureId,
-  resolvePokemonId,
 } from "../../name-resolvers.js";
 import {
   loadPartiesFile,
@@ -37,7 +36,7 @@ import {
 
 const TOOL_NAME = "import_party_from_text";
 const TOOL_DESCRIPTION =
-  "ポケソルテキスト (1 匹あたり 3〜6 行・複数匹は空行区切り) からパーティを一括取り込みして保存する (upsert)。各メンバーはポケモン名 / 特性 / 性格 / 技 / 持ち物をポケチャン内の既知データと照合する。読めない部分や未知の名前があれば、1 匹も保存せずに、直す場所と書き方をエラーで返す。";
+  "ポケソルテキスト (1 匹あたり 3〜6 行・複数匹は空行区切り) からパーティを一括取り込みして保存する (upsert)。各メンバーはポケモン名 / 特性 / 性格 / 技 / 持ち物をポケチャン内の既知データと照合する。ポケモン名がメガシンカ後なら、特性もメガシンカ後のものを保存し、置き換えたり補ったりしたときは warnings で知らせる。読めない部分、未知の名前、メガシンカ後のポケモン名と合わない特性があれば、1 匹も保存せずに、直す場所と書き方をエラーで返す。";
 
 /** ポケソルテキスト入力の最大文字数 (6 匹 × 数百文字 + メモ想定)。 */
 const MAX_POKESOL_TEXT_LENGTH = 8000;
@@ -101,10 +100,9 @@ interface ImportInput {
   memo?: string;
 }
 
-/** 知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
+/** ポケモン名のほかに知らない名前があれば、何匹目のどの項目かを付けたエラーにする。 */
 function validateMemberNames(member: PartyMember, blockNumber: number): void {
   const labelOf = (label: string): string => `ブロック ${blockNumber}: ${label}`;
-  resolvePokemonId(member.name, labelOf("ポケモン名"));
   if (member.nature !== undefined) {
     resolveNatureId(member.nature, labelOf(NATURE_LABEL));
   }
