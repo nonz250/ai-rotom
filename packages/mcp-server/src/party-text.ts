@@ -259,6 +259,7 @@ export function parsePokesolTextMultiple(
  * - `moveNames` が空配列の場合は `moves` フィールド自体を省く
  *
  * 補完・無視・置き換えを行った場合はブロック番号付きの warnings を返す。
+ * ただし、メガシンカ後の特性が書かれていれば、一緒に書かれた特性は警告せずに無視する。
  */
 export function mapPokesolResultToPartyMember(
   result: PokesolTextParseReult,
