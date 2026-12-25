@@ -1,13 +1,13 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { calculateSurvivalStatPoints, getMoves } from "@nonz250/pokemon-damage-calculator";
-import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
+import type { CalculateDamageInput, StatPoints } from "@nonz250/pokemon-damage-calculator";
 import {
   nameInputSchema,
   conditionsSchema,
   damagePokemonSchema,
   turnOrderSchema,
 } from "@ai-rotom/shared";
-import type { DamageCalcResult } from "@ai-rotom/shared";
+import type { DamageCalcResult, StatId } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import { describeDamageAssumptions } from "../../calc/damage-assumptions.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
@@ -24,11 +24,22 @@ const UNKNOWN_COUNT_POWER_FORMULAS: ReadonlySet<string> = new Set([
   "fainted-allies-total",
 ]);
 
+const STAT_IDS: Readonly<Record<keyof StatPoints, StatId>> = {
+  h: "hp",
+  a: "atk",
+  b: "def",
+  c: "spa",
+  d: "spd",
+  s: "spe",
+};
+
 const TOOL_NAME = "analyze_damage_range";
 const TOOL_DESCRIPTION =
   "ダメージ計算を逆引きして、防御側を耐えさせるために必要な最小 SP 配分を探索する。"
   + "`damage` には min/max ダメージと % を、`nHitKo` には確定 X 発の数を、"
   + "`survivalSpConfig` には確定耐えに必要な最小 SP 配分を返す。"
+  + "survivalSpConfig の defenseSp は、defenseStat が def ならぼうぎょ、spd ならとくぼうに振る SP である。"
+  + "サイコショックは特殊技だがぼうぎょで受けるので def になる。振る能力は moveCategory ではなく defenseStat で確かめる。"
   + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
   + "survivalSpConfig は、当たる回数が変わる連続技なら最大の回数が当たる前提で探す。"
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
@@ -56,6 +67,7 @@ interface DamageInfo {
 interface SurvivalSpConfig {
   hpSp: number;
   defenseSp: number;
+  defenseStat: StatId;
   /** SP 振り後に Plus の性格補正を適用するとさらに有利になる場合の候補 */
   naturePlus: "def" | "spd" | "hp" | null;
 }
@@ -103,7 +115,7 @@ function findMinimalSurvivalSp(
   for (const sp of result.statPoints) {
     const defenseSp = sp[result.defenseStatKey];
     if (best === null || sp.h + defenseSp < best.hpSp + best.defenseSp) {
-      best = { hpSp: sp.h, defenseSp, naturePlus: null };
+      best = { hpSp: sp.h, defenseSp, defenseStat: STAT_IDS[result.defenseStatKey], naturePlus: null };
     }
   }
   return best;

@@ -52,6 +52,8 @@ async function analyze(args: unknown) {
 const ROLL_COUNT = 16;
 // レベル 50・個体値 31・無振りの最大 HP は種族値 + 75。
 const SNORLAX_MAX_HP = 235;
+const NO_CHANCE = 0;
+const NO_STAT_POINT = 0;
 const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
 
 /**
@@ -208,7 +210,7 @@ describe("analyze_damage_range のダメージと確定数", () => {
     expect(output.damage.percentage.min).toBeGreaterThan(100);
     expect(output.ohkoChance).toBe(0);
     expect(output.nHitKo).toBe(2);
-    expect(output.survivalSpConfig).toEqual({ hpSp: 0, defenseSp: 0, naturePlus: null });
+    expect(output.survivalSpConfig).toEqual({ hpSp: 0, defenseSp: 0, defenseStat: "def", naturePlus: null });
   });
 
   it("くろいてっきゅうを持つふゆうのポケモンにはじめん技が当たる", async () => {
@@ -344,7 +346,7 @@ describe("analyze_damage_range の耐久調整", () => {
       moveName: "じしん",
     });
 
-    expect(output.survivalSpConfig).toEqual({ hpSp: 4, defenseSp: 5, naturePlus: null });
+    expect(output.survivalSpConfig).toEqual({ hpSp: 4, defenseSp: 5, defenseStat: "def", naturePlus: null });
   });
 
   it("HP と防御の片方に寄せた組だけでなく、合計が最小の組を返す", async () => {
@@ -386,6 +388,74 @@ describe("analyze_damage_range の耐久調整", () => {
 
     expect(config.hpSp + config.defenseSp).toBe(
       bruteForceMinimalSurvivalTotal(latios, { pokemonId: "Goodra" }, "Psyshock", "b") ?? Number.NaN,
+    );
+  });
+
+  it.each([
+    {
+      moveName: "サイコショック",
+      attacker: { name: "ラティオス", nature: "ひかえめ", evs: { spa: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "カイリキー" },
+      defenseStat: "def",
+      otherStat: "spd",
+    },
+    {
+      moveName: "じしん",
+      attacker: {
+        name: "ガブリアス",
+        nature: "いじっぱり",
+        evs: { atk: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT },
+      },
+      defender: { name: "メタグロス", nature: "わんぱく", ability: "クリアボディ" },
+      defenseStat: "def",
+      otherStat: "spd",
+    },
+    {
+      moveName: "シャドーボール",
+      attacker: { name: "ゲンガー", nature: "ひかえめ", evs: { spa: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ドラパルト" },
+      defenseStat: "spd",
+      otherStat: "def",
+    },
+  ])(
+    "$moveName は defenseSp を振る能力に $defenseStat を返し、$defenseStat に振れば耐え、$otherStat に振ると倒れることがある",
+    async ({ moveName, attacker, defender, defenseStat, otherStat }) => {
+      const { output } = await analyze({ attacker, defender, moveName });
+      const config = output.survivalSpConfig;
+      const ohkoChanceWithDefenseSpIn = async (stat: string) =>
+        (
+          await analyze({
+            attacker,
+            defender: { ...defender, evs: { hp: config.hpSp, [stat]: config.defenseSp } },
+            moveName,
+          })
+        ).output.ohkoChance;
+
+      expect(config.defenseStat).toBe(defenseStat);
+      expect(await ohkoChanceWithDefenseSpIn(config.defenseStat)).toBe(NO_CHANCE);
+      expect(await ohkoChanceWithDefenseSpIn(otherStat)).toBeGreaterThan(NO_CHANCE);
+    },
+  );
+
+  it("SP を振らなくても耐えるときも、技を受ける防御の能力を返す", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ラティオス", nature: "ひかえめ", evs: { spa: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ヌメルゴン" },
+      moveName: "サイコショック",
+    });
+
+    expect(output.survivalSpConfig).toEqual({
+      hpSp: NO_STAT_POINT,
+      defenseSp: NO_STAT_POINT,
+      defenseStat: "def",
+      naturePlus: null,
+    });
+  });
+
+  it("defenseSp をどちらの能力に振るかの読み方を、ツールの説明で案内する", () => {
+    expect(captureDescription()).toContain(
+      "survivalSpConfig の defenseSp は、defenseStat が def ならぼうぎょ、spd ならとくぼうに振る SP である。"
+        + "サイコショックは特殊技だがぼうぎょで受けるので def になる。振る能力は moveCategory ではなく defenseStat で確かめる。",
     );
   });
 
