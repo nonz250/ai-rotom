@@ -9,7 +9,7 @@
     "preview": "astro preview"
   },
   "devDependencies": {
-    "astro": "7.5.1",
+    "astro": "7.5.3",
     "cookie": "2.0.2"
   }
 }
