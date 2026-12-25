@@ -27,6 +27,7 @@
 - 新しい計算機でタイプ相性を出すときは `calc/type-matchup.ts` を使う。ツールごとに計算機のタイプ表を引くと、複合タイプの倍率の掛け方やタイプのない技の扱いがツールによってずれる
 - ポケモンの弱点と耐性を出すときは `calc/defensive-matchups.ts` を使い、説明に `describeDefensiveMatchups` の文を足す。ツールごとに書くと、省略された特性の扱いと弱点の基準がずれる
 - 攻撃側のタイプで取れる最大の倍率も `calc/defensive-matchups.ts` の `maxDefensiveTypeMultiplier` で出し、説明に `describeMaxDefensiveTypeMultiplier` の文を足す。`calc/type-matchup.ts` で出すと、防御側の特性が反映されず、ダメージ計算と食い違う
+- 持てる特性ごとにタイプ相性の条件を判定するときは `calc/defensive-matchups.ts` の `matchAbilities` を使い、説明に `describeMatchedAbilities` の文を足す。`assumedAbility` で特性を 1 つに決めると、特性が 2 つ以上あるポケモンを特性なしで判定してしまう
 - 技の攻撃範囲を出すときは `calc/offensive-matchups.ts` を使い、説明に `OFFENSIVE_MATCHUPS_DESCRIPTION` を足す。`calc/type-matchup.ts` はタイプだけの相性なので、フリーズドライのような技の仕様や、技のタイプを変える特性が反映されず、ダメージ計算と食い違う
 - 省略された特性を 1 つに決めるときは `calc/assumed-ability.ts` の `assumedAbility` を使う。`resolvePokemon` が返す特性は 1 つ目で補ってあるので、弱点と攻撃範囲の判定や、攻撃側のタイプで取れる最大の倍率に使わない
 - 新しい計算機で計算するツールの説明には、`calc/damage-assumptions.ts` の前提の文を足す。ツールごとに書き写すと、前提を変えたときにツールによって説明がずれる

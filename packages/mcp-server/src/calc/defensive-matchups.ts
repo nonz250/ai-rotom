@@ -1,8 +1,8 @@
-import { calculateDefensiveTypeMultiplier } from "@nonz250/pokemon-damage-calculator";
+import { calculateDefensiveTypeMultiplier, getPokemonAbilities } from "@nonz250/pokemon-damage-calculator";
 import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { classifyTypeMultipliers } from "@ai-rotom/shared";
 import type { PokemonTypeMatchups } from "@ai-rotom/shared";
-import { championsTypes } from "../data-store.js";
+import { championsTypes, getAbilityEntry } from "../data-store.js";
 import { assumedAbility, toAbilityRef } from "./assumed-ability.js";
 import type { AbilityRef } from "./assumed-ability.js";
 
@@ -47,6 +47,23 @@ export function describeMaxDefensiveTypeMultiplier(multiplierField: string): str
   );
 }
 
+/**
+ * 持てる特性ごとに倍率の条件を判定するツールに共通する、判定の仕方と、倍率に含める効果と含めない効果の説明。
+ * @param conditionLabel 倍率の条件の呼び名
+ * @param matchedAbilitiesField 条件に合った特性を返す項目
+ */
+export function describeMatchedAbilities(
+  conditionLabel: string,
+  matchedAbilitiesField: string,
+): string {
+  return (
+    `${conditionLabel}は、ポケモンが持てる特性ごとに判定し、どれか 1 つの特性で条件に合えば結果に出す。`
+    + `条件に合った特性と、条件ごとの倍率を ${matchedAbilitiesField} に返す。${matchedAbilitiesField} にない特性では条件に合わない。`
+    + `${conditionLabel}の条件を 2 つ以上指定すると、同じ 1 つの特性ですべての条件に合うポケモンだけを出す。`
+    + describeMultiplierScope(conditionLabel)
+  );
+}
+
 export interface DefensiveMatchups extends PokemonTypeMatchups<TypeId> {
   /** 判定に使った特性。特性の補正を入れていなければ null */
   ability: AbilityRef | null;
@@ -74,4 +91,40 @@ export function maxDefensiveTypeMultiplier(
       calculateDefensiveTypeMultiplier(defenderId, attackType, defenderAbilityId),
     ),
   );
+}
+
+export interface TypeMultiplierCondition<Name extends string> {
+  name: Name;
+  attackType: TypeId;
+  matches: (multiplier: number) => boolean;
+}
+
+export interface MatchedAbility<Name extends string> extends AbilityRef {
+  multipliers: Partial<Record<Name, number>>;
+}
+
+function multipliersIfAllMatch<Name extends string>(
+  pokemonId: PokemonId,
+  abilityId: AbilityId,
+  conditions: readonly TypeMultiplierCondition<Name>[],
+): Partial<Record<Name, number>> | null {
+  const multipliers: Partial<Record<Name, number>> = {};
+  for (const { name, attackType, matches } of conditions) {
+    const multiplier = calculateDefensiveTypeMultiplier(pokemonId, attackType, abilityId);
+    if (!matches(multiplier)) return null;
+    multipliers[name] = multiplier;
+  }
+  return multipliers;
+}
+
+export function matchAbilities<Name extends string>(
+  pokemonId: PokemonId,
+  conditions: readonly TypeMultiplierCondition<Name>[],
+): MatchedAbility<Name>[] {
+  return (getPokemonAbilities(pokemonId) ?? []).flatMap((abilityId) => {
+    const multipliers = multipliersIfAllMatch(pokemonId, abilityId, conditions);
+    if (multipliers === null) return [];
+    const { name, nameJa } = getAbilityEntry(abilityId);
+    return [{ name, nameJa, multipliers }];
+  });
 }
