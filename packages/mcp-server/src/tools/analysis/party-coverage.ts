@@ -34,7 +34,11 @@ import {
 import type { OffensiveMatchups } from "../../calc/offensive-matchups.js";
 import { resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
-import { explicitMovesFor, resolveMovesMap } from "../../calc/specified-moves.js";
+import {
+  explicitMovesFor,
+  resolveMovesMap,
+  SPECIFIED_MOVES_KEY_DESCRIPTION,
+} from "../../calc/specified-moves.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { partyCoverageNotices } from "../../calc/coverage-notices.js";
@@ -109,6 +113,7 @@ const inputSchema = {
     .optional()
     .describe(
       "ポケモン名（日本語 or 英語）をキーに技名配列を値とする map。"
+      + SPECIFIED_MOVES_KEY_DESCRIPTION
       + "指定があれば、myParty 各メンバーの moves より優先する。省略するか空の配列にすると、メンバーの moves、それもなければ覚える攻撃技すべてで調べる。",
     ),
 };
@@ -321,7 +326,7 @@ export function resolveCoverageMembers(
   { myParty, moves }: AnalyzePartyCoverageInput,
   offensiveMatchups = createOffensiveMatchups(),
 ): CoverageMember[] {
-  const movesMap = resolveMovesMap(moves);
+  const movesMap = resolveMovesMap(moves, myParty);
   return myParty.map((member) => {
     const entry = getPokemonEntry(resolvePokemonId(member.name));
     const abilityId = assumedAbility(entry.id, member.ability);
