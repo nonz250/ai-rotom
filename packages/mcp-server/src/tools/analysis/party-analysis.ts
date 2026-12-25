@@ -9,6 +9,7 @@ import type { TypeId } from "@nonz250/pokemon-damage-calculator";
 import { resolvePokemonId } from "../../name-resolvers.js";
 import { championsTypes, getPokemonEntry } from "../../data-store.js";
 import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
+import { preMegaAnalysisNotices } from "../../calc/damage-notices.js";
 import {
   DEFENSIVE_MATCHUPS_LABEL,
   defensiveMatchups,
@@ -111,13 +112,13 @@ export function registerPartyAnalysisTool(server: McpServer): void {
           uncoveredTypes,
         };
 
-        return withNotices(
-          output,
-          unadjustedAbilityNotices(
+        return withNotices(output, [
+          ...preMegaAnalysisNotices(args.party),
+          ...unadjustedAbilityNotices(
             members.filter(({ ability }) => ability === null).map(({ nameJa }) => nameJa),
             DEFENSIVE_MATCHUPS_LABEL,
           ),
-        );
+        ]);
       } catch (error: unknown) {
         return toErrorResponse(error);
       }

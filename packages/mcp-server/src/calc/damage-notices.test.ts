@@ -9,7 +9,7 @@ import { CORE_INSTRUCTIONS } from "../instructions";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { describeDamageAssumptions } from "./damage-assumptions";
 import { resolveConditions, resolvePokemon } from "./damage-input";
-import { damageNotices } from "./damage-notices";
+import { damageNotices, preMegaAnalysisNotices } from "./damage-notices";
 
 const MOVE_NAME = "かえんほうしゃ";
 const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ" };
@@ -104,6 +104,71 @@ describe("damageNotices のメガシンカの注意書き", () => {
     const notices = noticesOf([input]);
 
     expect(notices.filter((notice) => notice.includes("メガシンカ"))).toEqual([]);
+  });
+});
+
+describe("preMegaAnalysisNotices", () => {
+  const CHARIZARD_WITH_STONE_X: PokemonInput = { ...CHARIZARD, item: "リザードナイトＸ" };
+  const CHARIZARD_X_ANALYSIS_NOTICE =
+    "リザードンはリザードナイトXを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンX」、ability に「かたいツメ」を指定すると調べられます。";
+  const HP_OVER_MAX = 999;
+
+  it("メガシンカ前の姿で調べたことと、メガシンカ後を調べる指定を知らせる", () => {
+    expect(preMegaAnalysisNotices([CHARIZARD_WITH_STONE_X])).toEqual([CHARIZARD_X_ANALYSIS_NOTICE]);
+  });
+
+  it("英語名で渡しても、日本語名で渡したときと同じ文で知らせる", () => {
+    expect(preMegaAnalysisNotices([{ name: "Charizard", item: "Charizardite X" }])).toEqual([
+      CHARIZARD_X_ANALYSIS_NOTICE,
+    ]);
+  });
+
+  it.each([
+    { name: "リザードン", item: "リザードナイトＹ", megaName: "メガリザードンY", ability: "ひでり" },
+    {
+      name: "ニャオニクス(オス)",
+      item: "ニャオニクスナイト",
+      megaName: "メガニャオニクス(オス)",
+      ability: "トレース",
+    },
+    {
+      name: "ニャオニクス(メス)",
+      item: "ニャオニクスナイト",
+      megaName: "メガニャオニクス(メス)",
+      ability: "トレース",
+    },
+  ])("$item を持つ $name には、$megaName と$abilityを案内する", ({ name, item, megaName, ability }) => {
+    const [notice] = preMegaAnalysisNotices([{ name, item }]);
+
+    expect(namesInNotice(notice!)).toEqual([megaName]);
+    expect(abilityInNotice(notice!)).toBe(ability);
+  });
+
+  it.each(["partyA", "partyB"] as const)("引数の名前に %s を渡すと、主語に付ける", (field) => {
+    expect(preMegaAnalysisNotices([CHARIZARD_WITH_STONE_X], field)).toEqual([
+      `${field} の${CHARIZARD_X_ANALYSIS_NOTICE}`,
+    ]);
+  });
+
+  it.each<[string, PokemonInput]>([
+    ["メガシンカ後の名前を渡した", { name: "メガリザードンＸ", item: "リザードナイトＸ" }],
+    ["ほかのポケモンのメガストーンを持たせた", { ...OPPONENT, item: "リザードナイトＸ" }],
+    ["メガストーンでない持ち物を持たせた", { ...CHARIZARD, item: "こだわりメガネ" }],
+    ["持ち物を省略した", CHARIZARD],
+    ["持ち物を空文字にした", { ...CHARIZARD, item: "" }],
+    ["存在しない持ち物を持たせた", { ...CHARIZARD, item: "存在しない持ち物" }],
+  ])("%sときは知らせない", (_label, input) => {
+    expect(preMegaAnalysisNotices([input])).toEqual([]);
+  });
+
+  it.each<[string, Partial<PokemonInput>]>([
+    ["存在しない性格", { nature: "存在しない性格" }],
+    ["最大 HP を超える残り HP", { currentHp: HP_OVER_MAX }],
+  ])("分析に使わない%sを指定しても、エラーにせず知らせる", (_label, unused) => {
+    const input = { ...CHARIZARD_WITH_STONE_X, ...unused };
+
+    expect(() => resolvePokemon(input)).toThrow();
+    expect(preMegaAnalysisNotices([input])).toEqual([CHARIZARD_X_ANALYSIS_NOTICE]);
   });
 });
 

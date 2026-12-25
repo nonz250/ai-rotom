@@ -2,6 +2,7 @@ import { getMega } from "@nonz250/pokemon-damage-calculator";
 import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getPokemonEntry } from "../data-store.js";
+import { findItemId, resolvePokemonId } from "../name-resolvers.js";
 import { resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
@@ -46,6 +47,26 @@ function megaEvolutionNotices(
     `${subject}は${getItemEntry(itemId).nameJa}を持っていますが、メガシンカ前の${premise}。`
       + `メガシンカ後は、name に「${getPokemonEntry(mega.megaPokemonId).nameJa}」、ability に「${getAbilityEntry(mega.abilityId).nameJa}」を指定すると${closing}。`,
   ];
+}
+
+/**
+ * `resolvePokemon` で解決しないのは、結果に使わない性格や持ち物の誤りで、分析全体をエラーにしないため。
+ * @param field ポケモンを渡した引数の名前。2 つのパーティを比べるツールだけが渡す。
+ */
+export function preMegaAnalysisNotices(
+  party: readonly PokemonInput[],
+  field?: "partyA" | "partyB",
+): string[] {
+  return party.flatMap(({ name, item }) => {
+    if (item === undefined) return [];
+    const pokemonId = resolvePokemonId(name);
+    const { nameJa } = getPokemonEntry(pokemonId);
+    return megaEvolutionNotices(pokemonId, findItemId(item), {
+      subject: field === undefined ? nameJa : `${field} の${nameJa}`,
+      premise: "姿で調べています",
+      closing: "調べられます",
+    });
+  });
 }
 
 function fieldChangeNotices(

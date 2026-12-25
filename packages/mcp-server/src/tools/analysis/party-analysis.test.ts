@@ -198,6 +198,91 @@ describe("analyze_party_weakness", () => {
     });
   });
 
+  describe("メガシンカ前の姿で調べたことの注意書き", () => {
+    const CHARIZARD = { name: "リザードン", ability: "もうか" };
+    const CHARIZARD_WITH_STONE_X = { ...CHARIZARD, item: "リザードナイトＸ" };
+    const STONE_X_NOTICE =
+      "リザードンはリザードナイトXを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンX」、ability に「かたいツメ」を指定すると調べられます。";
+    const STONE_Y_NOTICE =
+      "リザードンはリザードナイトYを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンY」、ability に「ひでり」を指定すると調べられます。";
+    const ABILITY_NOTICE =
+      "リザードンは特性が 2 つ以上あり、指定がないため、弱点と耐性に特性の補正を入れていません。ability を指定すると反映します。";
+
+    it("メガストーンを持つリザードンは、結果を変えずに、メガシンカ後の名前と特性を案内する", async () => {
+      const withStone = await callTool({ party: [CHARIZARD_WITH_STONE_X] });
+      const withoutItem = await callTool({ party: [CHARIZARD] });
+      const [charizard] = (JSON.parse(withStone.text) as PartyAnalysisOutput).members;
+
+      expect(multipliers(charizard.weaknesses)).toEqual({
+        Electric: DOUBLE,
+        Rock: QUADRUPLE,
+        Water: DOUBLE,
+      });
+      expect(withStone.text).toBe(withoutItem.text);
+      expect(withStone.textsAfterResult).toEqual([`注意\n- ${STONE_X_NOTICE}`, TOOL_RESPONSE_HINT_TEXT]);
+      expect(withoutItem.textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("案内どおりにメガリザードンＸとかたいツメを渡すと、メガシンカ後の弱点になり、知らせない", async () => {
+      const { text, textsAfterResult } = await callTool({
+        party: [{ name: "メガリザードンＸ", ability: "かたいツメ", item: "リザードナイトＸ" }],
+      });
+      const [megaCharizard] = (JSON.parse(text) as PartyAnalysisOutput).members;
+
+      expect(multipliers(megaCharizard.weaknesses)).toEqual({
+        Dragon: DOUBLE,
+        Ground: DOUBLE,
+        Rock: DOUBLE,
+      });
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("特性も省いたリザードンは、メガシンカ、特性の順に両方を知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        party: [{ name: "リザードン", item: "リザードナイトＸ" }],
+      });
+
+      expect(textsAfterResult).toEqual([
+        `注意\n- ${STONE_X_NOTICE}\n- ${ABILITY_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it("同じメガストーンを持つリザードンが 2 匹いても、1 回だけ知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        party: [CHARIZARD_WITH_STONE_X, CHARIZARD_WITH_STONE_X],
+      });
+
+      expect(textsAfterResult).toEqual([`注意\n- ${STONE_X_NOTICE}`, TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("違うメガストーンを持つリザードンが 2 匹いると、それぞれのメガシンカ後の名前を案内する", async () => {
+      const { textsAfterResult } = await callTool({
+        party: [CHARIZARD_WITH_STONE_X, { ...CHARIZARD, item: "リザードナイトＹ" }],
+      });
+
+      expect(textsAfterResult).toEqual([
+        `注意\n- ${STONE_X_NOTICE}\n- ${STONE_Y_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it.each(["存在しない持ち物", ""])("持ち物が「%s」でも、エラーにせず、知らせない", async (item) => {
+      const { isError, textsAfterResult } = await callTool({ party: [{ ...CHARIZARD, item }] });
+
+      expect(isError).toBe(false);
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("データにないポケモン名がまざると、注意書きを付けずにエラーだけを返す", async () => {
+      const res = await callTool({ party: [CHARIZARD_WITH_STONE_X, { name: "ソニック" }] });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("ポケモン「ソニック」が見つかりません");
+      expect(res.textsAfterResult).toEqual([]);
+    });
+  });
+
   describe("teamWeaknesses", () => {
     it("1 倍より少し大きいだけの弱点と、特性で無効になる弱点を、特性どおりに数える", async () => {
       const { members, teamWeaknesses } = await analyze([
