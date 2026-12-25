@@ -667,6 +667,19 @@ describe("handleRequest の技構成の要求", () => {
     expect(result.isError).toBeUndefined();
   });
 
+  it("選出分析は moves 引数のキーが myParty にいなければ、技構成の不足ではなくキーの誤りをエラーにする", async () => {
+    const result = await callTool("analyze_selection", {
+      myParty: [{ name: "ガブリアス" }],
+      opponentParty: [{ name: "サーフゴー" }],
+      battleFormat: "singles",
+      moves: { カビゴン: GARCHOMP_MOVES },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("moves に指定したポケモン「カビゴン」は myParty にいません。");
+    expect(result.content[0].text).not.toContain("技構成の指定が必要です");
+  });
+
   it("選出分析は moves 引数の技数が上限を超えるとエラーにする", async () => {
     const result = await callTool("analyze_selection", {
       myParty: [{ name: "ガブリアス" }],

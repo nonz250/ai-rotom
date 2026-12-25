@@ -584,6 +584,56 @@ describe("analyze_selection の moves 引数", () => {
     expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("つばめがえし");
   });
 
+  it.each([
+    {
+      label: "パーティにいないポケモンだけを書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "パーティにいないポケモンを 2 匹書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"], ミミッキュ: ["かげうち"] },
+      absent: "「カビゴン」「ミミッキュ」",
+    },
+    {
+      label: "パーティにいるポケモンといないポケモンを書く",
+      name: "ガブリアス",
+      moves: { ガブリアス: ["じしん"], カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "フォルムが違うポケモンを書く",
+      name: "ギルガルド(シールドフォルム)",
+      moves: { "ギルガルド(ブレードフォルム)": ["せいなるつるぎ"] },
+      absent: "「ギルガルド(ブレードフォルム)」",
+    },
+    {
+      label: "opponentParty にだけいるポケモンを書く",
+      name: "ガブリアス",
+      moves: { サーフゴー: ["ゴールドラッシュ"] },
+      absent: "「サーフゴー」",
+    },
+  ])("$labelと、結果を返さずにエラーにする", async ({ name, moves, absent }) => {
+    const { isError, content } = await captureHandler()({
+      myParty: [{ name }],
+      opponentParty: [{ name: "サーフゴー" }],
+      battleFormat: "singles",
+      moves,
+    });
+
+    expect(isError).toBe(true);
+    expect(content.map(({ text }) => JSON.parse(text))).toEqual([
+      {
+        error:
+          `moves に指定したポケモン${absent}は myParty にいません。`
+          + "moves のキーには myParty にいるポケモンの名前を指定してください。"
+          + `myParty にいるポケモン: ${name}`,
+      },
+    ]);
+  });
+
   it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
     const output = await analyzeSelection({
       myParty: [{ name: "ガブリアス" }],

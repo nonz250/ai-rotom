@@ -321,7 +321,7 @@ export function resolveCoverageMembers(
   { myParty, moves }: AnalyzePartyCoverageInput,
   offensiveMatchups = createOffensiveMatchups(),
 ): CoverageMember[] {
-  const movesMap = resolveMovesMap(moves);
+  const movesMap = resolveMovesMap(moves, myParty);
   return myParty.map((member) => {
     const entry = getPokemonEntry(resolvePokemonId(member.name));
     const abilityId = assumedAbility(entry.id, member.ability);

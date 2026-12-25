@@ -182,7 +182,7 @@ export function registerSelectionAnalysisTool(
 ): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const movesMap = resolveMovesMap(args.moves, "moves に指定したポケモン");
+      const movesMap = resolveMovesMap(args.moves, args.myParty, "moves に指定したポケモン");
 
       // battleFormat (トップレベル) を conditions に詰め直してダメ計に伝える。
       // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。

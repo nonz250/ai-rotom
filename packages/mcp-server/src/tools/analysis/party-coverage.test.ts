@@ -1016,6 +1016,45 @@ describe("analyze_party_coverage の、引数の moves のキー", () => {
     expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Flying"]);
   });
 
+  it.each([
+    {
+      label: "パーティにいないポケモンだけを書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "パーティにいないポケモンを 2 匹書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"], ミミッキュ: ["かげうち"] },
+      absent: "「カビゴン」「ミミッキュ」",
+    },
+    {
+      label: "パーティにいるポケモンといないポケモンを書く",
+      name: "ガブリアス",
+      moves: { ガブリアス: ["じしん"], カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "フォルムが違うポケモンを書く",
+      name: "ギルガルド(シールドフォルム)",
+      moves: { "ギルガルド(ブレードフォルム)": ["せいなるつるぎ"] },
+      absent: "「ギルガルド(ブレードフォルム)」",
+    },
+  ])("$labelと、結果を返さずにエラーにする", async ({ name, moves, absent }) => {
+    const { isError, content } = await coverageTool.handler({ myParty: [{ name }], moves });
+
+    expect(isError).toBe(true);
+    expect(content.map(({ text }) => JSON.parse(text))).toEqual([
+      {
+        error:
+          `moves に指定したポケモン${absent}は myParty にいません。`
+          + "moves のキーには myParty にいるポケモンの名前を指定してください。"
+          + `myParty にいるポケモン: ${name}`,
+      },
+    ]);
+  });
+
   it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
     const { output } = await callCoverage({
       myParty: [{ name: "ガブリアス" }],
