@@ -37,7 +37,7 @@
     "dev": "tsdown --watch"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@nonz250/pokemon-damage-calculator": "0.0.2",
     "@pokesol/pokesol-text-parser-ts": "1.2.0",
     "zod": "4.6.7"
