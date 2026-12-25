@@ -12,6 +12,7 @@
 
 - 文字列・配列・record には上限を付ける。リモート版は 1 リクエストの CPU 時間に上限があり、入力の大きさがそのまま処理時間に響く
 - 名前は `nameInputSchema`、パーティは `.min(MIN_PARTY_MEMBERS).max(MAX_PARTY_MEMBERS)`、ポケモンごとの技は `movesByPokemonSchema` で受ける。名前が見つからないと全候補との編集距離を計算するので、`z.string()` のまま受けない
+- 引数の `moves` でポケモンごとの技を受けるツールは、`calc/specified-moves.ts` の `resolveMovesMap` に `myParty` を渡し、`moves` の説明に `SPECIFIED_MOVES_KEY_DESCRIPTION` を足す。パーティにいないポケモンの技を無視して結果を返すと、AI が名前の誤りに気付けない
 - 引数全体の要素数は `core-server.ts` の `MAX_TOOL_INPUT_ELEMENTS` で SDK が先に打ち切る。これより大きな正当な入力を持つツールを足すなら、値を見直す
 - ダメージの計算にだけ効くポケモンの状態は `damagePokemonSchema` と `pokemonWithMovesSchema` で受け、ダメージを計算しないツールの `pokemonSchema` に足さない。受け付けると、指定が結果に反映されたと AI が誤解する
 - 行動順は `turnOrder` の入力でだけ決め、素早さから決めない。ツールの素早さは対戦中の補正を掛ける前の実数値なので、実際の行動順と合わないことがある

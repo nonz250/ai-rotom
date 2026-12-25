@@ -568,9 +568,98 @@ describe("analyze_selection の moves 引数", () => {
     expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("かえんほうしゃ");
   });
 
+  it.each([
+    { name: "ガブリアス", key: "Garchomp" },
+    { name: "Garchomp", key: "ガブリアス" },
+    { name: "Garchomp", key: "Ｇａｒｃｈｏｍｐ" },
+    { name: "メガリザードンY", key: "メガリザードンＹ" },
+    { name: "ギルガルド(シールドフォルム)", key: "ギルガルド（シールドフォルム）" },
+    { name: "ギルガルド(シールドフォルム)", key: "Aegislash" },
+  ])("myParty の $name の技を、$key をキーにして指定できる", async ({ name, key }) => {
+    const parties = { myParty: [{ name }], opponentParty: [{ name: "カビゴン" }] };
+    const omitted = await analyzeSelection(parties);
+    const output = await analyzeSelection({ ...parties, moves: { [key]: ["つばめがえし"] } });
+
+    expect(omitted.matchupMatrix[0].damageEstimate.move.nameJa).not.toBe("つばめがえし");
+    expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("つばめがえし");
+  });
+
+  it.each([
+    {
+      label: "パーティにいないポケモンだけを書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "パーティにいないポケモンを 2 匹書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"], ミミッキュ: ["かげうち"] },
+      absent: "「カビゴン」「ミミッキュ」",
+    },
+    {
+      label: "パーティにいるポケモンといないポケモンを書く",
+      name: "ガブリアス",
+      moves: { ガブリアス: ["じしん"], カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "フォルムが違うポケモンを書く",
+      name: "ギルガルド(シールドフォルム)",
+      moves: { "ギルガルド(ブレードフォルム)": ["せいなるつるぎ"] },
+      absent: "「ギルガルド(ブレードフォルム)」",
+    },
+    {
+      label: "opponentParty にだけいるポケモンを書く",
+      name: "ガブリアス",
+      moves: { サーフゴー: ["ゴールドラッシュ"] },
+      absent: "「サーフゴー」",
+    },
+  ])("$labelと、結果を返さずにエラーにする", async ({ name, moves, absent }) => {
+    const { isError, content } = await captureHandler()({
+      myParty: [{ name }],
+      opponentParty: [{ name: "サーフゴー" }],
+      battleFormat: "singles",
+      moves,
+    });
+
+    expect(isError).toBe(true);
+    expect(content.map(({ text }) => JSON.parse(text))).toEqual([
+      {
+        error:
+          `moves に指定したポケモン${absent}は myParty にいません。`
+          + "moves のキーには myParty にいるポケモンの名前を指定してください。"
+          + `myParty にいるポケモン: ${name}`,
+      },
+    ]);
+  });
+
+  it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ガブリアス" }],
+      opponentParty: [{ name: "サーフゴー" }],
+      moves: { ガブリアス: ["じしん"], Garchomp: ["げきりん"] },
+    });
+
+    expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("げきりん");
+  });
+
+  it("キーを 1 つも書かなければ、moves を省いたときと同じ結果を返す", async () => {
+    const parties = { myParty: [{ name: "ガブリアス" }], opponentParty: [{ name: "サーフゴー" }] };
+
+    expect(await analyzeSelection({ ...parties, moves: {} })).toEqual(await analyzeSelection(parties));
+  });
+
   it("moves の説明に、キーを myParty の name とそろえると書く", () => {
     expect(captureTool().schema.moves!.description).toContain(
       "キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。",
+    );
+  });
+
+  it("moves の説明に、パーティにいないポケモンとフォルムが違うポケモンの扱いを書く", () => {
+    expect(captureTool().schema.moves.description).toContain(
+      "myParty にいないポケモンをキーに書くとエラーになる。"
+        + "フォルムが違うポケモンも、myParty にいないものとして扱う。",
     );
   });
 

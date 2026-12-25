@@ -27,7 +27,11 @@ import {
   describeDamageAssumptions,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
-import { explicitMovesFor, resolveMovesMap } from "../../calc/specified-moves.js";
+import {
+  explicitMovesFor,
+  resolveMovesMap,
+  SPECIFIED_MOVES_KEY_DESCRIPTION,
+} from "../../calc/specified-moves.js";
 import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { maxTypeMultiplier } from "../../calc/type-matchup.js";
@@ -73,7 +77,9 @@ const inputSchema = {
   moves: movesByPokemonSchema
     .optional()
     .describe(
-      "ポケモン名（日本語 or 英語）ごとに候補技を指定する。キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。",
+      "ポケモン名（日本語 or 英語）ごとに候補技を指定する。"
+      + SPECIFIED_MOVES_KEY_DESCRIPTION
+      + "指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。",
     ),
 };
 
@@ -182,7 +188,7 @@ export function registerSelectionAnalysisTool(
 ): void {
   server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
     try {
-      const movesMap = resolveMovesMap(args.moves, "moves に指定したポケモン");
+      const movesMap = resolveMovesMap(args.moves, args.myParty, "moves に指定したポケモン");
 
       // battleFormat (トップレベル) を conditions に詰め直してダメ計に伝える。
       // これがないと、全体技を 0.75 倍にするダブルの補正が効かない。

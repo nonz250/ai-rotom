@@ -21,6 +21,7 @@ type ToolHandler = (args: unknown) => Promise<{
 interface CapturedTool {
   handler: ToolHandler;
   description: string;
+  schema: Record<string, ZodType>;
 }
 
 /** MCP SDK と同じく、入力スキーマを通してからハンドラを呼ぶ。 */
@@ -31,6 +32,7 @@ function captureTool(toolName: string, register: (server: McpServer) => void): C
       tools.set(name, {
         handler: async (args) => handler(z.object(schema).parse(args)),
         description,
+        schema,
       });
     },
   } as unknown as McpServer);
@@ -998,6 +1000,83 @@ describe("analyze_party_coverage の、メンバーの技の指定", () => {
       "技は、引数の moves、myParty 各メンバーの moves、覚える攻撃技すべての順に、指定のあるものを使う",
     );
     expect(coverageTool.description).toContain("どの技で調べたかを members の moveSource に返す");
+  });
+});
+
+describe("analyze_party_coverage の、引数の moves のキー", () => {
+  it.each([
+    { name: "ガブリアス", key: "Garchomp" },
+    { name: "Garchomp", key: "ガブリアス" },
+    { name: "Garchomp", key: "Ｇａｒｃｈｏｍｐ" },
+    { name: "メガリザードンY", key: "メガリザードンＹ" },
+    { name: "ギルガルド(シールドフォルム)", key: "ギルガルド（シールドフォルム）" },
+    { name: "ギルガルド(シールドフォルム)", key: "Aegislash" },
+  ])("myParty の $name の技を、$key をキーにして指定できる", async ({ name, key }) => {
+    const { output } = await callCoverage({ myParty: [{ name }], moves: { [key]: ["つばめがえし"] } });
+
+    expect(output.members.map(({ moveSource }) => moveSource)).toEqual(["specified"]);
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Flying"]);
+  });
+
+  it.each([
+    {
+      label: "パーティにいないポケモンだけを書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "パーティにいないポケモンを 2 匹書く",
+      name: "ガブリアス",
+      moves: { カビゴン: ["のしかかり"], ミミッキュ: ["かげうち"] },
+      absent: "「カビゴン」「ミミッキュ」",
+    },
+    {
+      label: "パーティにいるポケモンといないポケモンを書く",
+      name: "ガブリアス",
+      moves: { ガブリアス: ["じしん"], カビゴン: ["のしかかり"] },
+      absent: "「カビゴン」",
+    },
+    {
+      label: "フォルムが違うポケモンを書く",
+      name: "ギルガルド(シールドフォルム)",
+      moves: { "ギルガルド(ブレードフォルム)": ["せいなるつるぎ"] },
+      absent: "「ギルガルド(ブレードフォルム)」",
+    },
+  ])("$labelと、結果を返さずにエラーにする", async ({ name, moves, absent }) => {
+    const { isError, content } = await coverageTool.handler({ myParty: [{ name }], moves });
+
+    expect(isError).toBe(true);
+    expect(content.map(({ text }) => JSON.parse(text))).toEqual([
+      {
+        error:
+          `moves に指定したポケモン${absent}は myParty にいません。`
+          + "moves のキーには myParty にいるポケモンの名前を指定してください。"
+          + `myParty にいるポケモン: ${name}`,
+      },
+    ]);
+  });
+
+  it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "ガブリアス" }],
+      moves: { ガブリアス: ["じしん"], Garchomp: ["げきりん"] },
+    });
+
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Dragon"]);
+  });
+
+  it("キーを 1 つも書かなければ、moves を省いたときと同じ結果を返す", async () => {
+    const myParty = [{ name: "ガブリアス" }];
+
+    expect(await callCoverage({ myParty, moves: {} })).toEqual(await callCoverage({ myParty }));
+  });
+
+  it("moves の説明に、パーティにいないポケモンとフォルムが違うポケモンの扱いを書く", () => {
+    expect(coverageTool.schema.moves.description).toContain(
+      "myParty にいないポケモンをキーに書くとエラーになる。"
+        + "フォルムが違うポケモンも、myParty にいないものとして扱う。",
+    );
   });
 });
 
