@@ -568,6 +568,38 @@ describe("analyze_selection の moves 引数", () => {
     expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("かえんほうしゃ");
   });
 
+  it.each([
+    { name: "ガブリアス", key: "Garchomp" },
+    { name: "Garchomp", key: "ガブリアス" },
+    { name: "Garchomp", key: "Ｇａｒｃｈｏｍｐ" },
+    { name: "メガリザードンY", key: "メガリザードンＹ" },
+    { name: "ギルガルド(シールドフォルム)", key: "ギルガルド（シールドフォルム）" },
+    { name: "ギルガルド(シールドフォルム)", key: "Aegislash" },
+  ])("myParty の $name の技を、$key をキーにして指定できる", async ({ name, key }) => {
+    const parties = { myParty: [{ name }], opponentParty: [{ name: "カビゴン" }] };
+    const omitted = await analyzeSelection(parties);
+    const output = await analyzeSelection({ ...parties, moves: { [key]: ["つばめがえし"] } });
+
+    expect(omitted.matchupMatrix[0].damageEstimate.move.nameJa).not.toBe("つばめがえし");
+    expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("つばめがえし");
+  });
+
+  it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ガブリアス" }],
+      opponentParty: [{ name: "サーフゴー" }],
+      moves: { ガブリアス: ["じしん"], Garchomp: ["げきりん"] },
+    });
+
+    expect(output.matchupMatrix[0].damageEstimate.move.nameJa).toBe("げきりん");
+  });
+
+  it("キーを 1 つも書かなければ、moves を省いたときと同じ結果を返す", async () => {
+    const parties = { myParty: [{ name: "ガブリアス" }], opponentParty: [{ name: "サーフゴー" }] };
+
+    expect(await analyzeSelection({ ...parties, moves: {} })).toEqual(await analyzeSelection(parties));
+  });
+
   it("moves の説明に、キーを myParty の name とそろえると書く", () => {
     expect(captureTool().schema.moves!.description).toContain(
       "キーは myParty の name と同じポケモンにし、name をメガシンカ後の名前に変えたらキーも変える。",

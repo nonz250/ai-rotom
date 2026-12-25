@@ -1001,6 +1001,37 @@ describe("analyze_party_coverage の、メンバーの技の指定", () => {
   });
 });
 
+describe("analyze_party_coverage の、引数の moves のキー", () => {
+  it.each([
+    { name: "ガブリアス", key: "Garchomp" },
+    { name: "Garchomp", key: "ガブリアス" },
+    { name: "Garchomp", key: "Ｇａｒｃｈｏｍｐ" },
+    { name: "メガリザードンY", key: "メガリザードンＹ" },
+    { name: "ギルガルド(シールドフォルム)", key: "ギルガルド（シールドフォルム）" },
+    { name: "ギルガルド(シールドフォルム)", key: "Aegislash" },
+  ])("myParty の $name の技を、$key をキーにして指定できる", async ({ name, key }) => {
+    const { output } = await callCoverage({ myParty: [{ name }], moves: { [key]: ["つばめがえし"] } });
+
+    expect(output.members.map(({ moveSource }) => moveSource)).toEqual(["specified"]);
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Flying"]);
+  });
+
+  it("同じポケモンを日本語名と英語名の両方で書くと、後ろの指定を使う", async () => {
+    const { output } = await callCoverage({
+      myParty: [{ name: "ガブリアス" }],
+      moves: { ガブリアス: ["じしん"], Garchomp: ["げきりん"] },
+    });
+
+    expect(output.attackingTypes.map(({ type }) => type)).toEqual(["Dragon"]);
+  });
+
+  it("キーを 1 つも書かなければ、moves を省いたときと同じ結果を返す", async () => {
+    const myParty = [{ name: "ガブリアス" }];
+
+    expect(await callCoverage({ myParty, moves: {} })).toEqual(await callCoverage({ myParty }));
+  });
+});
+
 describe("analyze_party_coverage と calculate_damage_single の一致", () => {
   const ATTACKERS = [
     { name: "ニンフィア", ability: "フェアリースキン" },
