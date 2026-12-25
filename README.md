@@ -139,7 +139,7 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 | `search_pokemon` | タイプ・種族値条件で検索 |
 | `search_pokemon_by_move` | 技を覚えるポケモン逆引き |
 | `search_pokemon_by_ability` | 特性を持つポケモン逆引き |
-| `search_pokemon_by_type_effectiveness` | タイプ相性条件で逆引き |
+| `search_pokemon_by_type_effectiveness` | 特性を反映したタイプ相性条件で逆引き |
 
 ### 計算系
 

@@ -245,6 +245,19 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(section).toContain("analyze_matchup");
   });
 
+  it("半減・無効・弱点で探した候補は、条件に合った特性を指定して対面分析するよう案内する", () => {
+    const sectionStart = SERVER_INSTRUCTIONS.indexOf("### 対策候補");
+    const section = SERVER_INSTRUCTIONS.slice(
+      sectionStart,
+      SERVER_INSTRUCTIONS.indexOf("\n### ", sectionStart + 1),
+    );
+    const line = section.split("\n").find((l) => l.includes("matchedAbilities"));
+
+    expect(line).toContain("matchedAbilities にある特性のときだけ条件に合う");
+    expect(line).toContain("analyze_matchup に渡すときは、matchedAbilities の特性を ability に指定する");
+    expect(line).toContain("ダメージ計算は 1 つ目の特性を使う");
+  });
+
   it("削除済みの find_counters を案内しない", () => {
     expect(SERVER_INSTRUCTIONS).not.toContain("find_counters");
   });
