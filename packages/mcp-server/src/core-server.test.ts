@@ -6,6 +6,7 @@ import {
   MAX_NAME_LENGTH,
   MAX_PARTY_MEMBERS,
   MAX_PARTY_NAME_LENGTH,
+  MAX_STAT_POINT_PER_STAT,
 } from "@ai-rotom/shared";
 import { createCoreServer, MAX_TOOL_INPUT_ELEMENTS } from "./core-server";
 import { CORE_INSTRUCTIONS } from "./instructions";
@@ -21,6 +22,7 @@ const LABEL_OVER_LIMIT = "あ".repeat(MAX_PARTY_NAME_LENGTH + 1);
 interface ToolCallOutcome {
   isError: boolean;
   text: string;
+  texts: string[];
 }
 
 let client: Client;
@@ -39,7 +41,8 @@ afterAll(async () => {
 async function callTool(name: string, args: Record<string, unknown>): Promise<ToolCallOutcome> {
   const result = await client.callTool({ name, arguments: args });
   const content = result.content as { type: string; text: string }[];
-  return { isError: result.isError === true, text: content[0]?.text ?? "" };
+  const texts = content.map(({ text }) => text);
+  return { isError: result.isError === true, text: texts[0] ?? "", texts };
 }
 
 const ATTACKER = { name: "ガブリアス" };
@@ -194,9 +197,10 @@ const MEMBER_MOVES_ARGUMENTS: [string, string, Record<string, unknown>][] = [
   ["analyze_party_coverage", "myParty", {}],
   ["compare_parties", "partyA", { partyB: [DEFENDER] }],
   ["compare_parties", "partyB", { partyA: [ATTACKER] }],
+  ["analyze_selection", "opponentParty", { myParty: [ATTACKER], battleFormat: "singles" }],
 ];
 
-describe("createCoreServer の攻撃範囲を調べるメンバーの技", () => {
+describe("createCoreServer のメンバーごとの技", () => {
   it.each(MEMBER_MOVES_ARGUMENTS)("%s の %s は 1 匹あたり 4 個までの技を受け付ける", async (tool, field, rest) => {
     const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER);
     const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves }] });
@@ -219,6 +223,120 @@ describe("createCoreServer の攻撃範囲を調べるメンバーの技", () =>
     const outcome = await callTool(tool, { ...rest, [field]: [{ ...ATTACKER, moves: [NAME_OVER_LIMIT] }] });
     expect(outcome.isError).toBe(true);
     expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+});
+
+const SCIZOR = { name: "ハッサム" };
+const XATU = { name: "ネイティオ" };
+const BULLET_PUNCH = "バレットパンチ";
+const SWORDS_DANCE = "つるぎのまい";
+const UNKNOWN_MOVE = "ばれっと";
+const SCIZOR_PRIORITY_MOVES = [
+  "てだすけ",
+  "こらえる",
+  "まもる",
+  "ファストガード",
+  "フェイント",
+  BULLET_PUNCH,
+  "でんこうせっか",
+  "しんくうは",
+];
+const EMPTY_PRIORITY_MOVES_NOTICE = "先制技の一覧を空にしています";
+
+function selectAgainst(opponentParty: Record<string, unknown>[]): Promise<ToolCallOutcome> {
+  return callTool("analyze_selection", {
+    myParty: [ATTACKER_WITH_MOVES],
+    opponentParty,
+    battleFormat: "singles",
+  });
+}
+
+function opponentPriorityMoves(outcome: ToolCallOutcome): string[][] {
+  expect(outcome.isError).toBe(false);
+  const { opponentParty } = JSON.parse(outcome.text) as {
+    opponentParty: { priorityMoves: { moveJa: string }[] }[];
+  };
+  return opponentParty.map(({ priorityMoves }) => priorityMoves.map(({ moveJa }) => moveJa));
+}
+
+describe("analyze_selection の相手の技", () => {
+  it("相手の技に先制技がなければ、相手の先制技の一覧を空にする", async () => {
+    const outcome = await selectAgainst([{ ...SCIZOR, moves: [SWORDS_DANCE] }]);
+
+    expect(opponentPriorityMoves(outcome)).toEqual([[]]);
+  });
+
+  it("相手の技に先制技があれば、その先制技だけを一覧に載せる", async () => {
+    const outcome = await selectAgainst([{ ...SCIZOR, moves: [BULLET_PUNCH, SWORDS_DANCE] }]);
+
+    expect(opponentPriorityMoves(outcome)).toEqual([[BULLET_PUNCH]]);
+  });
+
+  it.each([
+    ["省く", SCIZOR],
+    ["空の配列にする", { ...SCIZOR, moves: [] }],
+  ])("相手の技を%sと、覚える先制技をすべて優先度の高い順に載せる", async (_label, opponent) => {
+    const outcome = await selectAgainst([opponent]);
+
+    expect(opponentPriorityMoves(outcome)).toEqual([SCIZOR_PRIORITY_MOVES]);
+  });
+
+  it("相手に同じポケモンが 2 匹いて片方だけに技を書くと、書いたほうの一覧だけを絞る", async () => {
+    const outcome = await selectAgainst([{ ...SCIZOR, moves: [BULLET_PUNCH] }, SCIZOR]);
+
+    expect(opponentPriorityMoves(outcome)).toEqual([[BULLET_PUNCH], SCIZOR_PRIORITY_MOVES]);
+  });
+
+  it("保存したパーティのメンバーの形で相手を渡しても、書いた技だけを一覧に反映する", async () => {
+    const savedMember = {
+      ...SCIZOR,
+      nature: "いじっぱり",
+      ability: "テクニシャン",
+      item: "いのちのたま",
+      evs: { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT },
+      moves: [BULLET_PUNCH, SWORDS_DANCE],
+    };
+    const outcome = await selectAgainst([savedMember]);
+
+    expect(opponentPriorityMoves(outcome)).toEqual([[BULLET_PUNCH]]);
+  });
+
+  it("相手の技の名前が見つからなければ、自分のパーティの技と同じエラーにする", async () => {
+    const memberWithUnknownMove = { ...SCIZOR, moves: [UNKNOWN_MOVE] };
+    const opponentOutcome = await selectAgainst([memberWithUnknownMove]);
+    const myOutcome = await callTool("analyze_selection", {
+      myParty: [memberWithUnknownMove],
+      opponentParty: [SCIZOR],
+      battleFormat: "singles",
+    });
+
+    expect(opponentOutcome.isError).toBe(true);
+    expect(opponentOutcome.text).toContain(`技「${UNKNOWN_MOVE}」が見つかりません。`);
+    expect(opponentOutcome).toEqual(myOutcome);
+  });
+
+  it("空文字の技名を入力検証で拒否する", async () => {
+    const outcome = await selectAgainst([{ ...SCIZOR, moves: [""] }]);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("覚える技のデータがない相手に技を書くと、先制技の一覧を空にしたという注意書きを出さない", async () => {
+    const withoutMoves = await selectAgainst([XATU]);
+    const withMoves = await selectAgainst([{ ...XATU, moves: ["サイコキネシス"] }]);
+
+    expect(withoutMoves.texts.join("\n")).toContain(EMPTY_PRIORITY_MOVES_NOTICE);
+    expect(opponentPriorityMoves(withMoves)).toEqual([[]]);
+    expect(withMoves.texts.join("\n")).not.toContain(EMPTY_PRIORITY_MOVES_NOTICE);
+  });
+
+  it("相手の技を書いても、対面のマトリクスは技を省いたときと変わらない", async () => {
+    const withoutMoves = await selectAgainst([SCIZOR]);
+    const withMoves = await selectAgainst([{ ...SCIZOR, moves: [BULLET_PUNCH, SWORDS_DANCE] }]);
+
+    expect(withMoves.isError).toBe(false);
+    expect(JSON.parse(withMoves.text).matchupMatrix).toEqual(JSON.parse(withoutMoves.text).matchupMatrix);
   });
 });
 
@@ -257,7 +375,7 @@ describe("createCoreServer の引数の要素数", () => {
   it("全項目を指定した 6v6 の選出分析は要素数の上限に掛からない", async () => {
     const outcome = await callTool("analyze_selection", {
       myParty: FULL_BUILD_MEMBERS.map(([name, ability, moves]) => ({ ...fullBuild(name, ability), moves })),
-      opponentParty: FULL_BUILD_MEMBERS.map(([name, ability]) => fullBuild(name, ability)),
+      opponentParty: FULL_BUILD_MEMBERS.map(([name, ability, moves]) => ({ ...fullBuild(name, ability), moves })),
       battleFormat: "singles",
       moves: Object.fromEntries(FULL_BUILD_MEMBERS.map(([name, , moves]) => [name, moves])),
       includeResidualDamage: true,

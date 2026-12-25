@@ -7,11 +7,11 @@ import {
   movesByPokemonSchema,
   compareSpeed,
   extractPriorityMoves,
-  damagePokemonSchema,
   includeResidualDamageSchema,
   turnOrderSchema,
   type TurnOrderInput,
   pokemonWithMovesSchema,
+  pokemonWithPriorityMovesSchema,
   type BaseStats,
   type ConditionsInput,
   type DamageCalcResult,
@@ -52,6 +52,7 @@ const TOOL_DESCRIPTION =
   + "damageEstimate は、自分のポケモンの候補技のうち 1 回のダメージが最大の技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発で倒せるかに限らず calculate_damage_all_moves の koChance と同じ確定数を返す。ダメージを与えられる技がない対面は damageEstimate を null で返す。技ごとの結果は calculate_damage_all_moves で確認する。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
   + "actualStats と speedCompare は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
   + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。覚える技のデータがないポケモンは、技の指定がなければ一覧が空になり、そのことを注意書きで知らせる。"
+  + "相手の技は opponentParty の各メンバーの moves に書く。moves を省略した相手には、覚える先制技をすべて載せる。相手から自分へのダメージは計算しない。"
   + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので、確かめるのには使えない。"
   + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
@@ -68,10 +69,12 @@ const inputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("自分のパーティ"),
   opponentParty: z
-    .array(damagePokemonSchema)
+    .array(pokemonWithPriorityMovesSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
-    .describe("相手のパーティ"),
+    .describe(
+      "相手のパーティ。技構成がわかっているポケモンは moves を指定する。技の一部しかわからないポケモンは、書かなかった先制技が一覧に載らなくなるので、moves を省略する。",
+    ),
   battleFormat: z
     .enum(battleFormatValues)
     .describe("対戦形式（シングル: singles / ダブル: doubles）"),
@@ -84,7 +87,8 @@ const inputSchema = {
     .describe(
       "ポケモン名（日本語 or 英語）ごとに候補技を指定する。"
       + SPECIFIED_MOVES_KEY_DESCRIPTION
-      + "指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。",
+      + "指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。"
+      + "相手の技はここではなく opponentParty の各メンバーの moves に書く。",
     ),
 };
 
@@ -94,7 +98,7 @@ interface PokemonProfile {
   types: string[];
   actualStats: BaseStats;
   /**
-   * 覚える先制技の一覧（priority 降順、同 priority は英名昇順）。
+   * 候補の技のうちの先制技の一覧（priority 降順、同 priority は英名昇順）。
    * 技単位の静的 priority のみ。特性による補正（いたずらごころ等）は含まない。
    */
   priorityMoves: PriorityMoveInfo[];

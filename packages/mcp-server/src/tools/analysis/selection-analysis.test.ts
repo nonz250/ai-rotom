@@ -262,6 +262,23 @@ describe("analyze_selection のマトリクス", () => {
     expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含め、回復で倒しきれないときは koChance を空にする。");
   });
 
+  it("ツールの説明に、相手の技の書き方と、省いたときの扱いと、相手からのダメージを計算しないことを書く", () => {
+    const { description } = captureTool();
+
+    expect(description).toContain("相手の技は opponentParty の各メンバーの moves に書く。");
+    expect(description).toContain("moves を省略した相手には、覚える先制技をすべて載せる。");
+    expect(description).toContain("相手から自分へのダメージは計算しない。");
+  });
+
+  it("opponentParty の説明に、技構成がわかっている場合と、一部しかわからない場合の書き方を書く", () => {
+    const { description } = captureTool().schema.opponentParty;
+
+    expect(description).toContain("技構成がわかっているポケモンは moves を指定する。");
+    expect(description).toContain(
+      "技の一部しかわからないポケモンは、書かなかった先制技が一覧に載らなくなるので、moves を省略する。",
+    );
+  });
+
   it("ツールの説明に、includeResidualDamage を conditions ではなく battleFormat と同じ直下で受けると書く", () => {
     const { description } = captureTool();
 
@@ -789,6 +806,12 @@ describe("analyze_selection の moves 引数", () => {
     expect(captureTool().schema.moves.description).toContain(
       "myParty にいないポケモンをキーに書くとエラーになる。"
         + "フォルムが違うポケモンも、myParty にいないものとして扱う。",
+    );
+  });
+
+  it("moves の説明に、相手の技を書く場所を案内する", () => {
+    expect(captureTool().schema.moves.description).toContain(
+      "相手の技はここではなく opponentParty の各メンバーの moves に書く。",
     );
   });
 
