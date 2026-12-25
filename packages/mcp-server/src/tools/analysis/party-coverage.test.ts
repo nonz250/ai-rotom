@@ -1003,6 +1003,65 @@ describe("analyze_party_coverage の、メンバーの技の指定", () => {
   });
 });
 
+describe("analyze_party_coverage の、メガシンカ前の姿で調べたことの注意書き", () => {
+  const CHARIZARD = { name: "リザードン", ability: "もうか" };
+  const CHARIZARD_WITH_STONE_X = { ...CHARIZARD, item: "リザードナイトＸ" };
+  const STONE_X_NOTICE =
+    "リザードンはリザードナイトXを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンX」、ability に「かたいツメ」を指定すると調べられます。";
+  const ABILITY_NOTICE =
+    "リザードンは特性が 2 つ以上あり、指定がないため、攻撃範囲に特性の補正を入れていません。ability を指定すると反映します。";
+  const LEARNSET_NOTICE =
+    "ネイティオは覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。moves にネイティオの技を指定すると、攻撃範囲に含められます。";
+
+  it("メガストーンを持つリザードンは、結果を変えずに、メガシンカ後の名前と特性を案内する", async () => {
+    const withStone = await coverageTool.handler({ myParty: [CHARIZARD_WITH_STONE_X] });
+    const withoutItem = await coverageTool.handler({ myParty: [CHARIZARD] });
+    const [result, ...textsAfterResult] = withStone.content.map(({ text }) => text);
+
+    expect(withoutItem.content.map(({ text }) => text)).toEqual([result, TOOL_RESPONSE_HINT_TEXT]);
+    expect(textsAfterResult).toEqual([`注意\n- ${STONE_X_NOTICE}`, TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("メガリザードンＸを渡すと知らせない", async () => {
+    const { textsAfterResult } = await callCoverage({
+      myParty: [{ name: "メガリザードンＸ", ability: "かたいツメ", item: "リザードナイトＸ" }],
+    });
+
+    expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("メガシンカ、特性、覚える技のデータの順に知らせる", async () => {
+    const { textsAfterResult } = await callCoverage({
+      myParty: [
+        { name: "ネイティオ", ability: "マジックミラー" },
+        { name: "リザードン", item: "リザードナイトＸ" },
+      ],
+    });
+
+    expect(textsAfterResult).toEqual([
+      `注意\n- ${STONE_X_NOTICE}\n- ${ABILITY_NOTICE}\n- ${LEARNSET_NOTICE}`,
+      TOOL_RESPONSE_HINT_TEXT,
+    ]);
+  });
+
+  it.each(["存在しない持ち物", ""])("持ち物が「%s」でも、エラーにせず、知らせない", async (item) => {
+    const { textsAfterResult } = await callCoverage({ myParty: [{ ...CHARIZARD, item }] });
+
+    expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+  });
+
+  it("データにないポケモン名がまざると、注意書きを付けずにエラーだけを返す", async () => {
+    const { isError, content } = await coverageTool.handler({
+      myParty: [CHARIZARD_WITH_STONE_X, { name: "ソニック" }],
+    });
+
+    expect(isError).toBe(true);
+    expect(content.map(({ text }) => text)).toEqual([
+      expect.stringContaining("ポケモン「ソニック」が見つかりません"),
+    ]);
+  });
+});
+
 describe("analyze_party_coverage の、引数の moves のキー", () => {
   it.each([
     { name: "ガブリアス", key: "Garchomp" },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isEnglishName, normalizeName, UserFacingError } from "@ai-rotom/shared";
 import { championsPokemon, getAbilityEntry, getItemEntry } from "./data-store";
 import {
+  findItemId,
   resolveAbilityId,
   resolveItemId,
   resolveMoveId,
@@ -86,6 +87,16 @@ describe("resolveItemId", () => {
     expect(actualName).toBe(name);
     expect(actualNameJa.normalize("NFKC")).toBe(nameJa.normalize("NFKC"));
     expect(resolveItemId(name)).toBe(resolveItemId(nameJa));
+  });
+});
+
+describe("findItemId", () => {
+  it.each(["リザードナイトＸ", "Charizardite X"])("%s は、resolveItemId と同じ持ち物を引ける", (name) => {
+    expect(findItemId(name)).toBe(resolveItemId(name));
+  });
+
+  it.each(["存在しない持ち物", ""])("「%s」は、エラーにせず undefined を返す", (name) => {
+    expect(findItemId(name)).toBeUndefined();
   });
 });
 

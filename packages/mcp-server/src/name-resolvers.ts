@@ -119,8 +119,12 @@ export function resolveAbilityId(name: string, label: string = ABILITY_LABEL): A
   return id;
 }
 
+export function findItemId(name: string): ItemId | undefined {
+  return itemNameResolver.findId(name);
+}
+
 export function resolveItemId(name: string, label: string = ITEM_LABEL): ItemId {
-  const id = itemNameResolver.findId(name);
+  const id = findItemId(name);
   if (id === undefined) {
     throw notFoundError(itemNameResolver, name, label);
   }

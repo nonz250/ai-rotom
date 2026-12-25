@@ -1,7 +1,8 @@
 import { getMega } from "@nonz250/pokemon-damage-calculator";
-import type { AbilityId } from "@nonz250/pokemon-damage-calculator";
+import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getPokemonEntry } from "../data-store.js";
+import { findItemId, resolvePokemonId } from "../name-resolvers.js";
 import { resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
@@ -28,14 +29,44 @@ const FIELD_CHANGE_BY_ABILITY: ReadonlyMap<AbilityId, FieldChange> = new Map<
   ["Psychic-Surge", { label: "フィールド", condition: "terrain", value: "Psychic" }],
 ]);
 
-function megaEvolutionNotices({ entry, build }: ResolvedPokemon): string[] {
-  if (build.itemId === undefined) return [];
-  const mega = getMega(build.itemId)?.find(({ pokemonId }) => pokemonId === build.pokemonId);
+interface PreMegaWording {
+  subject: string;
+  premise: string;
+  closing: string;
+}
+
+function megaEvolutionNotices(
+  pokemonId: PokemonId,
+  itemId: ItemId | undefined,
+  { subject, premise, closing }: PreMegaWording,
+): string[] {
+  if (itemId === undefined) return [];
+  const mega = getMega(itemId)?.find((candidate) => candidate.pokemonId === pokemonId);
   if (mega === undefined) return [];
   return [
-    `${entry.nameJa}は${getItemEntry(build.itemId).nameJa}を持っていますが、メガシンカ前の能力で計算しています。`
-      + `メガシンカ後は、name に「${getPokemonEntry(mega.megaPokemonId).nameJa}」、ability に「${getAbilityEntry(mega.abilityId).nameJa}」を指定すると計算できます。`,
+    `${subject}は${getItemEntry(itemId).nameJa}を持っていますが、メガシンカ前の${premise}。`
+      + `メガシンカ後は、name に「${getPokemonEntry(mega.megaPokemonId).nameJa}」、ability に「${getAbilityEntry(mega.abilityId).nameJa}」を指定すると${closing}。`,
   ];
+}
+
+/**
+ * `resolvePokemon` で解決しないのは、結果に使わない性格や持ち物の誤りで、分析全体をエラーにしないため。
+ * @param field ポケモンを渡した引数の名前。2 つのパーティを比べるツールだけが渡す。
+ */
+export function preMegaAnalysisNotices(
+  party: readonly PokemonInput[],
+  field?: "partyA" | "partyB",
+): string[] {
+  return party.flatMap(({ name, item }) => {
+    if (item === undefined) return [];
+    const pokemonId = resolvePokemonId(name);
+    const { nameJa } = getPokemonEntry(pokemonId);
+    return megaEvolutionNotices(pokemonId, findItemId(item), {
+      subject: field === undefined ? nameJa : `${field} の${nameJa}`,
+      premise: "姿で調べています",
+      closing: "調べられます",
+    });
+  });
 }
 
 function fieldChangeNotices(
@@ -73,8 +104,13 @@ export function damageNotices(
 ): string[] {
   return inputs.flatMap((input) => {
     const resolved = resolvePokemon(input);
+    const { entry, build } = resolved;
     return [
-      ...megaEvolutionNotices(resolved),
+      ...megaEvolutionNotices(build.pokemonId, build.itemId, {
+        subject: entry.nameJa,
+        premise: "能力で計算しています",
+        closing: "計算できます",
+      }),
       ...fieldChangeNotices(resolved, context),
     ];
   });

@@ -26,6 +26,7 @@ import {
   unadjustedAbilityNotices,
 } from "../../calc/assumed-ability.js";
 import type { AbilityRef } from "../../calc/assumed-ability.js";
+import { preMegaAnalysisNotices } from "../../calc/damage-notices.js";
 import {
   createOffensiveMatchups,
   multiplierAgainst,
@@ -459,6 +460,7 @@ export function registerPartyCoverageTool(server: McpServer): void {
       const membersWithoutAbility = output.members.filter(({ ability }) => ability === null);
 
       return withNotices(output, [
+        ...preMegaAnalysisNotices(args.myParty),
         ...unadjustedAbilityNotices(
           membersWithoutAbility.map(({ nameJa }) => nameJa),
           COVERAGE_LABEL,

@@ -335,6 +335,106 @@ describe("comparePartiesAnalysis", () => {
     });
   });
 
+  describe("メガシンカ前の姿で調べたことの注意書き", () => {
+    const BLAZE_CHARIZARD = { ...CHARIZARD, ability: "もうか" };
+    const CHARIZARD_WITH_STONE_X = { ...BLAZE_CHARIZARD, item: "リザードナイトＸ" };
+    const CHARIZARD_WITH_STONE_Y = { ...BLAZE_CHARIZARD, item: "リザードナイトＹ" };
+    const MEGA_CHARIZARD_X = { name: "メガリザードンＸ", ability: "かたいツメ", item: "リザードナイトＸ" };
+    const STONE_X_NOTICE =
+      "リザードンはリザードナイトXを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンX」、ability に「かたいツメ」を指定すると調べられます。";
+    const STONE_Y_NOTICE =
+      "リザードンはリザードナイトYを持っていますが、メガシンカ前の姿で調べています。メガシンカ後は、name に「メガリザードンY」、ability に「ひでり」を指定すると調べられます。";
+    const ABILITY_NOTICE =
+      "partyA のリザードンは特性が 2 つ以上あり、指定がないため、弱点・耐性・カバレッジに特性の補正を入れていません。ability を指定すると反映します。";
+    const LEARNSET_NOTICE =
+      "partyB のネイティオは覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。partyB のネイティオの moves に技を指定すると、カバレッジに含められます。";
+
+    it.each([
+      {
+        label: "partyA だけ",
+        partyA: CHARIZARD_WITH_STONE_X,
+        partyB: BLAZE_CHARIZARD,
+        notices: [`partyA の${STONE_X_NOTICE}`],
+      },
+      {
+        label: "partyB だけ",
+        partyA: BLAZE_CHARIZARD,
+        partyB: CHARIZARD_WITH_STONE_X,
+        notices: [`partyB の${STONE_X_NOTICE}`],
+      },
+      {
+        label: "両方のパーティ",
+        partyA: CHARIZARD_WITH_STONE_X,
+        partyB: CHARIZARD_WITH_STONE_X,
+        notices: [`partyA の${STONE_X_NOTICE}`, `partyB の${STONE_X_NOTICE}`],
+      },
+    ])(
+      "$label のリザードンがメガストーンを持つと、結果を変えずに、どちらのパーティかを付けて知らせる",
+      async ({ partyA, partyB, notices }) => {
+        const withStone = await callTool({ partyA: [partyA], partyB: [partyB] });
+        const withoutItem = await callTool({ partyA: [BLAZE_CHARIZARD], partyB: [BLAZE_CHARIZARD] });
+
+        expect(withoutItem.isError).toBe(false);
+        expect(withoutItem.textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+        expect(withStone.text).toBe(withoutItem.text);
+        expect(withStone.textsAfterResult).toEqual([
+          ["注意", ...notices.map((notice) => `- ${notice}`)].join("\n"),
+          TOOL_RESPONSE_HINT_TEXT,
+        ]);
+      },
+    );
+
+    it("メガシンカ後の名前を渡した partyB は知らせず、メガシンカ前の partyA だけを知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        partyA: [CHARIZARD_WITH_STONE_X],
+        partyB: [MEGA_CHARIZARD_X],
+      });
+
+      expect(textsAfterResult).toEqual([`注意\n- partyA の${STONE_X_NOTICE}`, TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("持つメガストーンがパーティで違うと、それぞれのメガシンカ後の名前を案内する", async () => {
+      const { textsAfterResult } = await callTool({
+        partyA: [CHARIZARD_WITH_STONE_X],
+        partyB: [CHARIZARD_WITH_STONE_Y],
+      });
+
+      expect(textsAfterResult).toEqual([
+        `注意\n- partyA の${STONE_X_NOTICE}\n- partyB の${STONE_Y_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it("メガシンカ、特性、覚える技のデータの順に知らせる", async () => {
+      const { textsAfterResult } = await callTool({
+        partyA: [{ ...CHARIZARD, item: "リザードナイトＸ" }],
+        partyB: [{ name: "ネイティオ", ability: "マジックミラー" }],
+      });
+
+      expect(textsAfterResult).toEqual([
+        `注意\n- partyA の${STONE_X_NOTICE}\n- ${ABILITY_NOTICE}\n- ${LEARNSET_NOTICE}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+    });
+
+    it.each(["存在しない持ち物", ""])("持ち物が「%s」でも、エラーにせず、知らせない", async (item) => {
+      const party = [{ ...BLAZE_CHARIZARD, item }];
+
+      const { isError, textsAfterResult } = await callTool({ partyA: party, partyB: party });
+
+      expect(isError).toBe(false);
+      expect(textsAfterResult).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+
+    it("データにないポケモン名がまざると、注意書きを付けずにエラーだけを返す", async () => {
+      const res = await callTool({ partyA: [CHARIZARD_WITH_STONE_X], partyB: [{ name: "ソニック" }] });
+
+      expect(res.isError).toBe(true);
+      expect(res.text).toContain("ポケモン「ソニック」が見つかりません");
+      expect(res.textsAfterResult).toEqual([]);
+    });
+  });
+
   describe("labels", () => {
     it("labels を指定すると partyA / partyB の label に反映される", () => {
       const out = comparePartiesAnalysis({

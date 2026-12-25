@@ -44,6 +44,17 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(CORE_INSTRUCTIONS).toContain("メガストーンを持たせるだけでは、メガシンカ前の計算になります");
   });
 
+  it("弱点と攻撃範囲を調べるツールも、メガストーンを持たせるだけではメガシンカ前の姿で調べると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
+
+    expect(line).toContain("弱点と攻撃範囲を調べるツールも、メガストーンを持たせるだけでは、メガシンカ前の姿で調べます");
+  });
+
+  it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {
+    expect(CORE_INSTRUCTIONS).toContain("ツールの注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
+    expect(CORE_INSTRUCTIONS).not.toContain("ダメージ計算の注意書き");
+  });
+
   it("does not suggest that specifying an item reflects mega evolution", () => {
     const itemOmissionLine = CORE_INSTRUCTIONS.split("\n").find((line) =>
       line.includes("item は持ち物なし扱い"),

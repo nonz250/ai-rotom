@@ -22,6 +22,7 @@ import { resolvePokemon } from "../../calc/damage-input.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
 import { unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
 import type { AbilityRef } from "../../calc/assumed-ability.js";
+import { preMegaAnalysisNotices } from "../../calc/damage-notices.js";
 import {
   defensiveMatchups,
   describeDefensiveMatchups,
@@ -401,6 +402,8 @@ export function registerComparePartiesTool(server: McpServer): void {
     try {
       const output = comparePartiesAnalysis(args);
       return withNotices(output, [
+        ...preMegaAnalysisNotices(args.partyA, "partyA"),
+        ...preMegaAnalysisNotices(args.partyB, "partyB"),
         ...unadjustedAbilityNotices(
           [
             ...membersWithoutAbility("partyA", output.partyA),
