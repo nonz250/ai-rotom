@@ -11,6 +11,7 @@ import {
   type PokemonEntry,
 } from "../../data-store.js";
 import { resolveTypeId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** 半減以下（=0.5 倍以下）判定のしきい値 */
@@ -38,7 +39,7 @@ const TOOL_DESCRIPTION =
   + "弱点は 2 倍以上なので、ハードロックなどで 1.5 倍になる特性は条件に合わない。"
   + "弱点を調べるツールは 1 倍より大きければ弱点に数えるので、基準が違う。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   resistsType: nameInputSchema
     .optional()
     .describe("指定タイプの攻撃を 0.5 倍以下で受けるポケモン（半減・無効含む）"),
@@ -51,7 +52,7 @@ const inputSchema = {
   hasAttackingType: nameInputSchema
     .optional()
     .describe("指定タイプの攻撃技を 1 つ以上覚えるポケモン"),
-};
+});
 
 type MultiplierConditionName = "resistsType" | "immuneToType" | "weakToType";
 
@@ -127,7 +128,7 @@ function hasAttackingMoveOfType(
 }
 
 export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       // 少なくとも 1 つの条件必須
       const hasAnyCondition =

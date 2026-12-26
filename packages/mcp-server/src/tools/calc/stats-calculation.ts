@@ -6,6 +6,7 @@ import {
 } from "@ai-rotom/shared";
 import { getNatureEntry, type BaseStats } from "../../data-store.js";
 import { realStatsOf, resolvePokemon } from "../../calc/damage-input.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "calculate_stats";
@@ -16,13 +17,13 @@ const TOOL_DESCRIPTION =
   + "（ポケチャンは 1 SP 単位で振れる / 合計上限は 66 SP / 火力調整・耐久調整・S 調整のいずれも最小限の SP で要求を満たすのが基本）。"
   + "ポケモンチャンピオンズの計算式に対応。";
 
-const statsCalcInputSchema = {
+const statsCalcInputSchema = toolInput({
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
   nature: nameInputSchema.optional().describe("性格名（省略時: まじめ）"),
   evs: evsSchema
     .optional()
     .describe("能力ポイント(SP)。各ステ 0-32、合計 0-66。省略時は全 0 (無振り)。"),
-};
+});
 
 export interface StatsOutput {
   name: string;
@@ -39,10 +40,9 @@ export interface StatsOutput {
 }
 
 export function registerStatsCalculationTool(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    statsCalcInputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema: statsCalcInputSchema },
     async (args) => {
       try {
         const evs = {

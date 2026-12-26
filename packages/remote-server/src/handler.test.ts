@@ -1,5 +1,8 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, it, expect, vi } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { CORE_INSTRUCTIONS, createCoreServer } from "@ai-rotom/mcp-core";
 import { MAX_MOVES_PER_MEMBER } from "@ai-rotom/shared";
 import { buildRemoteServerInstructions } from "./instructions";
 import { loadConfig, type ConfigSource } from "./config";
@@ -581,6 +584,56 @@ describe("handleRequest の MCP 応答", () => {
     expect(moves.map((move) => move.ja)).toEqual(
       expect.arrayContaining(["10まんボルト", "ボルトチェンジ", "おにび", "ハイドロポンプ"]),
     );
+  });
+});
+
+describe("handleRequest の知らない項目", () => {
+  const ATTACKER = { name: "ガブリアス", moves: ["じしん"] };
+  const DEFENDER = { name: "カビゴン" };
+  const EARTHQUAKE = { attacker: ATTACKER, defender: DEFENDER, moveName: "じしん" };
+  const PARTIES = { myParty: [ATTACKER], opponentParty: [DEFENDER] };
+  let localClient: Client;
+
+  beforeAll(async () => {
+    const server = createCoreServer(CORE_INSTRUCTIONS);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    localClient = new Client({ name: "test", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), localClient.connect(clientTransport)]);
+  });
+
+  afterAll(async () => {
+    await localClient.close();
+  });
+
+  it.each<[string, string, Record<string, unknown>]>([
+    ["battleFormat", "calculate_damage_single", { ...EARTHQUAKE, battleFormat: "doubles" }],
+    ["weather", "calculate_damage_single", { ...EARTHQUAKE, weather: "Sun" }],
+    ["sp", "calculate_damage_single", { ...EARTHQUAKE, attacker: { ...ATTACKER, sp: {} } }],
+    ["attack", "calculate_damage_single", { ...EARTHQUAKE, attacker: { ...ATTACKER, evs: { attack: 1 } } }],
+    ["defense", "calculate_damage_single", { ...EARTHQUAKE, defender: { ...DEFENDER, boosts: { defense: 1 } } }],
+    ["hp", "calculate_damage_single", { ...EARTHQUAKE, defender: { ...DEFENDER, boosts: { hp: 1 } } }],
+    ["isHelpingHand", "calculate_damage_single", { ...EARTHQUAKE, conditions: { isHelpingHand: true } }],
+    ["moves", "calculate_damage_party_matchup", { ...PARTIES, moves: { ガブリアス: ["じしん"] } }],
+    ["moves", "calculate_damage_all_moves", { attacker: ATTACKER, defender: DEFENDER, moves: ["じしん"] }],
+    [
+      "conditions",
+      "analyze_selection",
+      { ...PARTIES, battleFormat: "singles", conditions: { battleFormat: "doubles" } },
+    ],
+  ])("%s を %s に渡すと、ローカル版と同じエラーを返す", async (key, name, args) => {
+    const res = await handleRequest(
+      mcpRequest("/mcp", rpc("tools/call", { name, arguments: args }), BEARER),
+      ENV,
+    );
+    const { result } = await res.json();
+    const local = await localClient.callTool({ name, arguments: args });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(`${key} という項目はありません。`);
+    expect({ isError: result.isError, content: result.content }).toEqual({
+      isError: local.isError,
+      content: local.content,
+    });
   });
 });
 

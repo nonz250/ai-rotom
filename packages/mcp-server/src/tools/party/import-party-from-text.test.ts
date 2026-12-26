@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { z } from "zod";
-import type { ZodType } from "zod";
+import type { ZodObject } from "zod";
 import {
   CURRENT_PARTY_SCHEMA_VERSION,
   MAX_PARTY_MEMBERS,
@@ -37,15 +36,13 @@ function createFakeServer(): {
 } {
   const handlers = new Map<string, ToolHandler>();
   const fake = {
-    tool(
+    registerTool(
       name: string,
-      _description: string,
-      schema: Record<string, ZodType>,
+      { inputSchema }: { inputSchema: ZodObject },
       handler: ToolHandler,
     ): void {
-      const validator = z.object(schema);
       handlers.set(name, async (args) => {
-        const parsed = validator.parse(args) as Record<string, unknown>;
+        const parsed = inputSchema.parse(args) as Record<string, unknown>;
         return handler(parsed);
       });
     },
@@ -56,12 +53,11 @@ function createFakeServer(): {
 function toolDescriptions(): { tool: string; text: string } {
   let descriptions: { tool: string; text: string } | undefined;
   const fake = {
-    tool(
+    registerTool(
       _name: string,
-      description: string,
-      schema: Record<string, ZodType>,
+      { description, inputSchema }: { description: string; inputSchema: ZodObject },
     ): void {
-      descriptions = { tool: description, text: schema.text!.description! };
+      descriptions = { tool: description, text: inputSchema.shape.text!.description! };
     },
   };
   registerImportPartyFromTextTool(fake as unknown as McpServer);

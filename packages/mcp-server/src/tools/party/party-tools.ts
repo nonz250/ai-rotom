@@ -17,6 +17,7 @@ import {
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 
 const SAVE_TOOL_NAME = "save_party";
@@ -93,7 +94,7 @@ const partyNameField = z
     message: `パーティ名は ${MAX_PARTY_NAME_LENGTH} 文字以下で指定してください。`,
   });
 
-const saveInputSchema = {
+const saveInputSchema = toolInput({
   name: partyNameField.describe("パーティの識別子 (同名は上書き)。"),
   memo: z
     .string()
@@ -111,17 +112,17 @@ const saveInputSchema = {
       message: `パーティには ${MAX_PARTY_MEMBERS} 匹までしか含められません。`,
     })
     .describe("1〜6 匹のメンバー。"),
-};
+});
 
-const loadInputSchema = {
+const loadInputSchema = toolInput({
   name: partyNameField.describe("取得するパーティ名。"),
-};
+});
 
-const deleteInputSchema = {
+const deleteInputSchema = toolInput({
   name: partyNameField.describe("削除するパーティ名。"),
-};
+});
 
-const listInputSchema = {};
+const listInputSchema = toolInput({});
 
 interface SaveInput {
   name: string;
@@ -159,10 +160,9 @@ export function registerPartyTools(
   const storeIO = deps.storeIO ?? defaultStoreIO;
   const now = deps.now ?? defaultNowProvider;
 
-  server.tool(
+  server.registerTool(
     SAVE_TOOL_NAME,
-    SAVE_TOOL_DESCRIPTION,
-    saveInputSchema,
+    { description: SAVE_TOOL_DESCRIPTION, inputSchema: saveInputSchema },
     async (args: SaveInput) => {
       try {
         const file = storeIO.load();
@@ -208,10 +208,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     LOAD_TOOL_NAME,
-    LOAD_TOOL_DESCRIPTION,
-    loadInputSchema,
+    { description: LOAD_TOOL_DESCRIPTION, inputSchema: loadInputSchema },
     async (args: { name: string }) => {
       try {
         const file = storeIO.load();
@@ -228,10 +227,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     LIST_TOOL_NAME,
-    LIST_TOOL_DESCRIPTION,
-    listInputSchema,
+    { description: LIST_TOOL_DESCRIPTION, inputSchema: listInputSchema },
     async () => {
       try {
         const file = storeIO.load();
@@ -243,10 +241,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     DELETE_TOOL_NAME,
-    DELETE_TOOL_DESCRIPTION,
-    deleteInputSchema,
+    { description: DELETE_TOOL_DESCRIPTION, inputSchema: deleteInputSchema },
     async (args: { name: string }) => {
       try {
         const file = storeIO.load();

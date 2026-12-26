@@ -27,6 +27,7 @@ import {
 } from "../../party-store.js";
 import { toPartyTextMoveName } from "../../party-text-errors.js";
 import { POKESOL_TEXT_EXAMPLE } from "../../pokesol-text-example.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 import {
   mapPokesolResultToPartyMember,
@@ -68,7 +69,7 @@ export interface ImportPartyFromTextDeps {
   now?: NowProvider;
 }
 
-const inputSchema = {
+const inputSchema = toolInput({
   text: z
     .string()
     .min(1, { message: "ポケソルテキストは 1 文字以上で指定してください。" })
@@ -92,7 +93,7 @@ const inputSchema = {
     })
     .optional()
     .describe("構築メモ (自由記述)。"),
-};
+});
 
 interface ImportInput {
   text: string;
@@ -205,10 +206,9 @@ export function registerImportPartyFromTextTool(
   server: McpServer,
   deps: ImportPartyFromTextDeps = {},
 ): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    inputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema },
     async (args: ImportInput) => {
       try {
         return toTextResponse(runImportPartyFromText(args, deps));

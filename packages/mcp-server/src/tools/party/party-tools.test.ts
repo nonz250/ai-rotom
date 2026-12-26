@@ -1,9 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { z } from "zod";
-import type { ZodType } from "zod";
-import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { ZodObject } from "zod";
+import { CURRENT_PARTY_SCHEMA_VERSION, MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { createCoreServer } from "../../core-server.js";
+import { CORE_INSTRUCTIONS } from "../../instructions.js";
 import {
   EFFECTIVE_THRESHOLD,
   registerPartyCoverageTool,
@@ -21,9 +24,9 @@ type ToolResult = {
 type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
 
 /**
- * registerPartyTools が server.tool(name, desc, schema, handler) で登録する
+ * registerPartyTools が server.registerTool(name, { description, inputSchema }, handler) で登録する
  * ハンドラをキャプチャする最小 McpServer モック。
- * 本家 MCP SDK は schema (z.object(inputSchema)) で事前検証してから
+ * 本家 MCP SDK は inputSchema で事前検証してから
  * handler を呼ぶため、ここでも同じ前処理を行う。
  */
 function createFakeServer(): {
@@ -32,15 +35,13 @@ function createFakeServer(): {
 } {
   const handlers = new Map<string, ToolHandler>();
   const fake = {
-    tool(
+    registerTool(
       name: string,
-      _description: string,
-      schema: Record<string, ZodType>,
+      { inputSchema }: { inputSchema: ZodObject },
       handler: ToolHandler,
     ): void {
-      const validator = z.object(schema);
       handlers.set(name, async (args) => {
-        const parsed = validator.parse(args) as Record<string, unknown>;
+        const parsed = inputSchema.parse(args) as Record<string, unknown>;
         return handler(parsed);
       });
     },
@@ -375,5 +376,111 @@ describe("party CRUD tools", () => {
         .map(({ defenderType }) => defenderType)
         .sort(),
     ).toEqual(["Electric", "Fire", "Poison", "Rock", "Steel"]);
+  });
+});
+
+type Member = Record<string, unknown>;
+
+const SINGLE_MOVE = { moveName: "じしん" };
+const SINGLES = { battleFormat: "singles" };
+
+function withoutMoves({ moves: _moves, ...member }: Member): Member {
+  return member;
+}
+
+const POKEMON_TOOL_ARGUMENTS: [string, (own: Member, opponent: Member) => Member][] = [
+  ["calculate_damage_single", (own, opponent) => ({ attacker: own, defender: opponent, ...SINGLE_MOVE })],
+  ["analyze_damage_range", (own, opponent) => ({ attacker: own, defender: opponent, ...SINGLE_MOVE })],
+  ["calculate_damage_all_moves", (own, opponent) => ({ attacker: own, defender: opponent })],
+  ["calculate_damage_party_matchup", (own, opponent) => ({ myParty: [own], opponentParty: [opponent] })],
+  ["analyze_matchup", (own, opponent) => ({ pokemon1: own, pokemon2: opponent })],
+  ["analyze_selection", (own, opponent) => ({ myParty: [own], opponentParty: [opponent], ...SINGLES })],
+  ["analyze_party_coverage", (own, opponent) => ({ myParty: [own, opponent] })],
+  ["analyze_party_weakness", (own, opponent) => ({ party: [own, opponent] })],
+  ["compare_parties", (own, opponent) => ({ partyA: [own], partyB: [opponent] })],
+];
+
+const UNUSED_MOVES_ARGUMENTS: [string, string, (own: Member, opponent: Member) => Member][] = [
+  [
+    "calculate_damage_single",
+    "attacker と defender",
+    (own, opponent) => ({ attacker: withoutMoves(own), defender: withoutMoves(opponent), ...SINGLE_MOVE }),
+  ],
+  [
+    "analyze_damage_range",
+    "attacker と defender",
+    (own, opponent) => ({ attacker: withoutMoves(own), defender: withoutMoves(opponent), ...SINGLE_MOVE }),
+  ],
+  [
+    "calculate_damage_all_moves",
+    "defender",
+    (own, opponent) => ({ attacker: own, defender: withoutMoves(opponent) }),
+  ],
+  [
+    "calculate_damage_party_matchup",
+    "opponentParty",
+    (own, opponent) => ({ myParty: [own], opponentParty: [withoutMoves(opponent)] }),
+  ],
+  ["analyze_party_weakness", "party", (own, opponent) => ({ party: [withoutMoves(own), withoutMoves(opponent)] })],
+];
+
+describe("load_party が返すメンバーを、そのままほかのツールに渡す", () => {
+  let client: Client;
+  let own: Member;
+  let opponent: Member;
+
+  async function call(name: string, args: Member) {
+    const { isError, content } = await client.callTool({ name, arguments: args });
+    return { isError: isError === true, content: content as { text: string }[] };
+  }
+
+  beforeAll(async () => {
+    const server = createCoreServer(CORE_INSTRUCTIONS);
+    registerPartyTools(server, { storeIO: createInMemoryStore().io });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: "test", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+
+    const evs = { hp: MAX_STAT_POINT_PER_STAT, atk: MAX_STAT_POINT_PER_STAT };
+    await call("save_party", {
+      name: "全項目",
+      members: [
+        {
+          name: "ガブリアス",
+          nature: "いじっぱり",
+          ability: "さめはだ",
+          item: "いのちのたま",
+          evs,
+          moves: ["じしん", "げきりん"],
+        },
+        {
+          name: "カビゴン",
+          nature: "わんぱく",
+          ability: "あついしぼう",
+          item: "たべのこし",
+          evs,
+          moves: ["のしかかり"],
+        },
+      ],
+    });
+    const { content } = await call("load_party", { name: "全項目" });
+    const { party } = JSON.parse(content[0]!.text) as { party: { members: Member[] } };
+    [own, opponent] = party.members as [Member, Member];
+  });
+
+  afterAll(async () => {
+    await client.close();
+  });
+
+  it.each(POKEMON_TOOL_ARGUMENTS)("%s はエラーにしない", async (tool, argsOf) => {
+    expect(own).toHaveProperty("moves");
+    expect(opponent).toHaveProperty("moves");
+    expect((await call(tool, argsOf(own, opponent))).isError).toBe(false);
+  });
+
+  it.each(UNUSED_MOVES_ARGUMENTS)("%s の %s の moves は、結果を変えない", async (tool, _side, withoutMovesArgsOf) => {
+    const argsOf = new Map(POKEMON_TOOL_ARGUMENTS).get(tool)!;
+
+    expect(await call(tool, argsOf(own, opponent))).toEqual(await call(tool, withoutMovesArgsOf(own, opponent)));
   });
 });

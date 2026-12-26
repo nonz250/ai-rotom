@@ -5,15 +5,16 @@ import {
   getAbilityEntry,
 } from "../../data-store.js";
 import { resolveAbilityId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "search_pokemon_by_ability";
 const TOOL_DESCRIPTION =
   "特定の特性を持つポケモンを逆引き検索する。いかく・もうか等の特性を持つポケモンを絞り込みたい場合に使用する。ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   abilityName: nameInputSchema.describe("特性名（日本語 or 英語）"),
-};
+});
 
 export interface AbilitySearchResultAbility {
   id: string;
@@ -35,7 +36,7 @@ export interface SearchPokemonByAbilityOutput {
 }
 
 export function registerSearchByAbilityTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const abilityEntry = getAbilityEntry(resolveAbilityId(args.abilityName));
 

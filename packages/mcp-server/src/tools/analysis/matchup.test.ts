@@ -15,7 +15,7 @@ type ToolHandler = (
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (_name: string, _config: unknown, h: ToolHandler) => {
       handler = h;
       return {} as never;
     },
@@ -27,7 +27,7 @@ function captureHandler(): ToolHandler {
 function captureDescription(): string {
   let description = "";
   const mockServer = {
-    tool: (_name: string, d: string) => {
+    registerTool: (_name: string, { description: d }: { description: string }) => {
       description = d;
       return {} as never;
     },
@@ -54,7 +54,7 @@ async function analyzeMatchupNotices(args: unknown): Promise<string[]> {
 async function callDamageTool(toolName: string, args: unknown) {
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (name: string, _config: unknown, h: ToolHandler) => {
       if (name === toolName) handler = h;
       return {} as never;
     },

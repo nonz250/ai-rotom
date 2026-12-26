@@ -21,7 +21,6 @@ export type EvsInput = {
  * ランク補正 (-6〜+6) の型。
  */
 export type BoostsInput = {
-  hp?: number;
   atk?: number;
   def?: number;
   spa?: number;
@@ -79,10 +78,9 @@ const boostValueSchema = z
 
 /**
  * ランク補正 (いかく・ちからをつける等) のスキーマ。
- * 各ステータスは -6〜+6 の整数のみ許可する。
+ * 各ステータスは -6〜+6 の整数のみ許可する。HP にはランク補正が無いので、項目を持たない。
  */
 export const boostsSchema: z.ZodType<BoostsInput> = z.object({
-  hp: boostValueSchema.optional(),
   atk: boostValueSchema.optional(),
   def: boostValueSchema.optional(),
   spa: boostValueSchema.optional(),

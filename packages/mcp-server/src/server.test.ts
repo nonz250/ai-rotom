@@ -99,6 +99,100 @@ describe.each([
   });
 });
 
+interface JsonSchemaNode {
+  properties?: unknown;
+  additionalProperties?: unknown;
+}
+
+function objectSchemasIn(node: unknown): JsonSchemaNode[] {
+  if (typeof node !== "object" || node === null) return [];
+  const nested = Object.values(node).flatMap(objectSchemasIn);
+  const isObjectSchema = "properties" in node && (node as { type?: unknown }).type === "object";
+  return isObjectSchema ? [node, ...nested] : nested;
+}
+
+type NestedArguments = Record<string, unknown>;
+
+interface InputSchemaNode {
+  properties?: Record<string, InputSchemaNode>;
+  items?: InputSchemaNode;
+}
+
+/** 引数の直下と入れ子のオブジェクトのそれぞれに unknown を書いた引数を、1 つずつ返す。 */
+function argumentsWithUnknownIn(node: InputSchemaNode, unknown: NestedArguments): NestedArguments[] {
+  const nested = Object.entries(node.properties ?? {}).flatMap(([key, field]) =>
+    argumentsInObject(field.items ?? field, unknown).map(
+      (inner): NestedArguments => ({ [key]: field.items === undefined ? inner : [inner] }),
+    ),
+  );
+  return [unknown, ...nested];
+}
+
+function argumentsInObject(node: InputSchemaNode, unknown: NestedArguments): NestedArguments[] {
+  return node.properties === undefined ? [] : argumentsWithUnknownIn(node, unknown);
+}
+
+function propertyNamesIn({ properties = {}, items }: InputSchemaNode): string[] {
+  const nested = [...Object.values(properties), ...(items === undefined ? [] : [items])];
+  return [...Object.keys(properties), ...nested.flatMap(propertyNamesIn)];
+}
+
+describe("createServer の知らない項目", () => {
+  it.each(["opponent", "target", "maxStat", "exclude", "build", "options"])(
+    "どのツールのどの場所でも、%s の中に書いた項目の場所を案内しない",
+    async (unknownKey) => {
+      const guided = await withClient(createServer(), async (client) => {
+        const { tools } = await client.listTools();
+        const calls = tools.flatMap(({ name, inputSchema }) => {
+          const schema = inputSchema as InputSchemaNode;
+          const inner = Object.fromEntries(propertyNamesIn(schema).map((key) => [key, {}]));
+          return argumentsWithUnknownIn(schema, { [unknownKey]: inner }).map((args) => ({ name, arguments: args }));
+        });
+        expect(calls.length).toBeGreaterThan(tools.length);
+        const texts = await Promise.all(
+          calls.map(async (call) => {
+            const { content } = await client.callTool(call);
+            return (content as { text: string }[])[0]!.text;
+          }),
+        );
+        return texts.filter(
+          (text) => !text.includes(`${unknownKey} という項目はありません。`) || text.includes("書いてください"),
+        );
+      });
+
+      expect(guided).toEqual([]);
+    },
+  );
+
+  it("どのツールの入力スキーマも、引数の直下と入れ子の中で知らない項目を受け取らないと示す", async () => {
+    const { tools } = await withClient(createServer(), (client) => client.listTools());
+    const schemas = tools.flatMap(({ name, inputSchema }) =>
+      objectSchemasIn(inputSchema).map((schema) => ({ name, schema })),
+    );
+
+    expect(schemas.length).toBeGreaterThan(tools.length);
+    expect(schemas.filter(({ schema }) => schema.additionalProperties !== false)).toEqual([]);
+  });
+
+  it("どのツールも、引数の直下の知らない項目をエラーにする", async () => {
+    const outcomes = await withClient(createServer(), async (client) => {
+      const { tools } = await client.listTools();
+      return Promise.all(
+        tools.map(async ({ name }) => {
+          const result = await client.callTool({ name, arguments: { unknownKey: 1 } });
+          const [first] = result.content as { text: string }[];
+          return { name, isError: result.isError, text: first!.text };
+        }),
+      );
+    });
+
+    expect(outcomes.length).toBeGreaterThan(0);
+    expect(
+      outcomes.filter(({ isError, text }) => isError !== true || !text.includes("unknownKey という項目はありません。")),
+    ).toEqual([]);
+  });
+});
+
 describe("createServer", () => {
   it("共通のツールに加えてパーティ保存系のツールを登録する", async () => {
     const coreNames = await listToolNames(createCoreServer(CORE_INSTRUCTIONS));

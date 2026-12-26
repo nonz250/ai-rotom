@@ -31,7 +31,7 @@ type ToolHandler = (args: unknown) => Promise<{
 function captureTool(): { handler: ToolHandler; description: string } {
   let captured: { handler: ToolHandler; description: string } | undefined;
   registerComparePartiesTool({
-    tool: (_name: string, description: string, _schema: unknown, handler: ToolHandler) => {
+    registerTool: (_name: string, { description }: { description: string }, handler: ToolHandler) => {
       captured = { handler, description };
     },
   } as unknown as McpServer);

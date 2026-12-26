@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { z } from "zod";
-import type { ZodType } from "zod";
+import type { ZodObject, ZodType } from "zod";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { championsPokemon } from "../../data-store";
@@ -28,11 +27,15 @@ interface CapturedTool {
 function captureTool(toolName: string, register: (server: McpServer) => void): CapturedTool {
   const tools = new Map<string, CapturedTool>();
   register({
-    tool: (name: string, description: string, schema: Record<string, ZodType>, handler: ToolHandler) => {
+    registerTool: (
+      name: string,
+      { description, inputSchema }: { description: string; inputSchema: ZodObject },
+      handler: ToolHandler,
+    ) => {
       tools.set(name, {
-        handler: async (args) => handler(z.object(schema).parse(args)),
+        handler: async (args) => handler(inputSchema.parse(args)),
         description,
-        schema,
+        schema: inputSchema.shape,
       });
     },
   } as unknown as McpServer);

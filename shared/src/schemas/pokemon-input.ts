@@ -101,6 +101,14 @@ const pokemonFields = {
     .describe("残り HP の実数値。省略時は満タン。最大 HP を超えるとエラーになる。"),
 };
 
+/**
+ * 技構成を計算に使わないポケモンの moves の入力スキーマ。
+ * 項目を外さないのは、保存したパーティのメンバーを、moves を除かずにそのまま渡せるようにするため。
+ */
+export const unusedMovesInputSchema = movesInputSchema
+  .optional()
+  .describe("技構成。このツールの計算には使わない。");
+
 /** ダメージの計算にだけ効く、対戦中のポケモンの状態。 */
 const damageStateFields = {
   slowStartEnded: z
@@ -113,9 +121,12 @@ const damageStateFields = {
 
 /**
  * ダメージも攻撃範囲も計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
- * moves と、ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
+ * ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
  */
-export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
+export const pokemonSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  moves: unusedMovesInputSchema,
+});
 
 /**
  * ダメージを計算するツールで、技構成を使わないポケモンの入力スキーマ。
@@ -123,6 +134,7 @@ export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
 export const damagePokemonSchema: z.ZodType<PokemonInput> = z.object({
   ...pokemonFields,
   ...damageStateFields,
+  moves: unusedMovesInputSchema,
 });
 
 /**
@@ -167,22 +179,19 @@ export const coveragePokemonSchema: z.ZodType<PokemonInput> = z.object({
 
 /**
  * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
- * analyze_matchup の行動順と形が違うので、取り違えた項目を黙って取り除かず strict で拒否する。
  */
-export const turnOrderSchema: z.ZodType<TurnOrderInput> = z
-  .object({
-    isAttackerMovingAfterDefender: z
-      .boolean()
-      .optional()
-      .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
-    isAttackerMovingLast: z
-      .boolean()
-      .optional()
-      .describe(
-        "シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
-      ),
-  })
-  .strict();
+export const turnOrderSchema: z.ZodType<TurnOrderInput> = z.object({
+  isAttackerMovingAfterDefender: z
+    .boolean()
+    .optional()
+    .describe("攻撃側が相手より後に動くか。true でしっぺがえしの威力が 2 倍になる。省略時は先に動く前提。"),
+  isAttackerMovingLast: z
+    .boolean()
+    .optional()
+    .describe(
+      "シングルで相手より後に動くなら、isAttackerMovingAfterDefender と一緒に true にする。攻撃側がそのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルで相手より後でも、ほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+    ),
+});
 
 /**
  * 確定数にターンの経過での HP の増減を含めるかの入力スキーマ。条件をまとめて受けないツールでも同じ説明で受ける。

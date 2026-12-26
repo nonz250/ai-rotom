@@ -41,6 +41,7 @@ import {
   SPECIFIED_MOVES_KEY_DESCRIPTION,
 } from "../../calc/specified-moves.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { partyCoverageNotices } from "../../calc/coverage-notices.js";
 
@@ -104,7 +105,7 @@ const TOOL_DESCRIPTION =
   + " 覚える技のデータがないポケモンの技を指定しないと、そのポケモンを攻撃範囲に含めず、注意書きで知らせる。"
   + " ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   myParty: z
     .array(coveragePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
@@ -117,7 +118,7 @@ const inputSchema = {
       + SPECIFIED_MOVES_KEY_DESCRIPTION
       + "指定があれば、myParty 各メンバーの moves より優先する。省略するか空の配列にすると、メンバーの moves、それもなければ覚える攻撃技すべてで調べる。",
     ),
-};
+});
 
 interface AttackingTypeEntry {
   type: string;
@@ -453,7 +454,7 @@ export function analyzePartyCoverage(
 }
 
 export function registerPartyCoverageTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const output = analyzePartyCoverage(args);
 

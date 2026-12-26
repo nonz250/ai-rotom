@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import { getMoveEntry, type MoveCategory, type MoveEntry } from "../../data-store.js";
 import { resolveMoveId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_move_info";
@@ -13,9 +14,9 @@ const TOOL_DESCRIPTION =
   + "flags は、接触・音・弾・かみつき・波動・パンチ・切る技と、反動・外したときの自傷・使うと自分が倒れる技だけを表す。まもるで防げるかや、粉・風・踊り・回復の技かどうかは返さない。"
   + "ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   name: nameInputSchema.describe("技名（日本語 or 英語）"),
-};
+});
 
 /**
  * get_move_info ツールの出力形式。
@@ -45,7 +46,7 @@ function normalizeBasePower(category: MoveCategory, basePower: number): number |
 }
 
 export function registerMoveInfoTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const entry = getMoveEntry(resolveMoveId(args.name));
 

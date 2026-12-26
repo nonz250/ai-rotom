@@ -3,6 +3,7 @@ import { z } from "zod";
 import { nameInputSchema, MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { championsPokemon, type PokemonEntry } from "../../data-store.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 /** デフォルト素早さ計算に使う無補正性格の英名 */
@@ -35,14 +36,14 @@ const rangeSchema = z
   .optional()
   .describe("実数値 (finalSpeed) の範囲フィルタ");
 
-const inputSchema = {
+const inputSchema = toolInput({
   around: nameInputSchema
     .optional()
     .describe(
       `指定ポケモン付近(±${AROUND_WINDOW})の素早さラインのみを返す。`,
     ),
   range: rangeSchema,
-};
+});
 
 interface SpeedTierEntry {
   pokemon: string;
@@ -74,7 +75,7 @@ function toSpeedTierEntry(entry: PokemonEntry): SpeedTierEntry {
 }
 
 export function registerSpeedTiersTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const allEntries = championsPokemon.map(toSpeedTierEntry);
 

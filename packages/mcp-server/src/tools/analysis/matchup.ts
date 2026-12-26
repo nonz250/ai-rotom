@@ -32,6 +32,7 @@ import {
   describeMaxDefensiveTypeMultiplier,
   maxDefensiveTypeMultiplier,
 } from "../../calc/defensive-matchups.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -55,20 +56,17 @@ const TOOL_DESCRIPTION =
 const MATCHUP_POKEMON_KEYS = ["pokemon1", "pokemon2"] as const;
 type MatchupPokemonKey = (typeof MATCHUP_POKEMON_KEYS)[number];
 
-// ほかのツールの行動順と形が違うので、取り違えた項目を黙って取り除かず strict で拒否する。
-const matchupTurnOrderSchema = z
-  .object({
-    laterPokemon: z
-      .enum(MATCHUP_POKEMON_KEYS)
-      .describe("相手より後に動くポケモン。もう一方は先に動く前提にする。"),
-    isLaterPokemonMovingLast: z
-      .boolean()
-      .optional()
-      .describe(
-        "シングルでは、後に動くほうが場で最後に動くので true にする。後に動くポケモンが、そのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルでほかのポケモンがさらに後に動くなら false にする。省略時は false。",
-      ),
-  })
-  .strict();
+const matchupTurnOrderSchema = z.object({
+  laterPokemon: z
+    .enum(MATCHUP_POKEMON_KEYS)
+    .describe("相手より後に動くポケモン。もう一方は先に動く前提にする。"),
+  isLaterPokemonMovingLast: z
+    .boolean()
+    .optional()
+    .describe(
+      "シングルでは、後に動くほうが場で最後に動くので true にする。後に動くポケモンが、そのターンに場の全員の中で最後に動くか。true でアナライズの威力が 1.3 倍になる。ダブルでほかのポケモンがさらに後に動くなら false にする。省略時は false。",
+    ),
+});
 
 type MatchupTurnOrderInput = z.infer<typeof matchupTurnOrderSchema>;
 
@@ -85,7 +83,7 @@ function legacyConditionsMessage(unknownKeys: readonly string[]): string | undef
   );
   if (replacements.length === 0) return undefined;
   return (
-    `${TOOL_NAME} の conditions では ${unknownKeys.join("、")} を使えません。壁と急所は、どちらのポケモンかを指定します。`
+    `${TOOL_NAME} では ${unknownKeys.join("、")} を使えません。壁と急所は、conditions の中で、どちらのポケモンかを指定します。`
     + replacements
       .map(
         ({ legacy, replacement }) =>
@@ -102,7 +100,7 @@ const matchupSidesSchema = z
   .optional();
 
 // 共通の conditionsSchema を使わないのは、壁と急所が両方の攻撃に掛かるため。
-const matchupConditionsSchema = z.strictObject(
+const matchupConditionsSchema = z.object(
   {
     ...fieldConditionFields,
     reflectSides: matchupSidesSchema.describe(
@@ -127,7 +125,7 @@ const matchupConditionsSchema = z.strictObject(
 
 type MatchupConditionsInput = z.infer<typeof matchupConditionsSchema>;
 
-const matchupInputSchema = {
+const matchupInputSchema = toolInput({
   pokemon1: pokemonWithMovesSchema.describe("ポケモン1"),
   pokemon2: pokemonWithMovesSchema.describe("ポケモン2"),
   conditions: matchupConditionsSchema
@@ -138,7 +136,7 @@ const matchupInputSchema = {
   turnOrder: matchupTurnOrderSchema
     .optional()
     .describe("行動順。省略すると、双方とも先に動く前提で出す。"),
-};
+});
 
 function turnOrderOf(
   attacker: MatchupPokemonKey,
@@ -229,10 +227,9 @@ export function registerMatchupTool(
   server: McpServer,
   movesRequirement: MovesRequirement = MOVES_OPTIONAL,
 ): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    matchupInputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema: matchupInputSchema },
     async (args) => {
       try {
         // pokemon2 は相手側として使われることが多く、技構成がわからないまま AI に作らせないよう求めない。

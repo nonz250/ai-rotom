@@ -22,6 +22,7 @@ import {
 } from "../../calc/damage-assumptions.js";
 import { getPokemonEntry, type PokemonEntry } from "../../data-store.js";
 import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -29,13 +30,13 @@ import {
   type MovesRequirement,
 } from "../../moves-requirement.js";
 
-const damageCalcInputSchema = {
+const damageCalcInputSchema = toolInput({
   attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
-};
+});
 
 const SINGLE_TOOL_NAME = "calculate_damage_single";
 const SINGLE_TOOL_DESCRIPTION =
@@ -49,12 +50,12 @@ const ALL_MOVES_TOOL_DESCRIPTION =
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("ダメージ割合");
 
-const allMovesInputSchema = {
+const allMovesInputSchema = toolInput({
   attacker: pokemonWithMovesSchema.describe("攻撃側ポケモン"),
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
-};
+});
 
 const PARTY_MATCHUP_TOOL_NAME = "calculate_damage_party_matchup";
 const PARTY_MATCHUP_TOOL_DESCRIPTION =
@@ -64,7 +65,7 @@ const PARTY_MATCHUP_TOOL_DESCRIPTION =
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("maxDamagePercent ");
 
-const partyMatchupInputSchema = {
+const partyMatchupInputSchema = toolInput({
   myParty: z
     .array(pokemonWithMovesSchema)
     .min(MIN_PARTY_MEMBERS)
@@ -75,11 +76,11 @@ const partyMatchupInputSchema = {
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),
-  conditions: conditionsSchema.optional().describe("バトル条件"),
+  conditions: conditionsSchema.optional().describe("バトル条件。すべての対面に同じ指定を使う。"),
   turnOrder: turnOrderSchema
     .optional()
     .describe("自分のパーティのポケモンを攻撃側とした行動順。すべての対面に同じ指定を使う。"),
-};
+});
 
 /** ダメージを与えられる技がない対面の最大ダメージ割合。 */
 const NO_DAMAGE_PERCENT = 0;
@@ -138,10 +139,9 @@ export function registerDamageCalculationTools(
   movesRequirement: MovesRequirement = MOVES_OPTIONAL,
 ): void {
   // ツール1: calculate_damage_single
-  server.tool(
+  server.registerTool(
     SINGLE_TOOL_NAME,
-    SINGLE_TOOL_DESCRIPTION,
-    damageCalcInputSchema,
+    { description: SINGLE_TOOL_DESCRIPTION, inputSchema: damageCalcInputSchema },
     async (args) => {
       try {
         const { result } = calculateMoveDamage(args);
@@ -161,10 +161,9 @@ export function registerDamageCalculationTools(
   );
 
   // ツール2: calculate_damage_all_moves
-  server.tool(
+  server.registerTool(
     ALL_MOVES_TOOL_NAME,
-    ALL_MOVES_TOOL_DESCRIPTION,
-    allMovesInputSchema,
+    { description: ALL_MOVES_TOOL_DESCRIPTION, inputSchema: allMovesInputSchema },
     async (args) => {
       try {
         assertMovesSpecified(movesRequirement, [
@@ -197,10 +196,9 @@ export function registerDamageCalculationTools(
   );
 
   // ツール3: calculate_damage_party_matchup
-  server.tool(
+  server.registerTool(
     PARTY_MATCHUP_TOOL_NAME,
-    PARTY_MATCHUP_TOOL_DESCRIPTION,
-    partyMatchupInputSchema,
+    { description: PARTY_MATCHUP_TOOL_DESCRIPTION, inputSchema: partyMatchupInputSchema },
     async (args) => {
       try {
         assertMovesSpecified(

@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CURRENT_PARTY_SCHEMA_VERSION } from "@ai-rotom/shared";
+import { CURRENT_PARTY_SCHEMA_VERSION, MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import type { PartiesFile } from "@ai-rotom/shared";
 import { loadPartiesFile, savePartiesFile } from "./party-store.js";
 
@@ -53,6 +53,32 @@ describe("party-store", () => {
 
       const loaded = loadPartiesFile(filePath);
       expect(loaded).toEqual(data);
+    });
+
+    it("どの階層に知らない項目があっても、その項目を除いて読み込む", () => {
+      const evs = { atk: MAX_STAT_POINT_PER_STAT };
+      const party = makeParty("メインパ");
+      const target = join(workDir, "unknown-keys.json");
+      writeFileSync(
+        target,
+        JSON.stringify({
+          schemaVersion: CURRENT_PARTY_SCHEMA_VERSION,
+          unknownInFile: 1,
+          parties: [
+            {
+              ...party,
+              unknownInParty: 1,
+              members: [{ name: "Pikachu", unknownInMember: 1, evs: { ...evs, unknownInEvs: 1 } }],
+            },
+          ],
+        }),
+        { encoding: "utf-8" },
+      );
+
+      expect(loadPartiesFile(target)).toEqual({
+        schemaVersion: CURRENT_PARTY_SCHEMA_VERSION,
+        parties: [{ ...party, members: [{ name: "Pikachu", evs }] }],
+      });
     });
 
     it("JSON パース失敗時に明示的なエラーを投げる", () => {
