@@ -4,6 +4,7 @@ export interface DamageCalcInput {
   attacker: PokemonInput;
   defender: PokemonInput;
   moveName: string;
+  hits?: number;
   conditions?: ConditionsInput;
   turnOrder?: TurnOrderInput;
 }
