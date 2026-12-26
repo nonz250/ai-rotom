@@ -42,7 +42,7 @@ function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput
 }
 
 function omittedAbilityNotice(usedAbilities: string): string {
-  return `ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。使った特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。`;
+  return `ability の指定がないポケモンは、ダメージの計算に 1 つ目の特性を使います。1 つ目の特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。`;
 }
 
 function namesInNotice(notice: string): string[] {
@@ -733,6 +733,20 @@ describe("ダメージを計算するツールの注意書き", () => {
 
     expect(isError).toBe(true);
     expect(texts).toEqual([expect.stringContaining("変化技")]);
+  });
+
+  it("変化技だけを指定されて結果が空でも、省略された特性を、計算したとは言わずに知らせる", async () => {
+    const { isError, texts } = await callTool("calculate_damage_all_moves", {
+      attacker: { name: "マリルリ", moves: ["まもる"] },
+      defender: OPPONENT,
+    });
+
+    expect(isError).toBe(false);
+    expect(JSON.parse(texts[0]!)).toMatchObject({ results: [] });
+    expect(texts.slice(1)).toEqual([
+      `注意\n- ${omittedAbilityNotice("マリルリが「あついしぼう」")}`,
+      TOOL_RESPONSE_HINT_TEXT,
+    ]);
   });
 
   describe("一撃必殺の技の注意書き", () => {

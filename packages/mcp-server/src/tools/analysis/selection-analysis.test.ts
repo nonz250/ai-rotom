@@ -407,7 +407,7 @@ describe("analyze_selection のタイプ相性の倍率", () => {
     ],
   ])("%s、ダメージに使った特性と、倍率に特性の補正を入れていないことを知らせる", async (_label, myParty, opponentParty, subjects, usedAbilities) => {
     expect(await selectionNotices({ myParty, opponentParty })).toEqual([
-      `注意\n- ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。使った特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeAdvantage の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
+      `注意\n- ability の指定がないポケモンは、ダメージの計算に 1 つ目の特性を使います。1 つ目の特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeAdvantage の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
     ]);
   });
 

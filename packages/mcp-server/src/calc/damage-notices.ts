@@ -114,8 +114,8 @@ function omittedAbilityNotices(inputs: readonly PokemonInput[]): string[] {
   });
   if (usedAbilities.length === NO_OMITTED_ABILITIES) return [];
   return [
-    "ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。"
-      + `使った特性は、${[...new Set(usedAbilities)].join("、")}です。`
+    "ability の指定がないポケモンは、ダメージの計算に 1 つ目の特性を使います。"
+      + `1 つ目の特性は、${[...new Set(usedAbilities)].join("、")}です。`
       + "ability を指定すると、その特性で計算します。",
   ];
 }
