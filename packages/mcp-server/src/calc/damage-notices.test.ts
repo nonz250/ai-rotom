@@ -267,6 +267,25 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
     ]);
   });
 
+  it("メガシンカ後の名前で特性を省略すると、メガシンカ後の特性で変わる天候を知らせる", () => {
+    expect(noticesOf([{ name: "メガリザードンY" }])).toEqual([
+      expect.stringContaining("特性「ひでり」で変わる天候"),
+    ]);
+  });
+
+  it("メガシンカ後の名前にメガシンカ前の特性を渡すと、渡された特性で判定して天候を知らせない", () => {
+    expect(noticesOf([{ name: "メガリザードンY", ability: "もうか" }])).toEqual([]);
+  });
+
+  it("メガシンカ後のポケモンはどれも特性が 1 つで、省略するとメガシンカ後の特性になる", () => {
+    const megas = getCatalog("item").flatMap(({ id }) => (isItemId(id) ? (getMega(id) ?? []) : []));
+
+    expect(megas.length).toBeGreaterThan(0);
+    for (const { megaPokemonId, abilityId } of megas) {
+      expect(getPokemonAbilities(megaPokemonId), megaPokemonId).toEqual([abilityId]);
+    }
+  });
+
   it.each(["すなはき", "こぼれダネ", "さめはだ"])(
     "場に出ても天候やフィールドを変えない%sでは知らせない",
     (ability) => {

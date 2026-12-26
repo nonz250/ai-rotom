@@ -67,6 +67,14 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("弱点と攻撃範囲を調べるツールも、メガストーンを持たせるだけでは、メガシンカ前の姿で調べます");
   });
 
+  it("メガシンカ後の名前には、ability を省略するかメガシンカ後の特性を渡すよう、渡し方ごとの結果を案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
+
+    expect(line).toContain("ability は省略するか、メガシンカ後の特性を指定してください");
+    expect(line).toContain("省略すると、メガシンカ後の特性で計算します");
+    expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候の注意書きも出ません");
+  });
+
   it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {
     expect(CORE_INSTRUCTIONS).toContain("ツールの注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
     expect(CORE_INSTRUCTIONS).not.toContain("ダメージ計算の注意書き");
