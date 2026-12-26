@@ -30,7 +30,8 @@ export const MAX_TOOL_INPUT_ELEMENTS = 1000;
 
 /**
  * SDK に任せるとサーバーを作るたびに検証器も作られ、リクエストごとにサーバーを作るリモート版の
- * CPU 時間が延びる。検証器はリクエストの情報を持たないので、1 つを使い回す。
+ * CPU 時間が延びる。検証器を使うツールは無いので、1 つを使い回す。
+ * 検証器は渡されたスキーマを保持し続けるので、使うツールを足すときは共有したままでよいかを見直す。
  */
 const jsonSchemaValidator = new AjvJsonSchemaValidator();
 
