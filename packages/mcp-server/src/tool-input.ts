@@ -120,7 +120,7 @@ function placementGuide(
 ): string {
   const places = describePlaces(key, findPlaces(key, value, location, locations));
   if (places !== undefined) {
-    return `${key} は${places}書いてください。`;
+    return `${key} は${places}書いてください。${wallSideNote(key, value, location)}`;
   }
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return "";
@@ -128,6 +128,7 @@ function placementGuide(
 
   const wrapper: InputLocation = { ...location, path: [...location.path, key] };
   const innerKeysByPlaces = new Map<string, string[]>();
+  const notes: string[] = [];
   for (const [innerKey, innerValue] of Object.entries(value)) {
     const candidates = findPlaces(innerKey, innerValue, wrapper, locations);
     // 知らない項目がどちらの側のポケモンかはわからない。片方だけを案内すると、相手の技が自分の技として計算される。
@@ -135,11 +136,24 @@ function placementGuide(
     const innerPlaces = describePlaces(innerKey, candidates);
     if (innerPlaces !== undefined) {
       innerKeysByPlaces.set(innerPlaces, [...(innerKeysByPlaces.get(innerPlaces) ?? []), innerKey]);
+      notes.push(wallSideNote(innerKey, innerValue, wrapper));
     }
   }
   return [...innerKeysByPlaces]
     .map(([innerPlaces, innerKeys]) => `${key} の中の ${innerKeys.join("、")} は${innerPlaces}書いてください。`)
+    .concat(notes)
     .join("");
+}
+
+/** 場所の案内を省かないのは、conditions を書く場所だけを間違えた入力もあるため。 */
+function wallSideNote(key: string, value: unknown, from: InputLocation): string {
+  const hasWall =
+    typeof value === "object" && value !== null && DEFENDING_SIDE_WALLS.some((wall) => Object.hasOwn(value, wall));
+  return hasWall && isAttackingSide(from) ? `${key} の壁は、防御側に張られたものとして計算します。` : "";
+}
+
+function isAttackingSide({ path }: InputLocation): boolean {
+  return path.some((segment) => ATTACKING_SIDES.includes(segment));
 }
 
 /** 項目を受け取る場所のうち、間違えた場所にいちばん近いものを返す。同じ近さの場所が複数あれば、すべて返す。 */
@@ -150,7 +164,7 @@ function findPlaces(
   locations: InputLocation[],
 ): InputLocation[] {
   // conditions の壁は防御側のものなので、攻撃側に書いた壁を移すと、反対の側の壁として計算される。
-  if (DEFENDING_SIDE_WALLS.includes(key) && from.path.some((segment) => ATTACKING_SIDES.includes(segment))) {
+  if (DEFENDING_SIDE_WALLS.includes(key) && isAttackingSide(from)) {
     return [];
   }
   const fromKeys = Object.keys(from.fields);

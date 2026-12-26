@@ -1001,6 +1001,26 @@ describe("createCoreServer の知らない項目", () => {
     expect(outcome.text).toContain("isReflect という項目はありません。使える項目は");
   });
 
+  it.each<[string, string, Record<string, unknown>]>([
+    [
+      "attacker",
+      "calculate_damage_single",
+      { ...EARTHQUAKE, attacker: { ...ATTACKER, conditions: { isReflect: true } } },
+    ],
+    [
+      "myParty",
+      "calculate_damage_party_matchup",
+      { ...ONE_ON_ONE_PARTIES, myParty: [{ ...ATTACKER, conditions: { isAuroraVeil: true } }] },
+    ],
+  ])("自分の側の壁を %s の conditions に書いて %s に渡すと、防御側の壁になることを伝える", async (_label, tool, args) => {
+    const outcome = await callTool(tool, args);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(
+      "conditions は引数の直下に書いてください。conditions の壁は、防御側に張られたものとして計算します。",
+    );
+  });
+
   it("analyze_selection は、引数の直下の battleFormat、includeResidualDamage、moves を受け取る", async () => {
     const outcome = await callTool("analyze_selection", {
       ...ONE_ON_ONE_PARTIES,

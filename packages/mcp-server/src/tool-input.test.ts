@@ -196,6 +196,28 @@ describe("toolInput が案内しない、別の側の場所", () => {
     ]);
   });
 
+  const WALL_SIDE_NOTE = "conditions の壁は、防御側に張られたものとして計算します。";
+  const WALL = { conditions: { isReflect: true } };
+
+  it.each([
+    ["攻撃側", { ...POKEMON, ...WALL }, "conditions は引数の直下に書いてください。"],
+    ["攻撃側の evs", { ...POKEMON, evs: WALL }, "conditions は引数の直下に書いてください。"],
+    ["攻撃側の知らない項目", { ...POKEMON, build: WALL }, "build の中の conditions は引数の直下に書いてください。"],
+  ])("%sに conditions ごと書いた壁は、正しい場所と、防御側の壁になることを伝える", (_label, own, guide) => {
+    expect(messagesOf(oneOnOne, { attacker: own, defender: POKEMON })).toEqual([
+      expect.stringContaining(`${guide}${WALL_SIDE_NOTE}使える項目は`),
+    ]);
+  });
+
+  it.each([
+    ["攻撃側に書いた壁の無い conditions", { attacker: { ...POKEMON, conditions: { weather: "Sun" } }, defender: POKEMON }],
+    ["防御側に書いた壁のある conditions", { attacker: POKEMON, defender: { ...POKEMON, ...WALL } }],
+  ])("%sは、正しい場所だけを伝える", (_label, input) => {
+    expect(messagesOf(oneOnOne, input)).toEqual([
+      expect.stringContaining("conditions は引数の直下に書いてください。使える項目は"),
+    ]);
+  });
+
   it("防御側に書いた壁は、conditions に書くと案内する", () => {
     const messages = messagesOf(oneOnOne, { attacker: POKEMON, defender: { ...POKEMON, isReflect: true } });
 
