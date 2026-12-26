@@ -192,6 +192,12 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 - 従来の EV（252 等）を渡していないか確認してください
 - ポケモンチャンピオンズ仕様では **各ステ 0-32 / 合計 0-66** です
 
+### 入力エラー: 「XXX という項目はありません」
+
+- 項目名の間違いなら、エラーメッセージに並ぶ使える項目のどれかに直してください
+- 書く場所の間違いなら、エラーメッセージが案内する場所に移してください。たとえば `battleFormat` は、`calculate_damage_single` では `conditions` の中に、`analyze_selection` では引数の直下に書きます
+- `boosts` に `hp` は書けません。HP にランク補正は無いので、項目ごと消してください
+
 ## コントリビュート
 
 開発の方針とコードの約束は [`CLAUDE.md`](./CLAUDE.md) を参照してください。

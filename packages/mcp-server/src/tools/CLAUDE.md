@@ -10,6 +10,8 @@
 
 ## 入力
 
+- 入力は `tool-input.ts` の `toolInput` で作り、`registerTool` で登録する。項目の一覧や `z.object` のまま渡すと、知らない項目がエラーを表示せずに取り除かれ、AI が項目名や書く場所の間違いに気付けない。`toolInput` は登録の関数の外で呼ぶ。中で呼ぶと、リモート版でリクエストのたびに作り直しになる
+- ポケモンを `attacker` や `party` のようなオブジェクトで受け取るツールは、技構成を計算に使わなくても、`unusedMovesInputSchema` で `moves` を受け取る。外すと、保存したパーティのメンバーをそのまま渡せない
 - 文字列・配列・record には上限を付ける。リモート版は 1 リクエストの CPU 時間に上限があり、入力の大きさがそのまま処理時間に響く
 - 名前は `nameInputSchema`、パーティは `.min(MIN_PARTY_MEMBERS).max(MAX_PARTY_MEMBERS)`、ポケモンごとの技は `movesByPokemonSchema` で受ける。名前が見つからないと全候補との編集距離を計算するので、`z.string()` のまま受けない
 - 引数の `moves` でポケモンごとの技を受けるツールは、`calc/specified-moves.ts` の `resolveMovesMap` に `myParty` を渡し、`moves` の説明に `SPECIFIED_MOVES_KEY_DESCRIPTION` を足す。パーティにいないポケモンの技を無視して結果を返すと、AI が名前の誤りに気付けない
