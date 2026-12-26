@@ -25,6 +25,23 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("252");
   });
 
+  it("SP は、実数値ではなく性格の補正を掛ける前の値に足されると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 1 SP ごとに"));
+
+    expect(line).toContain("性格の補正を掛ける前の値が 1 上がります");
+    expect(line).toContain("上がる能力は 1 SP で 2 上がる所があり");
+    expect(line).toContain("下がる能力は 1 SP 振っても上がらない所があります");
+    expect(CORE_INSTRUCTIONS).not.toContain("1 SP = 実数値 +1");
+  });
+
+  it("同速回避は、SP を 1 多く振るのではなく実数値が相手を上回る SP を探すよう案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 同速回避は"));
+
+    expect(line).toContain("実数値が相手より 1 以上高くなる最小の SP を calculate_stats で探す");
+    expect(line).toContain("SP を 1 多く振っても実数値が変わらないことがある");
+    expect(CORE_INSTRUCTIONS).not.toContain("+1 SP 多く振る");
+  });
+
   it("documents IV is fixed to 31", () => {
     expect(SERVER_INSTRUCTIONS).toContain("個体値");
     expect(SERVER_INSTRUCTIONS).toContain("31");
