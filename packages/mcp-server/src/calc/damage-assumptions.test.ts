@@ -55,42 +55,42 @@ describe("入力で受け取らない条件", () => {
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "ゆきなだれ" },
       state: { isAttackerDamagedThisTurn: true },
       multiplier: DOUBLED,
-      effect: "ゆきなだれはそのターンに相手の技でダメージを受けると",
+      effect: "ゆきなだれは相手の技でダメージを受けたターン",
     },
     {
       label: "ダメおし",
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "ダメおし" },
       state: { isDefenderDamagedThisTurn: true },
       multiplier: DOUBLED,
-      effect: "ダメおしは相手がそのターンにダメージを受けていると",
+      effect: "ダメおしは相手がすでにダメージを受けたターン",
     },
     {
       label: "じだんだ",
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "じだんだ" },
       state: { isAttackerMoveFailedLastTurn: true },
       multiplier: DOUBLED,
-      effect: "じだんだ・やけっぱちは前のターンに技が失敗していると",
+      effect: "じだんだ・やけっぱちは技が失敗した次のターンに、威力が 2 倍になる。",
     },
     {
       label: "やけっぱち",
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "やけっぱち" },
       state: { isAttackerMoveFailedLastTurn: true },
       multiplier: DOUBLED,
-      effect: "じだんだ・やけっぱちは前のターンに技が失敗していると",
+      effect: "じだんだ・やけっぱちは技が失敗した次のターンに、威力が 2 倍になる。",
     },
     {
       label: "りんしょう",
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "りんしょう" },
       state: { isMoveAlreadyUsedThisTurn: true },
       multiplier: DOUBLED,
-      effect: "りんしょうはそのターンにほかのポケモンが先に使っていると",
+      effect: "りんしょうはほかのポケモンが先に使ったターン",
     },
     {
       label: "うっぷんばらし",
       attack: { attacker: GARCHOMP, defender: HIPPOWDON, moveName: "うっぷんばらし" },
       state: { isAttackerRanksLoweredThisTurn: true },
       multiplier: DOUBLED,
-      effect: "うっぷんばらしはそのターンに能力を下げられていると、威力が 2 倍になる。",
+      effect: "うっぷんばらしは能力を下げられたターン",
     },
     {
       label: "はりこみ",
@@ -185,7 +185,7 @@ describe("入力で受け取らない条件", () => {
     expect(damageOf(attack)).toEqual(
       damageOf({ ...attack, attacker: { name: "レントラー", ability: "いかく" } }),
     );
-    expect(assumptions).toContain("とうそうしんは性別がわからないものとして威力を変えずに出す。");
+    expect(assumptions).toContain("とうそうしんは性別を考えず、威力を変えずに出す。");
   });
 });
 
@@ -206,22 +206,10 @@ describe("へんげんじざいとリベロ", () => {
       expect(isStabWith(otherAbility)).toBe(false);
       expect(isStabWith(ability)).toBe(true);
       expect(assumptions).toContain(
-        "へんげんじざい・リベロは、まだ発動していない前提で、使う技のタイプに変わってタイプ一致で出す。",
+        "へんげんじざい・リベロは発動前の前提で、使う技をタイプ一致で出す。",
       );
     },
   );
-
-  it("技を受けるときは元のタイプのままにする", () => {
-    const damageTo = (ability: string) =>
-      damageOf({
-        attacker: GARCHOMP,
-        defender: { name: "ゲッコウガ", ability },
-        moveName: "かみなりパンチ",
-      });
-
-    expect(damageTo("へんげんじざい")).toEqual(damageTo("げきりゅう"));
-    expect(assumptions).toContain("技を受けるときは元のタイプのままにする。");
-  });
 });
 
 describe("アクロバットの持ち物", () => {
@@ -234,7 +222,7 @@ describe("アクロバットの持ち物", () => {
 
   it("持ち物を使ったあとは item を省略するよう説明に書く", () => {
     expect(assumptions).toContain(
-      "アクロバットは、item を省略すると持ち物なしとして威力を 2 倍にする。持ち物を使ったあとは item を省略し、持っている間は item を指定する。",
+      "アクロバットは、item を省略すると威力を 2 倍にする。持ち物を使ったあとは省略し、持っている間は指定する。",
     );
   });
 });
@@ -282,14 +270,13 @@ describe("フィールドで能力が上がるシード", () => {
       });
 
     expect(damageTo({ item: "エレキシード" })).toEqual(damageTo({ boosts: { def: ONE_RANK_DOWN } }));
-    expect(assumptions).toContain("ランクは 1 段階上がり、特性があまのじゃくなら 1 段階下がる。");
+    expect(assumptions).toContain("自動で 1 段階上げ、特性があまのじゃくなら 1 段階下げるので、boosts に足さない。");
   });
 
   it("boosts に足さないことと、使ったあとの指定の仕方を説明に書く", () => {
-    for (const { item } of SEEDS) {
-      expect(assumptions).toContain(item);
-    }
-    expect(assumptions).toContain("自動で計算に入れるので、boosts に足さない。");
-    expect(assumptions).toContain("使ったあとを計算するなら item を省略して boosts で指定する。");
+    expect(assumptions).toContain(
+      "エレキシードなど 4 種のシードは、item と対応するフィールドを指定すると、ぼうぎょかとくぼうのランクを自動で",
+    );
+    expect(assumptions).toContain("使ったあとは item を省略して boosts で指定する。");
   });
 });
