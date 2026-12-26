@@ -72,7 +72,7 @@ describe("SERVER_INSTRUCTIONS", () => {
 
     expect(line).toContain("ability は省略するか、メガシンカ後の特性を指定してください");
     expect(line).toContain("省略すると、メガシンカ後の特性で計算します");
-    expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候の注意書きも出ません");
+    expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候やフィールドの注意書きも出ません");
   });
 
   it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {

@@ -267,14 +267,18 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
     ]);
   });
 
-  it("メガシンカ後の名前で特性を省略すると、メガシンカ後の特性で変わる天候を知らせる", () => {
-    expect(noticesOf([{ name: "メガリザードンY" }])).toEqual([
-      expect.stringContaining("特性「ひでり」で変わる天候"),
-    ]);
+  it.each([
+    { name: "メガリザードンY", notice: "特性「ひでり」で変わる天候" },
+    { name: "メガライチュウX", notice: "特性「エレキメイカー」で変わるフィールド" },
+  ])("$nameの特性を省略すると、$noticeを知らせる", ({ name, notice }) => {
+    expect(noticesOf([{ name }])).toEqual([expect.stringContaining(notice)]);
   });
 
-  it("メガシンカ後の名前にメガシンカ前の特性を渡すと、渡された特性で判定して天候を知らせない", () => {
-    expect(noticesOf([{ name: "メガリザードンY", ability: "もうか" }])).toEqual([]);
+  it.each([
+    { name: "メガリザードンY", ability: "もうか" },
+    { name: "メガライチュウX", ability: "せいでんき" },
+  ])("$nameにメガシンカ前の特性の$abilityを渡すと、渡された特性で判定して知らせない", ({ name, ability }) => {
+    expect(noticesOf([{ name, ability }])).toEqual([]);
   });
 
   it("メガシンカ後のポケモンはどれも特性が 1 つで、省略するとメガシンカ後の特性になる", () => {
