@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { MOVES_OPTIONAL, type MovesRequirement } from "./moves-requirement.js";
 import { registerComparePartiesTool } from "./tools/analysis/compare-parties.js";
 import { registerDamageCalculationTools } from "./tools/calc/damage-calculation.js";
@@ -28,6 +29,13 @@ const SERVER_VERSION = "2.2.0";
 export const MAX_TOOL_INPUT_ELEMENTS = 1000;
 
 /**
+ * SDK に任せるとサーバーを作るたびに検証器も作られ、リクエストごとにサーバーを作るリモート版の
+ * CPU 時間が延びる。検証器を使うツールは無いので、1 つを使い回す。
+ * 検証器は渡されたスキーマを保持し続けるので、使うツールを足すときは共有したままでよいかを見直す。
+ */
+const jsonSchemaValidator = new AjvJsonSchemaValidator();
+
+/**
  * パーティ保存系を除くツールを登録した MCP サーバーを作る。
  * 保存系はファイルに書き込むので、ファイルを持たない実行環境でも読み込めるよう、ここから import しない。
  */
@@ -43,6 +51,7 @@ export function createCoreServer(
     {
       instructions,
       maxToolInputElements: MAX_TOOL_INPUT_ELEMENTS,
+      jsonSchemaValidator,
     },
   );
 
