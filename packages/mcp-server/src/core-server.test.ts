@@ -740,6 +740,13 @@ describe("analyze_matchup の壁と急所の入力", () => {
     },
   );
 
+  it("壁も急所もないことを以前の書き方の false で渡すと、項目を省略するよう伝える", async () => {
+    const { isError, text } = await matchupWith({ isReflect: false, isCriticalHit: false });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("壁や急所がないなら、項目を書かずに省略してください。");
+  });
+
   it("以前の書き方の 2 項目を一緒に渡すと、両方の書き直し方だけを伝える", async () => {
     const { isError, text } = await matchupWith({ isReflect: true, isCriticalHit: true });
 

@@ -91,7 +91,7 @@ function legacyConditionsMessage(unknownKeys: readonly string[]): string | undef
           `${legacy} の代わりに、${replacement}を ["pokemon1"] のような配列で指定してください。`,
       )
       .join("")
-    + '両方なら ["pokemon1", "pokemon2"] と書きます。'
+    + '両方なら ["pokemon1", "pokemon2"] と書きます。壁や急所がないなら、項目を書かずに省略してください。'
   );
 }
 
