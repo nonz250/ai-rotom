@@ -396,16 +396,18 @@ describe("analyze_selection のタイプ相性の倍率", () => {
       [{ name: "ガブリアス" }, { name: "カビゴン" }],
       [{ name: "ミミズズ" }],
       "myParty のガブリアス、myParty のカビゴン、opponentParty のミミズズ",
+      "ガブリアスが「すながくれ」、カビゴンが「めんえき」、ミミズズが「どしょく」",
     ],
     [
       "同じポケモンの片方だけ特性を省くと、省いたほうだけを",
       [{ name: "ミミズズ", ability: "どしょく" }],
       [{ name: "ミミズズ" }],
       "opponentParty のミミズズ",
+      "ミミズズが「どしょく」",
     ],
-  ])("%s、特性の補正を入れていないと知らせる", async (_label, myParty, opponentParty, subjects) => {
+  ])("%s、ダメージに使った特性と、倍率に特性の補正を入れていないことを知らせる", async (_label, myParty, opponentParty, subjects, usedAbilities) => {
     expect(await selectionNotices({ myParty, opponentParty })).toEqual([
-      `注意\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeAdvantage の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
+      `注意\n- ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。使った特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeAdvantage の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
     ]);
   });
 

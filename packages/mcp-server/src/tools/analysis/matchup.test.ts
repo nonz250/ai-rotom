@@ -693,16 +693,18 @@ describe("analyze_matchup のタイプ相性の要約", () => {
       { name: "ガブリアス" },
       { name: "ミミズズ" },
       "pokemon1 のガブリアス、pokemon2 のミミズズ",
+      "ガブリアスが「すながくれ」、ミミズズが「どしょく」",
     ],
     [
       "同じポケモンの片方だけ特性を省くと、省いたほうだけを",
       { name: "ミミズズ", ability: "どしょく" },
       { name: "ミミズズ" },
       "pokemon2 のミミズズ",
+      "ミミズズが「どしょく」",
     ],
-  ])("%s、特性の補正を入れていないと知らせる", async (_label, pokemon1, pokemon2, subjects) => {
+  ])("%s、ダメージに使った特性と、倍率に特性の補正を入れていないことを知らせる", async (_label, pokemon1, pokemon2, subjects, usedAbilities) => {
     expect(await analyzeMatchupNotices({ pokemon1, pokemon2 })).toEqual([
-      `注意\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeSummary の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
+      `注意\n- ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。使った特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。\n- ${subjects}は特性が 2 つ以上あり、指定がないため、typeSummary の倍率に特性の補正を入れていません。ability を指定すると反映します。`,
     ]);
   });
 

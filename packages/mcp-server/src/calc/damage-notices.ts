@@ -3,6 +3,7 @@ import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calcu
 import type { ConditionsInput, DamageCalcResult, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getMoveEntry, getPokemonEntry } from "../data-store.js";
 import { findItemId, resolveMoveId, resolvePokemonId } from "../name-resolvers.js";
+import { assumedAbility } from "./assumed-ability.js";
 import { attackingFormIdOf, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 import { isOneHitKnockOutMove } from "./move-damage.js";
@@ -103,6 +104,22 @@ function attackingFormNotices({ entry, build }: ResolvedPokemon): string[] {
   ];
 }
 
+const NO_OMITTED_ABILITIES = 0;
+
+function omittedAbilityNotices(inputs: readonly PokemonInput[]): string[] {
+  const usedAbilities = inputs.flatMap((input) => {
+    const { entry, build } = resolvePokemon(input);
+    if (assumedAbility(entry.id, input.ability) !== undefined) return [];
+    return [`${entry.nameJa}が「${getAbilityEntry(build.abilityId).nameJa}」`];
+  });
+  if (usedAbilities.length === NO_OMITTED_ABILITIES) return [];
+  return [
+    "ability の指定がないポケモンは、ダメージを 1 つ目の特性で計算しています。"
+      + `使った特性は、${[...new Set(usedAbilities)].join("、")}です。`
+      + "ability を指定すると、その特性で計算します。",
+  ];
+}
+
 export interface DamageNoticeContext {
   attackers: readonly PokemonInput[];
   conditions?: ConditionsInput;
@@ -128,6 +145,7 @@ export function damageNotices(
       ];
     }),
     ...context.attackers.flatMap((input) => attackingFormNotices(resolvePokemon(input))),
+    ...omittedAbilityNotices(inputs),
   ];
 }
 

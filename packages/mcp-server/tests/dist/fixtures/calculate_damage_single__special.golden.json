@@ -1,8 +1,8 @@
 {
   "note": "設計的に不変であるべき代表ケース (特殊技)。dist bundle からの応答を scratch 起動で初回採取した値。新しい計算機の計算が変化したときのみ更新する。変更時は PR 説明で根拠を示すこと。",
   "input": {
-    "attacker": { "name": "ギャラドス" },
-    "defender": { "name": "リザードン" },
+    "attacker": { "name": "ギャラドス", "ability": "いかく" },
+    "defender": { "name": "リザードン", "ability": "もうか" },
     "moveName": "なみのり"
   },
   "expected": {
