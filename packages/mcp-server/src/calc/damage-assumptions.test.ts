@@ -42,6 +42,14 @@ function offensePowerOf(input: CalculateDamageInput): number {
   return formula.attack * hit!.power * hit!.powerModifier;
 }
 
+describe("連続技の当たる回数", () => {
+  it("回数を受け取る 2 つのツールを案内する", () => {
+    expect(assumptions).toContain(
+      "当たる回数は calculate_damage_single か analyze_damage_range の hits で指定する。",
+    );
+  });
+});
+
 describe("入力で受け取らない条件", () => {
   it.each<{
     label: string;
