@@ -178,6 +178,17 @@ export const coveragePokemonSchema: z.ZodType<PokemonInput> = z.object({
 });
 
 /**
+ * 連続技の当たる回数の入力スキーマ。
+ * 整数や範囲に制限しないのは、指定できる回数を計算機に判断させ、エラーで伝えるため。
+ */
+export const hitsSchema = z
+  .number()
+  .optional()
+  .describe(
+    "連続技を 1 回使ったときに当たる回数。整数で指定する。省略すると、ダメージと確定数を最小の回数で計算する。攻撃側の特性がスキルリンクなら、省略しても少ない回数を指定しても、最大の回数で計算する。おやこあいの 2 発目は回数に数えないので、1 を指定しても 2 発目を足して計算する。計算できない回数を指定するとエラーになり、指定できる回数をエラーで知らせる。",
+  );
+
+/**
  * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
  */
 export const turnOrderSchema: z.ZodType<TurnOrderInput> = z.object({

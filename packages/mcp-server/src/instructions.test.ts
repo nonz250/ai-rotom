@@ -89,6 +89,12 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(itemOmissionLine).not.toContain("メガシンカ");
   });
 
+  it("連続技の当たる回数を変えて調べるときに使うツールを案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain(
+      "- 連続技の当たる回数を変えたダメージと耐久要求 → calculate_damage_single / analyze_damage_range の hits",
+    );
+  });
+
   it("documents terastal not supported", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });

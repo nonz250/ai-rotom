@@ -146,11 +146,11 @@ codex mcp add ai-rotom --url https://ai-rotom.nonz250.workers.dev/mcp
 | ツール | 概要 |
 |---|---|
 | `calculate_stats` | 実数値計算 |
-| `calculate_damage_single` | 1 対 1 の 1 技ダメ計 |
+| `calculate_damage_single` | 1 対 1 の 1 技ダメ計。連続技の当たる回数を指定できる |
 | `calculate_damage_all_moves` | 1 対 1 の全技ダメ計 |
 | `calculate_damage_party_matchup` | 6v6 ダメ計 |
 | `list_speed_tiers` | 素早さライン一覧 |
-| `analyze_damage_range` | ダメ計＋耐久逆計算（最小 SP 配分探索） |
+| `analyze_damage_range` | ダメ計＋耐久逆計算（最小 SP 配分探索）。連続技の当たる回数を指定できる |
 
 ### 分析系
 

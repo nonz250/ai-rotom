@@ -6,6 +6,7 @@ export function describeDamageAssumptions(damageField: string): string {
   return (
     "特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる。"
     + `当たる回数が変わる連続技は、${damageField}と koChance を最小の回数が当たる前提で出し、攻撃側がスキルリンクなら最大の回数で出す。`
+    + "回数を変えるには calculate_damage_single か analyze_damage_range の hits で指定する。"
     + "ふくろだたきは手持ちを使用者 1 匹とみなし、ふんどのこぶしは攻撃を受けた回数を、おはかまいりとそうだいしょうは倒れた味方の数を 0 とみなして出す。"
     + "シェルアームズは、実数値とランクだけで比べて物理技のほうが強ければ物理技、それ以外は特殊技として出す。"
     + "わるあがきはタイプのない Typeless の技として、どのタイプの相手にも等倍で出す。"
@@ -36,4 +37,4 @@ export const CANDIDATE_MOVES_DESCRIPTION =
 export const MAX_DAMAGE_MOVE_DESCRIPTION =
   "一撃必殺の技（じわれ・つのドリル・ハサミギロチン・ぜったいれいど）は、moves に指定しても最大ダメージの技の比較から外す。"
   + "ほかにダメージを与えられる技がない対面でだけ一撃必殺の技を返し、命中率を考えていないことを注意書きで知らせる。"
-  + "指定した一撃必殺の技の結果は、calculate_damage_all_moves で確認できる。calculate_damage_all_moves の値も命中率を考えていないが、注意書きは出ない。";
+  + "指定した一撃必殺の技の結果は、calculate_damage_all_moves で確認できる。その値も命中率を考えていないが、注意書きは出ない。";

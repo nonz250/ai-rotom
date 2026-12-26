@@ -31,6 +31,7 @@ const CERTAIN = 1;
 const NEVER = 0;
 const ONE_HIT = 1;
 const ONE_USE = 1;
+const MIN_HITS = 1;
 const NO_KNOCK_OUT = 0;
 const NO_DAMAGE = 0;
 const NO_EFFECT_MULTIPLIER = 0;
@@ -239,6 +240,39 @@ export interface MoveRolls {
   max: number;
 }
 
+function isInvalidHitsError(error: unknown, hits: number): boolean {
+  return error instanceof Error && error.message === `Invalid hits: ${hits}`;
+}
+
+function acceptsHits(input: CalculateDamageInput, hits: number): boolean {
+  try {
+    calculateDamage({ ...input, hits });
+    return true;
+  } catch (error: unknown) {
+    if (isInvalidHitsError(error, hits)) return false;
+    throw error;
+  }
+}
+
+function acceptedHitsOf(input: CalculateDamageInput): number[] {
+  const maxHits = getMoves(input.moveId)?.hits?.max ?? MIN_HITS;
+  // 技データの範囲をそのまま返さないのは、受け付ける回数を計算機が決めるため。計算機が対戦形式などの条件も見るようになると、範囲と食い違う。
+  return Array.from({ length: maxHits }, (_, index) => MIN_HITS + index).filter((hits) =>
+    acceptsHits(input, hits),
+  );
+}
+
+function calculateRolls(input: CalculateDamageInput, move: MoveEntry): number[] {
+  try {
+    return calculateDamage(input);
+  } catch (error: unknown) {
+    if (input.hits === undefined || !isInvalidHitsError(error, input.hits)) throw error;
+    throw new UserFacingError(
+      `技「${move.nameJa}」の当たる回数 (hits) に ${input.hits} は指定できません。指定できる回数は ${acceptedHitsOf(input).join("、")} です。`,
+    );
+  }
+}
+
 export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
   const move = getMoveEntry(resolveMoveId(args.moveName));
   const attacker = resolvePokemon(args.attacker);
@@ -259,8 +293,9 @@ export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
     isDefenderDisguiseBroken: defender.isDisguiseBroken,
     isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,
     isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
+    hits: args.hits,
   };
-  const rolls = calculateDamage(input);
+  const rolls = calculateRolls(input, move);
 
   return {
     input,
@@ -303,7 +338,7 @@ export function completeMoveDamage({
 
 /**
  * 1 つの技のダメージと確定数を新しい計算機で計算する。
- * 当たる回数が変わる連続技は、最小の回数が当たる前提で出す。
+ * 当たる回数が変わる連続技は、回数の指定がなければ最小の回数が当たる前提で出す。
  */
 export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
   return completeMoveDamage(calculateMoveRolls(args));
