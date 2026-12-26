@@ -2,6 +2,7 @@ import { boostsSchema, evsSchema, unusedMovesInputSchema } from "@ai-rotom/share
 import { z } from "zod";
 
 const ROOT_LABEL = "引数の直下";
+const CONDITIONS_KEY = "conditions";
 
 const ATTACKING_SIDES: readonly string[] = ["attacker", "myParty[]"];
 /** 防御側に張られた壁を表す条件。 */
@@ -118,30 +119,20 @@ function placementGuide(
   location: InputLocation,
   locations: InputLocation[],
 ): string {
-  const places = describePlaces(key, findPlaces(key, value, location, locations));
+  const places = findPlaces(key, location, locations);
   if (places !== undefined) {
     return `${key} は${places}書いてください。${wallSideNote(key, value, location)}`;
   }
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  // ほかの知らない項目の中身も案内すると、opponent の技が自分の技に、maxStat の上限が下限になるなど、
+  // 項目名に込めた意味と違う指定に書き換えさせてしまう。
+  if (key !== CONDITIONS_KEY || typeof value !== "object" || value === null) {
     return "";
   }
-
-  const wrapper: InputLocation = { ...location, path: [...location.path, key] };
-  const innerKeysByPlaces = new Map<string, string[]>();
-  const notes: string[] = [];
-  for (const [innerKey, innerValue] of Object.entries(value)) {
-    const candidates = findPlaces(innerKey, innerValue, wrapper, locations);
-    // 知らない項目がどちらの側のポケモンかはわからない。片方だけを案内すると、相手の技が自分の技として計算される。
-    if (candidates.some((candidate) => isUnusedMoves(innerKey, candidate))) continue;
-    const innerPlaces = describePlaces(innerKey, candidates);
-    if (innerPlaces !== undefined) {
-      innerKeysByPlaces.set(innerPlaces, [...(innerKeysByPlaces.get(innerPlaces) ?? []), innerKey]);
-      notes.push(wallSideNote(innerKey, innerValue, wrapper));
-    }
-  }
-  return [...innerKeysByPlaces]
-    .map(([innerPlaces, innerKeys]) => `${key} の中の ${innerKeys.join("、")} は${innerPlaces}書いてください。`)
-    .concat(notes)
+  return Object.keys(value)
+    .map((innerKey) => {
+      const innerPlaces = findPlaces(innerKey, location, locations);
+      return innerPlaces === undefined ? "" : `${key} の中の ${innerKey} は${innerPlaces}書いてください。`;
+    })
     .join("");
 }
 
@@ -156,16 +147,11 @@ function isAttackingSide({ path }: InputLocation): boolean {
   return path.some((segment) => ATTACKING_SIDES.includes(segment));
 }
 
-/** 項目を受け取る場所のうち、間違えた場所にいちばん近いものを返す。同じ近さの場所が複数あれば、すべて返す。 */
-function findPlaces(
-  key: string,
-  value: unknown,
-  from: InputLocation,
-  locations: InputLocation[],
-): InputLocation[] {
+/** 項目を受け取る場所のうち、間違えた場所にいちばん近いものを返す。同じ近さの場所が複数あれば、すべて挙げる。 */
+function findPlaces(key: string, from: InputLocation, locations: InputLocation[]): string | undefined {
   // conditions の壁は防御側のものなので、攻撃側に書いた壁を移すと、反対の側の壁として計算される。
   if (DEFENDING_SIDE_WALLS.includes(key) && isAttackingSide(from)) {
-    return [];
+    return undefined;
   }
   const fromKeys = Object.keys(from.fields);
   const candidates = locations.filter(
@@ -174,17 +160,15 @@ function findPlaces(
       // hp や atk だけでは、能力ポイント、ランク補正、残り HP のどれのつもりかを決められない。
       // 違う場所を案内すると、指定が別の意味で計算に反映される。
       !isStatTable &&
-      !(Array.isArray(value) && isRecord(fields[key])) &&
       // boosts.hp に evs を、defender の項目に attacker を案内しないため、同じ形をした別の場所は外す。
       (isNested(path, from.path) || !fromKeys.some((name) => Object.hasOwn(fields, name))),
   );
   const nearest = Math.min(...candidates.map(({ path }) => distance(path, from.path)));
-  return candidates.filter(({ path }) => distance(path, from.path) === nearest);
-}
-
-function describePlaces(key: string, places: InputLocation[]): string | undefined {
-  // 計算に使わない moves を findPlaces で先に外すと、防御側に書いた moves に、遠い攻撃側を案内してしまう。
-  const paths = places.filter((place) => !isUnusedMoves(key, place)).map(({ path }) => path);
+  const paths = candidates
+    .filter(({ path }) => distance(path, from.path) === nearest)
+    // 計算に使わない moves を近さを比べる前に外すと、防御側に書いた moves に、遠い攻撃側を案内してしまう。
+    .filter(({ fields }) => fields[key] !== unusedMovesInputSchema)
+    .map(({ path }) => path);
   if (paths.length === 0) {
     return undefined;
   }
@@ -193,14 +177,6 @@ function describePlaces(key: string, places: InputLocation[]): string | undefine
   }
   const labels = paths.map((path) => path.join(".")).join("、");
   return paths.length === 1 ? ` ${labels} の中に` : ` ${labels} のどれかの中に`;
-}
-
-function isUnusedMoves(key: string, { fields }: InputLocation): boolean {
-  return fields[key] === unusedMovesInputSchema;
-}
-
-function isRecord(schema: z.core.$ZodType | undefined): boolean {
-  return schema instanceof z.ZodOptional ? isRecord(schema.def.innerType) : schema instanceof z.ZodRecord;
 }
 
 function commonDepth(a: InputPath, b: InputPath): number {

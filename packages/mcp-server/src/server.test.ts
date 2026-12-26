@@ -111,7 +111,59 @@ function objectSchemasIn(node: unknown): JsonSchemaNode[] {
   return isObjectSchema ? [node, ...nested] : nested;
 }
 
+type NestedArguments = Record<string, unknown>;
+
+interface InputSchemaNode {
+  properties?: Record<string, InputSchemaNode>;
+  items?: InputSchemaNode;
+}
+
+/** 引数の直下と入れ子のオブジェクトのそれぞれに unknown を書いた引数を、1 つずつ返す。 */
+function argumentsWithUnknownIn(node: InputSchemaNode, unknown: NestedArguments): NestedArguments[] {
+  const nested = Object.entries(node.properties ?? {}).flatMap(([key, field]) =>
+    argumentsInObject(field.items ?? field, unknown).map(
+      (inner): NestedArguments => ({ [key]: field.items === undefined ? inner : [inner] }),
+    ),
+  );
+  return [unknown, ...nested];
+}
+
+function argumentsInObject(node: InputSchemaNode, unknown: NestedArguments): NestedArguments[] {
+  return node.properties === undefined ? [] : argumentsWithUnknownIn(node, unknown);
+}
+
+function propertyNamesIn({ properties = {}, items }: InputSchemaNode): string[] {
+  const nested = [...Object.values(properties), ...(items === undefined ? [] : [items])];
+  return [...Object.keys(properties), ...nested.flatMap(propertyNamesIn)];
+}
+
 describe("createServer の知らない項目", () => {
+  it.each(["opponent", "target", "maxStat", "exclude", "build", "options"])(
+    "どのツールのどの場所でも、%s の中に書いた項目の場所を案内しない",
+    async (unknownKey) => {
+      const guided = await withClient(createServer(), async (client) => {
+        const { tools } = await client.listTools();
+        const calls = tools.flatMap(({ name, inputSchema }) => {
+          const schema = inputSchema as InputSchemaNode;
+          const inner = Object.fromEntries(propertyNamesIn(schema).map((key) => [key, {}]));
+          return argumentsWithUnknownIn(schema, { [unknownKey]: inner }).map((args) => ({ name, arguments: args }));
+        });
+        expect(calls.length).toBeGreaterThan(tools.length);
+        const texts = await Promise.all(
+          calls.map(async (call) => {
+            const { content } = await client.callTool(call);
+            return (content as { text: string }[])[0]!.text;
+          }),
+        );
+        return texts.filter(
+          (text) => !text.includes(`${unknownKey} という項目はありません。`) || text.includes("書いてください"),
+        );
+      });
+
+      expect(guided).toEqual([]);
+    },
+  );
+
   it("どのツールの入力スキーマも、引数の直下と入れ子の中で知らない項目を受け取らないと示す", async () => {
     const { tools } = await withClient(createServer(), (client) => client.listTools());
     const schemas = tools.flatMap(({ name, inputSchema }) =>

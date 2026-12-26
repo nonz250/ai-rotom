@@ -956,6 +956,31 @@ describe("createCoreServer の知らない項目", () => {
     expect(outcome.text).toContain("moves という項目はありません。使える項目は");
   });
 
+  it.each<[string, string, Record<string, unknown>, string]>([
+    ["上限", "search_pokemon", { maxStat: { spe: 50 } }, "maxStat"],
+    ["除外", "search_pokemon", { exclude: { type: "はがね" } }, "exclude"],
+    ["除外", "list_speed_tiers", { exclude: { min: 100 } }, "exclude"],
+  ])("%sのつもりの指定を %s に渡しても、意味の違う絞り込みに書くとは案内しない", async (_label, tool, args, unknownKey) => {
+    const outcome = await callTool(tool, args);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(`${unknownKey} という項目はありません。使える項目は`);
+  });
+
+  it("search_pokemon の引数の直下に書いた spe には、minStat を案内する", async () => {
+    const outcome = await callTool("search_pokemon", { spe: 100 });
+
+    expect(outcome.text).toContain("spe という項目はありません。spe は minStat の中に書いてください。");
+  });
+
+  it("analyze_matchup に attacker を渡しても、受け取らない壁の計算のしかたを伝えない", async () => {
+    const outcome = await callTool("analyze_matchup", { attacker: { ...ATTACKER, conditions: { isReflect: true } } });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("attacker という項目はありません。使える項目は");
+    expect(outcome.text).not.toContain("防御側に張られたもの");
+  });
+
   const OPPONENT_WITH_MOVES = { ...DEFENDER, moves: ["のしかかり"] };
 
   it.each<[string, string, Record<string, unknown>, string]>([
