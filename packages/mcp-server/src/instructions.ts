@@ -115,7 +115,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 ## 計算・分析系ツールでの ability / item 指定
 
 - 計算・対面分析系ツール (calculate_damage_single / calculate_damage_all_moves / calculate_damage_party_matchup / analyze_damage_range / analyze_matchup / analyze_selection) を呼ぶ前に、攻撃側・防御側の ability / item を確認してから指定すること。
-- 省略時の挙動: ability はそのポケモンの 1 つ目の特性が自動設定され、item は持ち物なし扱いとなる。そのためこだわり系・半減きのみ・ちからのハチマキ 等が反映されず、実戦想定の build と乖離した結果になる。
+- 省略時の挙動: ability はそのポケモンの 1 つ目の特性が自動設定され、item は持ち物なし扱いとなる。そのためこだわり系・半減きのみ・ちからのハチマキ 等が反映されず、実戦想定の build と乖離した結果になる。1 つ目の特性は、get_pokemon_info の abilitiesJa の先頭にある。特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる。
 - 弱点を調べるツール (analyze_party_weakness / compare_parties / get_pokemon_summary) は、ability を省略したときの扱いがダメージ計算と違う。特性が 1 つしかないポケモンはその特性で判定し、2 つ以上あるポケモンは特性の補正を入れずに、結果の ability を null にして注意書きを付ける。ability が null のポケモンの弱点と耐性は、特性によって変わることがある。
 - 弱点を調べるツールの倍率には、持ち物・天候・フィールド・攻撃側の特性と、マルチスケイルのように攻撃のタイプ以外の条件で決まる特性の効果を含めない。これらの効果はダメージ計算のツールで確かめる。
 - フェアリーオーラは場の全員のフェアリー技を強めるので、弱点を調べるツールは、この特性のポケモンが受けるフェアリーの倍率にも含める。

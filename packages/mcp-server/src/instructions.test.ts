@@ -227,6 +227,15 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("防御側の特性、持ち物、天候、フィールド、技が失敗する条件を含めない");
   });
 
+  it("ダメージ計算で ability を省略すると使う特性と、その確かめ方を案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 省略時の挙動"));
+
+    expect(line).toContain("1 つ目の特性が自動設定され");
+    expect(line).toContain("1 つ目の特性は、get_pokemon_info の abilitiesJa の先頭にある");
+    expect(line).toContain("特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる");
+    expect(CORE_INSTRUCTIONS).not.toContain("通常特性");
+  });
+
   it("no longer lists ability in the list of omissible fields", () => {
     // 旧表現「evs・nature・ability 等を省略してよい」から ability を外し、
     // evs / nature のみ省略許容であることを保証する。

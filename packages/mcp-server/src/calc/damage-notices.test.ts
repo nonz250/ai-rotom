@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { getCatalog, getMega, getMoves, isItemId, isMoveId } from "@nonz250/pokemon-damage-calculator";
+import {
+  getCatalog,
+  getMega,
+  getMoves,
+  getPokemonAbilities,
+  isItemId,
+  isMoveId,
+} from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { createCoreServer } from "../core-server";
 import { championsPokemon } from "../data-store";
@@ -34,6 +41,10 @@ function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput
   return damageNotices(inputs, { attackers: [], conditions, acceptsFieldConditions: true });
 }
 
+function omittedAbilityNotice(usedAbilities: string): string {
+  return `ability の指定がないポケモンは、ダメージの計算に 1 つ目の特性を使います。1 つ目の特性は、${usedAbilities}です。ability を指定すると、その特性で計算します。`;
+}
+
 function namesInNotice(notice: string): string[] {
   const [beforeAbility] = notice.split("、ability に");
   return [...beforeAbility!.matchAll(/「(.+?)」/g)].map((match) => match[1]!.normalize("NFKC"));
@@ -49,7 +60,7 @@ describe("damageNotices のメガシンカの注意書き", () => {
     { item: "リザードナイトX", megaName: "メガリザードンX" },
     { item: "Charizardite X", megaName: "メガリザードンX" },
   ])("リザードンに $item を持たせると、$megaName だけを示す", ({ item, megaName }) => {
-    const notices = noticesOf([{ name: "リザードン", item }]);
+    const notices = noticesOf([{ ...CHARIZARD, item }]);
 
     expect(notices.map(namesInNotice)).toEqual([[megaName]]);
   });
@@ -252,6 +263,7 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
   it("特性を省略したポケモンは、計算に使う特性で知らせる", () => {
     expect(noticesOf([{ name: "バンギラス" }])).toEqual([
       expect.stringContaining("特性「すなおこし」"),
+      omittedAbilityNotice("バンギラスが「すなおこし」"),
     ]);
   });
 
@@ -310,6 +322,61 @@ describe("damageNotices の攻撃するとフォルムが変わるポケモン�
   });
 });
 
+describe("damageNotices の省略された特性の注意書き", () => {
+  it.each([
+    { name: "ガブリアス", usedAbility: "すながくれ", abilityCount: 2 },
+    { name: "ネイティオ", usedAbility: "シンクロ", abilityCount: 3 },
+  ])(
+    "特性が $abilityCount つある $name の特性を省略すると、計算に使った $usedAbility を知らせる",
+    ({ name, usedAbility, abilityCount }) => {
+      expect(getPokemonAbilities(resolvePokemon({ name }).build.pokemonId)).toHaveLength(
+        abilityCount,
+      );
+      expect(noticesOf([{ name }])).toEqual([
+        omittedAbilityNotice(`${name}が「${usedAbility}」`),
+      ]);
+    },
+  );
+
+  it.each(["ウォッシュロトム", "メガガブリアス", "ギルガルド(シールドフォルム)"])(
+    "特性が 1 つしかない%sの特性を省略しても知らせない",
+    (name) => {
+      expect(noticesOf([{ name }])).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["1 つ目の特性", "あついしぼう"],
+    ["2 つ目の特性", "ちからもち"],
+    ["ポケモンが持たない特性", "さめはだ"],
+  ])("%sを指定すると知らせない", (_label, ability) => {
+    expect(noticesOf([{ name: "マリルリ", ability }])).toEqual([]);
+  });
+
+  it("英語名で渡しても、日本語名で渡したときと同じ文で 1 回だけ知らせる", () => {
+    expect(noticesOf([{ name: "Azumarill" }, { name: "マリルリ" }])).toEqual([
+      omittedAbilityNotice("マリルリが「あついしぼう」"),
+    ]);
+  });
+
+  it("同じポケモンの片方だけ特性を指定すると、省略したほうの特性だけを知らせる", () => {
+    expect(noticesOf([OPPONENT, { name: "ガブリアス" }])).toEqual([
+      omittedAbilityNotice("ガブリアスが「すながくれ」"),
+    ]);
+  });
+
+  it("メガストーンを持つポケモンの特性を省略すると、メガシンカ前の特性を知らせる", () => {
+    expect(noticesOf([{ name: "リザードン", item: "リザードナイトＹ" }])).toEqual([
+      CHARIZARD_Y_NOTICE,
+      omittedAbilityNotice("リザードンが「もうか」"),
+    ]);
+  });
+
+  it("ポケモンがいなければ知らせない", () => {
+    expect(noticesOf([])).toEqual([]);
+  });
+});
+
 type Side = "attacker" | "defender";
 
 interface ToolCall {
@@ -360,6 +427,13 @@ const DAMAGE_TOOLS: ToolCall[] = [
   },
 ];
 
+/** 特性を省略すると補正が入らないタイプ相性の倍率を除いて、ダメージの結果だけを比べられるようにする。 */
+function omittingTypeMultipliers(json: string): unknown {
+  return JSON.parse(json, (key, value) =>
+    key === "typeSummary" || key === "typeAdvantage" ? undefined : value,
+  );
+}
+
 const SIDES: Side[] = ["attacker", "defender"];
 const TOOL_SIDES = DAMAGE_TOOLS.flatMap((tool) =>
   SIDES.map((side) => ({ tool, toolName: tool.name, side })),
@@ -402,6 +476,20 @@ describe("ダメージを計算するツールの注意書き", () => {
 
     expect(damageToolNames.sort()).toEqual(DAMAGE_TOOLS.map((tool) => tool.name).sort());
   });
+
+  it.each(DAMAGE_TOOLS.map(({ name }) => name))(
+    "%s の説明に、特性を省略すると 1 つ目の特性で計算し、使った特性を知らせることを書く",
+    async (toolName) => {
+      const { tools } = await client.listTools();
+      const description = tools.find(({ name }) => name === toolName)?.description;
+
+      expect(description).toContain("省略時は 1 つ目の特性・持ち物なし扱い");
+      expect(description).toContain(
+        "特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる。",
+      );
+      expect(description).not.toContain("通常特性");
+    },
+  );
 
   it("ダメージを計算するツールの説明に、ギルガルドの与えるダメージと受けるダメージを出すフォルムを書く", async () => {
     const { tools } = await client.listTools();
@@ -456,6 +544,109 @@ describe("ダメージを計算するツールの注意書き", () => {
 
       expect(isError).toBe(false);
       expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each([
+    {
+      attacker: { name: "マリルリ" },
+      defender: OPPONENT,
+      moveName: "アクアジェット",
+      omittedSide: "attacker",
+      usedAbility: "マリルリが「あついしぼう」",
+      omittedDamage: { min: 15, max: 18 },
+      specifiedAbility: "ちからもち",
+      specifiedDamage: { min: 28, max: 34 },
+    },
+    {
+      attacker: { name: "ニンフィア" },
+      defender: OPPONENT,
+      moveName: "ハイパーボイス",
+      omittedSide: "attacker",
+      usedAbility: "ニンフィアが「メロメロボディ」",
+      omittedDamage: { min: 43, max: 51 },
+      specifiedAbility: "フェアリースキン",
+      specifiedDamage: { min: 152, max: 180 },
+    },
+    {
+      attacker: OPPONENT,
+      defender: { name: "カイリュー" },
+      moveName: "げきりん",
+      omittedSide: "defender",
+      usedAbility: "カイリューが「せいしんりょく」",
+      omittedDamage: { min: 176, max: 210 },
+      specifiedAbility: "マルチスケイル",
+      specifiedDamage: { min: 88, max: 105 },
+    },
+  ] as const)(
+    "$moveName の $omittedSide の特性を省略すると $usedAbility と知らせ、$specifiedAbility を指定するとその特性で計算して知らせない",
+    async ({
+      attacker,
+      defender,
+      moveName,
+      omittedSide,
+      usedAbility,
+      omittedDamage,
+      specifiedAbility,
+      specifiedDamage,
+    }) => {
+      const args = { attacker, defender, moveName };
+      const omitted = await callTool("calculate_damage_single", args);
+      const specified = await callTool("calculate_damage_single", {
+        ...args,
+        [omittedSide]: { ...args[omittedSide], ability: specifiedAbility },
+      });
+
+      expect(JSON.parse(omitted.texts[0]!)).toMatchObject(omittedDamage);
+      expect(omitted.texts.slice(1)).toEqual([
+        `注意\n- ${omittedAbilityNotice(usedAbility)}`,
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
+      expect(JSON.parse(specified.texts[0]!)).toMatchObject(specifiedDamage);
+      expect(specified.texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(TOOL_SIDES)(
+    "$toolName は $side の省略された特性を知らせ、ダメージと確定数は 1 つ目の特性を指定したときと同じになる",
+    async ({ tool, side }) => {
+      const omitted = await callTool(tool.name, argumentsWith(tool, side, { name: "マリルリ" }));
+      const specified = await callTool(
+        tool.name,
+        argumentsWith(tool, side, { name: "マリルリ", ability: "あついしぼう" }),
+      );
+
+      expect(specified.isError).toBe(false);
+      expect(omittingTypeMultipliers(omitted.texts[0]!)).toEqual(
+        omittingTypeMultipliers(specified.texts[0]!),
+      );
+      expect(omitted.texts[1]!.split("\n")).toContain(
+        `- ${omittedAbilityNotice("マリルリが「あついしぼう」")}`,
+      );
+      expect(specified.texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each([
+    { toolName: "calculate_damage_party_matchup", options: {} },
+    { toolName: SELECTION_TOOL_NAME, options: { battleFormat: "singles" } },
+  ])(
+    "$toolName は両方のパーティの省略された特性を 1 行にまとめ、同じポケモンは 1 回だけ知らせる",
+    async ({ toolName, options }) => {
+      const toParty = (names: string[]) => names.map((name) => ({ name }));
+
+      const { isError, texts } = await callTool(toolName, {
+        myParty: toParty(["マリルリ", "ニンフィア", "カイリュー", "ガブリアス", "メタグロス", "カバルドン"]),
+        opponentParty: toParty(["ガブリアス", "カイリュー", "バンギラス", "マリルリ", "ニンフィア", "メタグロス"]),
+        ...options,
+      });
+
+      expect(isError).toBe(false);
+      expect(texts[1]!.split("\n").filter((line) => line.includes("1 つ目の特性"))).toEqual([
+        `- ${omittedAbilityNotice(
+          "マリルリが「あついしぼう」、ニンフィアが「メロメロボディ」、カイリューが「せいしんりょく」、ガブリアスが「すながくれ」、メタグロスが「クリアボディ」、カバルドンが「すなおこし」、バンギラスが「すなおこし」",
+        )}`,
+      ]);
     },
   );
 
@@ -532,6 +723,7 @@ describe("ダメージを計算するツールの注意書き", () => {
   it.each([
     { attacker: CHARIZARD_WITH_STONE_Y, moveName: "おにび" },
     { attacker: SHIELD_FORME, moveName: "キングシールド" },
+    { attacker: { name: "マリルリ" }, moveName: "まもる" },
   ])("変化技の$moveName の指定でエラーになるときは、注意書きを付けない", async ({ attacker, moveName }) => {
     const { isError, texts } = await callTool("calculate_damage_single", {
       attacker,
@@ -541,6 +733,20 @@ describe("ダメージを計算するツールの注意書き", () => {
 
     expect(isError).toBe(true);
     expect(texts).toEqual([expect.stringContaining("変化技")]);
+  });
+
+  it("変化技だけを指定されて結果が空でも、省略された特性を、計算したとは言わずに知らせる", async () => {
+    const { isError, texts } = await callTool("calculate_damage_all_moves", {
+      attacker: { name: "マリルリ", moves: ["まもる"] },
+      defender: OPPONENT,
+    });
+
+    expect(isError).toBe(false);
+    expect(JSON.parse(texts[0]!)).toMatchObject({ results: [] });
+    expect(texts.slice(1)).toEqual([
+      `注意\n- ${omittedAbilityNotice("マリルリが「あついしぼう」")}`,
+      TOOL_RESPONSE_HINT_TEXT,
+    ]);
   });
 
   describe("一撃必殺の技の注意書き", () => {

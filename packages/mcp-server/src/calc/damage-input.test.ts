@@ -43,7 +43,7 @@ describe("resolvePokemon", () => {
     expect(resolvePokemon({ name: "メガガブリアス" }).pokemon.realStats.a).toBe(MEGA_GARCHOMP_ATTACK);
   });
 
-  it("特性を省略すると通常特性になる", () => {
+  it("特性を省略すると 1 つ目の特性になる", () => {
     expect(resolvePokemon({ name: "ガブリアス" }).pokemon.abilityId).toBe("Sand-Veil");
   });
 
