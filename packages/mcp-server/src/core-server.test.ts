@@ -781,6 +781,27 @@ describe("analyze_matchup の壁と急所の入力", () => {
     );
   });
 
+  it.each(
+    LEGACY_CONDITIONS.flatMap(({ legacy, replacement }) => [
+      { legacy, replacement, place: "引数の直下", args: { [legacy]: true } },
+      { legacy, replacement, place: "pokemon1", args: { pokemon1: { ...SCREEN_ATTACKER, [legacy]: true } } },
+    ]),
+  )("以前の書き方の $legacy を $place に書くと、conditions の $replacement に書き直すよう伝える", async ({
+    legacy,
+    replacement,
+    args,
+  }) => {
+    const { isError, text } = await callTool("analyze_matchup", {
+      pokemon1: SCREEN_ATTACKER,
+      pokemon2: SCREEN_DEFENDER,
+      ...args,
+    });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("conditions の中で、どちらのポケモンかを指定します。");
+    expect(text).toContain(`${legacy} の代わりに、${replacement} に`);
+  });
+
   it("知らない項目だけを渡すと、その名前を伝えて拒否する", async () => {
     const { isError, text } = await matchupWith({ isTailwind: true });
 

@@ -82,7 +82,7 @@ function legacyConditionsMessage(unknownKeys: readonly string[]): string | undef
   );
   if (replacements.length === 0) return undefined;
   return (
-    `${TOOL_NAME} の conditions では ${unknownKeys.join("、")} を使えません。壁と急所は、どちらのポケモンかを指定します。`
+    `${TOOL_NAME} では ${unknownKeys.join("、")} を使えません。壁と急所は、conditions の中で、どちらのポケモンかを指定します。`
     + replacements
       .map(
         ({ legacy, replacement }) =>

@@ -84,8 +84,13 @@ function unrecognizedKeysMessage(
   locations: InputLocation[],
 ): string {
   const dedicatedMessage = (keys: string[]) => {
-    const message = location.originalError?.({ ...issue, keys });
-    return typeof message === "object" ? message?.message : message;
+    // 書いた場所の error だけを使うと、以前の項目を別の場所に書いたときに、書き換え方が伝わらない。
+    for (const { originalError } of locations) {
+      const message = originalError?.({ ...issue, keys });
+      const text = typeof message === "object" ? message?.message : message;
+      if (text !== undefined) return text;
+    }
+    return undefined;
   };
   const dedicatedKeys = issue.keys.filter((key) => dedicatedMessage([key]) !== undefined);
   const otherKeys = issue.keys.filter((key) => !dedicatedKeys.includes(key));
