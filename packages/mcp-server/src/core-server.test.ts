@@ -770,6 +770,17 @@ describe("analyze_matchup の壁と急所の入力", () => {
     expect(text).toContain("isTailwind");
   });
 
+  it("以前の書き方と書く場所の間違いを一緒に渡すと、どちらの直し方も伝える", async () => {
+    const { isError, text } = await matchupWith({ isReflect: false, laterPokemon: "pokemon1" });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("isReflect の代わりに、reflectSides に");
+    expect(text).not.toContain("isReflect という項目はありません。");
+    expect(text).toContain(
+      "laterPokemon という項目はありません。laterPokemon は turnOrder の中に書いてください。使える項目は weather、",
+    );
+  });
+
   it("知らない項目だけを渡すと、その名前を伝えて拒否する", async () => {
     const { isError, text } = await matchupWith({ isTailwind: true });
 

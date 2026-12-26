@@ -14,7 +14,11 @@ interface InputLocation {
   path: InputPath;
   fields: Readonly<Record<string, z.core.$ZodType>>;
   isStatTable: boolean;
+  /** 元のスキーマに付いていた error。以前の項目の書き換え方のような、専用の文を返す。 */
+  originalError: z.core.$ZodErrorMap | undefined;
 }
+
+type UnrecognizedKeysIssue = z.core.$ZodRawIssue<z.core.$ZodIssueUnrecognizedKeys>;
 
 /**
  * ツールの入力の項目から、知らない項目をエラーにする入力スキーマを作る。
@@ -37,19 +41,19 @@ function toStrict(schema: z.core.$ZodType, path: InputPath, locations: InputLoca
   }
   if (schema instanceof z.ZodObject) {
     const fields: Record<string, z.core.$ZodType> = schema.def.shape;
-    const location: InputLocation = { path, fields, isStatTable: isStatTable(schema) };
+    const originalError = schema.def.error as z.core.$ZodErrorMap | undefined;
+    const location: InputLocation = { path, fields, isStatTable: isStatTable(schema), originalError };
     locations.push(location);
     const shape = Object.fromEntries(
       Object.entries(fields).map(([key, field]) => [key, toStrict(field, [...path, key], locations)]),
     );
-    const originalError = schema.def.error as z.core.$ZodErrorMap | undefined;
     return copyWith(schema, {
       ...schema.def,
       shape,
       catchall: z.never(),
       error: (issue: z.core.$ZodRawIssue) =>
         issue.code === "unrecognized_keys"
-          ? (originalError?.(issue) ?? unrecognizedKeysMessage(issue.keys, issue.input, location, locations))
+          ? unrecognizedKeysMessage(issue, location, locations)
           : originalError?.(issue),
     });
   }
@@ -75,19 +79,29 @@ function toElementPath(path: InputPath): InputPath {
 }
 
 function unrecognizedKeysMessage(
-  unknownKeys: string[],
-  input: unknown,
+  issue: UnrecognizedKeysIssue,
   location: InputLocation,
   locations: InputLocation[],
 ): string {
-  const values = input as Record<string, unknown>;
-  const guides = unknownKeys.map(
+  const dedicatedMessage = (keys: string[]) => {
+    const message = location.originalError?.({ ...issue, keys });
+    return typeof message === "object" ? message?.message : message;
+  };
+  const dedicatedKeys = issue.keys.filter((key) => dedicatedMessage([key]) !== undefined);
+  const otherKeys = issue.keys.filter((key) => !dedicatedKeys.includes(key));
+  const dedicated = dedicatedKeys.length === 0 ? "" : (dedicatedMessage(dedicatedKeys) ?? "");
+  if (otherKeys.length === 0) {
+    return dedicated;
+  }
+
+  const values = issue.input as Record<string, unknown>;
+  const guides = otherKeys.map(
     (key) => `${key} という項目はありません。${placementGuide(key, values[key], location, locations)}`,
   );
   const keys = Object.keys(location.fields);
   const usableKeys =
     keys.length === 0 ? "このツールは引数を受け取りません。" : `使える項目は ${keys.join("、")} です。`;
-  return [...guides, usableKeys].join("");
+  return [dedicated, ...guides, usableKeys].join("");
 }
 
 /**

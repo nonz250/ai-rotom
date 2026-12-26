@@ -245,6 +245,9 @@ describe("toolInput が元のスキーマから引き継ぐもの", () => {
     expect(messagesOf(input, { conditions: { foo: 1 } })).toEqual([
       "foo という項目はありません。使える項目は weather です。",
     ]);
+    expect(messagesOf(input, { conditions: { old: 1, foo: 1 } })).toEqual([
+      "専用の文foo という項目はありません。使える項目は weather です。",
+    ]);
   });
 
   it("項目の説明を引き継ぐ", () => {
