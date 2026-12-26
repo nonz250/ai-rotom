@@ -163,7 +163,7 @@ describe("analyze_selection のマトリクス", () => {
       defender: { name: "カビゴン" },
     },
   ] as const)(
-    "$battleFormat で $attacker.name から $defender.name への damageEstimate は、calculate_damage_all_moves の先頭の技と同じ値を返す",
+    "一撃必殺の技がなければ、$battleFormat で $attacker.name から $defender.name への damageEstimate は、calculate_damage_all_moves の先頭の技と同じ値を返す",
     async ({ battleFormat, attacker, defender }) => {
       const output = await analyzeSelection({ myParty: [attacker], opponentParty: [defender], battleFormat });
       const [best] = await calculateAllMovesResults({ attacker, defender, conditions: { battleFormat } });

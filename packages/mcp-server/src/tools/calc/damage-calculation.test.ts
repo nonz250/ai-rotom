@@ -139,6 +139,39 @@ describe("calculate_damage_all_moves の出力", () => {
   });
 });
 
+describe("一撃必殺の技の結果", () => {
+  const ATTACKER = { name: "カバルドン", ability: "すなおこし" };
+  const DEFENDER = { name: "ドドゲザン", ability: "そうだいしょう" };
+  const REMAINING_HP_PERCENT = 100;
+  const EARTHQUAKE_MAX_PERCENT = 73.1;
+
+  it("calculate_damage_all_moves は、ほかの技と一緒に最大ダメージの順で並べる", async () => {
+    const res = await captureHandler("calculate_damage_all_moves")({
+      attacker: { ...ATTACKER, moves: ["じしん", "じわれ"] },
+      defender: DEFENDER,
+    });
+
+    expect(JSON.parse(res.content[0].text).results).toMatchObject([
+      { moveJa: "じわれ", maxPercent: REMAINING_HP_PERCENT, koChance: "確定 1 発" },
+      { moveJa: "じしん", maxPercent: EARTHQUAKE_MAX_PERCENT, koChance: "確定 2 発" },
+    ]);
+  });
+
+  it("calculate_damage_single は、相手の残り HP と同じダメージを返す", async () => {
+    const res = await captureHandler("calculate_damage_single")({
+      attacker: ATTACKER,
+      defender: DEFENDER,
+      moveName: "じわれ",
+    });
+
+    expect(JSON.parse(res.content[0].text)).toMatchObject({
+      minPercent: REMAINING_HP_PERCENT,
+      maxPercent: REMAINING_HP_PERCENT,
+      koChance: "確定 1 発",
+    });
+  });
+});
+
 describe("calculate_damage_single の出力", () => {
   it("無効の技は、エラーにせずダメージ 0 と効果がないことを返す", async () => {
     const res = await captureHandler("calculate_damage_single")({
@@ -611,7 +644,7 @@ describe("calculate_damage_party_matchup のダメージと確定数", () => {
     return { isError: res.isError, output: JSON.parse(res.content[0].text) };
   }
 
-  it("対面ごとに calculate_damage_all_moves の先頭と同じ技・ダメージ割合・確定数を返す", async () => {
+  it("一撃必殺の技がなければ、対面ごとに calculate_damage_all_moves の先頭と同じ技・ダメージ割合・確定数を返す", async () => {
     const myParty = [
       { name: "カイリキー" },
       { name: "カイリュー", moves: ["いかりのまえば", "アクアテール", "しんそく"] },

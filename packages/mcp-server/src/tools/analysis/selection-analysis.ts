@@ -116,6 +116,7 @@ interface DamageEstimate {
   ohkoChance: string;
   /**
    * 採用された技（計算対象のうち最大ダメージを叩き出した 1 件）。
+   * 一撃必殺の技は、ほかにダメージを与えられる技がないときだけ採用する。
    */
   move: DamageEstimateMove;
   /**
