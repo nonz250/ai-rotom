@@ -249,6 +249,25 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toMatch(/^確定 5 発 \/ 乱数 4 発 \(/);
   });
 
+  // 無振りのガブリアスのスケイルショット 1 発は、HP 163 の無振りのドラパルトに 48 - 56。
+  it.each([
+    { hits: 2, min: 96, max: 112, koChance: "確定 2 発" },
+    { hits: 3, min: 144, max: 168, koChance: "確定 2 発 / 乱数 1 発 (2.2%)" },
+    { hits: 4, min: 192, max: 224, koChance: "確定 1 発" },
+    { hits: 5, min: 240, max: 280, koChance: "確定 1 発" },
+  ])("2 - 5 回当たる技に $hits 回を指定すると、ダメージと確定数をその回数で計算する", async ({ hits, min, max, koChance }) => {
+    const { output } = await single({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "スケイルショット",
+      hits,
+    });
+
+    expect(output.damage).toHaveLength(ROLL_COUNT);
+    expect([output.min, output.max]).toEqual([min, max]);
+    expect(output.koChance).toBe(koChance);
+  });
+
   it("おやこあいは 2 発を合わせた技 1 回のダメージで確定数を数える", async () => {
     const { output } = await single({
       attacker: { name: "メガガルーラ" },

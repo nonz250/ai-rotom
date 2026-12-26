@@ -861,7 +861,7 @@ const UNKNOWN_KEY_ARGUMENTS: [string, string, Record<string, unknown>, string][]
     "引数の直下の battleFormat",
     "calculate_damage_single",
     { ...EARTHQUAKE, battleFormat: "doubles" },
-    "battleFormat という項目はありません。battleFormat は conditions の中に書いてください。使える項目は attacker、defender、moveName、conditions、turnOrder です。",
+    "battleFormat という項目はありません。battleFormat は conditions の中に書いてください。使える項目は attacker、defender、moveName、hits、conditions、turnOrder です。",
   ],
   [
     "引数の直下の weather",
