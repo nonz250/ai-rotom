@@ -25,6 +25,7 @@ import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
+  MAX_DAMAGE_MOVE_DESCRIPTION,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import {
@@ -57,6 +58,7 @@ const TOOL_DESCRIPTION =
   + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
   + describeMaxDefensiveTypeMultiplier("typeAdvantage")
+  + MAX_DAMAGE_MOVE_DESCRIPTION
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
 

@@ -1,15 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { getCatalog, getMega, isItemId } from "@nonz250/pokemon-damage-calculator";
+import { getCatalog, getMega, getMoves, isItemId, isMoveId } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { createCoreServer } from "../core-server";
 import { championsPokemon } from "../data-store";
 import { CORE_INSTRUCTIONS } from "../instructions";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
-import { describeDamageAssumptions } from "./damage-assumptions";
+import { describeDamageAssumptions, MAX_DAMAGE_MOVE_DESCRIPTION } from "./damage-assumptions";
 import { resolveConditions, resolvePokemon } from "./damage-input";
 import { damageNotices, preMegaAnalysisNotices } from "./damage-notices";
+import { isOneHitKnockOutMove } from "./move-damage";
 
 const MOVE_NAME = "かえんほうしゃ";
 const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ" };
@@ -565,7 +566,29 @@ describe("ダメージを計算するツールの注意書き", () => {
       return texts.slice(1);
     }
 
-    describe.each(["calculate_damage_party_matchup", SELECTION_TOOL_NAME])("%s", (toolName) => {
+    const MAX_DAMAGE_MOVE_TOOL_NAMES = ["calculate_damage_party_matchup", SELECTION_TOOL_NAME];
+
+    it("一撃必殺の技を比較から外すことを、最大ダメージの技だけを返すツールの説明にだけ書く", async () => {
+      const { tools } = await client.listTools();
+
+      const toolNames = tools
+        .filter(({ description }) => description?.includes(MAX_DAMAGE_MOVE_DESCRIPTION))
+        .map(({ name }) => name);
+
+      expect(toolNames.sort()).toEqual([...MAX_DAMAGE_MOVE_TOOL_NAMES].sort());
+    });
+
+    it("説明に挙げた技は、比較から外す技と過不足なく一致する", () => {
+      const described = /一撃必殺の技（(.+?)）/.exec(MAX_DAMAGE_MOVE_DESCRIPTION)?.[1]?.split("・");
+      const excluded = getCatalog("move")
+        .filter(({ id }) => isMoveId(id) && isOneHitKnockOutMove(getMoves(id)))
+        .map(({ name }) => name.ja);
+
+      expect(described?.sort()).toEqual(excluded.sort());
+      expect(excluded).toEqual([...ONE_HIT_KNOCK_OUT_MOVES].sort());
+    });
+
+    describe.each(MAX_DAMAGE_MOVE_TOOL_NAMES)("%s", (toolName) => {
       it.each(ONE_HIT_KNOCK_OUT_MOVES)(
         "%s だけを指定すると、命中率を考えていないことを知らせる",
         async (move) => {
