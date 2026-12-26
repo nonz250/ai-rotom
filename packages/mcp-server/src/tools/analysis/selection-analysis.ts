@@ -25,6 +25,7 @@ import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
+  MAX_DAMAGE_MOVE_DESCRIPTION,
 } from "../../calc/damage-assumptions.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import {
@@ -33,7 +34,7 @@ import {
   SPECIFIED_MOVES_KEY_DESCRIPTION,
 } from "../../calc/specified-moves.js";
 import { uncalculatedDamageNotices, priorityMovesNotices } from "../../calc/coverage-notices.js";
-import { damageNotices } from "../../calc/damage-notices.js";
+import { damageNotices, oneHitKnockOutNotices } from "../../calc/damage-notices.js";
 import { assumedAbility, unadjustedAbilityNotices } from "../../calc/assumed-ability.js";
 import {
   describeMaxDefensiveTypeMultiplier,
@@ -57,6 +58,7 @@ const TOOL_DESCRIPTION =
   + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
   + describeMaxDefensiveTypeMultiplier("typeAdvantage")
+  + MAX_DAMAGE_MOVE_DESCRIPTION
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("damageEstimate の min・max ");
 
@@ -116,6 +118,7 @@ interface DamageEstimate {
   ohkoChance: string;
   /**
    * 採用された技（計算対象のうち最大ダメージを叩き出した 1 件）。
+   * 一撃必殺の技は、ほかにダメージを与えられる技がないときだけ採用する。
    */
   move: DamageEstimateMove;
   /**
@@ -277,6 +280,7 @@ export function registerSelectionAnalysisTool(
 
       // マトリクス作成
       const matrix: MatchupEntry[] = [];
+      const selected: DamageCalcResult[] = [];
 
       for (const mine of myMembers) {
         for (const opp of oppMembers) {
@@ -288,16 +292,17 @@ export function registerSelectionAnalysisTool(
             opp.profile.actualStats.spe,
           );
 
-          const damageEstimate = bestDamageEstimate(
-            calculateDamageForMatchup(
-              mine.input,
-              opp.input,
-              mine.entryId,
-              movesMap,
-              damageConditions,
-              args.turnOrder,
-            ),
-            (enName) => moveNameResolver.toJapanese(enName),
+          const best = calculateDamageForMatchup(
+            mine.input,
+            opp.input,
+            mine.entryId,
+            movesMap,
+            damageConditions,
+            args.turnOrder,
+          );
+          if (best !== undefined) selected.push(best);
+          const damageEstimate = bestDamageEstimate(best, (enName) =>
+            moveNameResolver.toJapanese(enName),
           );
 
           matrix.push({
@@ -337,6 +342,7 @@ export function registerSelectionAnalysisTool(
           ],
           "typeAdvantage の倍率",
         ),
+        ...oneHitKnockOutNotices(selected),
       ]);
     } catch (error: unknown) {
       return toErrorResponse(error);

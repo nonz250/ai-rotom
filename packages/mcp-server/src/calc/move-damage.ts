@@ -48,6 +48,9 @@ const DAMAGE_TAKEN_FIXED_DAMAGE: ReadonlySet<string> = new Set([
 ]);
 const STOCKPILE_HIT_POWER = "stockpile-count";
 
+/** 相手の残り HP と同じダメージを与える技。計算機のデータでは一撃必殺の技だけが持つ。 */
+const ONE_HIT_KNOCK_OUT_FIXED_DAMAGE = "target-remaining-hp";
+
 /**
  * 相手の残り HP で威力が決まる技。1 発目で相手の HP が減ると 2 発目の威力が下がるので、
  * 同じダメージを繰り返す前提の確定数は使えない。
@@ -156,6 +159,10 @@ export function isDamageTakenOrStockpileMove(move: Move | undefined): boolean {
     (move?.fixedDamage !== undefined && DAMAGE_TAKEN_FIXED_DAMAGE.has(move.fixedDamage)) ||
     move?.hitPowerFormula === STOCKPILE_HIT_POWER
   );
+}
+
+export function isOneHitKnockOutMove(move: Move | undefined): boolean {
+  return move?.fixedDamage === ONE_HIT_KNOCK_OUT_FIXED_DAMAGE;
 }
 
 function assertCalculableMove(moveId: MoveId, moveName: string): void {

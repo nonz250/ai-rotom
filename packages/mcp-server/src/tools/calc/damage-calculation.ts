@@ -14,10 +14,11 @@ import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages, calculateMaxDamageMove } from "../../calc/all-moves-damage.js";
 import { uncalculatedDamageNotices } from "../../calc/coverage-notices.js";
-import { damageNotices } from "../../calc/damage-notices.js";
+import { damageNotices, oneHitKnockOutNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
+  MAX_DAMAGE_MOVE_DESCRIPTION,
 } from "../../calc/damage-assumptions.js";
 import { getPokemonEntry, type PokemonEntry } from "../../data-store.js";
 import { moveNameResolver, resolvePokemonId } from "../../name-resolvers.js";
@@ -59,6 +60,7 @@ const PARTY_MATCHUP_TOOL_NAME = "calculate_damage_party_matchup";
 const PARTY_MATCHUP_TOOL_DESCRIPTION =
   "パーティ対パーティの全組み合わせダメージ計算を行う。6vs6の全対面での火力関係を一覧する。ポケモン対戦の選出判断やパーティ構築の検討に使用する。正確な計算のため各ポケモンの ability / item の指定を推奨（省略時は通常特性・持ち物なし扱い）。"
   + "対面ごとに、1 回のダメージが最大の技の maxDamagePercent と koChance を返す。技は確定数ではなく 1 回のダメージで選ぶので、選ばれた技の koChance が空でも、ほかの技で倒せることがある。ダメージを与えられる技がない対面は、bestMove・bestMoveJa・koChance を null、maxDamagePercent を 0 で返す。技ごとの結果は calculate_damage_all_moves、1 技の詳しい結果は calculate_damage_single で確認する。"
+  + MAX_DAMAGE_MOVE_DESCRIPTION
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("maxDamagePercent ");
 
@@ -218,6 +220,7 @@ export function registerDamageCalculationTools(
         const opponents = args.opponentParty.map((member) =>
           getPokemonEntry(resolvePokemonId(member.name)),
         );
+        const selected: DamageCalcResult[] = [];
         output.opponentParty.push(...opponents.map((opponent) => opponent.nameJa));
 
         for (const attacker of args.myParty) {
@@ -237,6 +240,7 @@ export function registerDamageCalculationTools(
               conditions: args.conditions,
               turnOrder: args.turnOrder,
             });
+            if (best !== undefined) selected.push(best);
             attackerEntry.results.push(
               extractBestMove(best, opponents[index]),
             );
@@ -254,6 +258,7 @@ export function registerDamageCalculationTools(
               acceptsFieldConditions: true,
             }),
             ...uncalculatedDamageNotices("myParty", args.myParty),
+            ...oneHitKnockOutNotices(selected),
           ],
         );
       } catch (error: unknown) {

@@ -9,6 +9,7 @@ import {
   calculateMoveRolls,
   completeMoveDamage,
   isDamageTakenOrStockpileMove,
+  isOneHitKnockOutMove,
   type MoveRolls,
 } from "./move-damage.js";
 
@@ -71,6 +72,8 @@ export function calculateAllMoveDamages(args: AllMovesCalcInput): DamageCalcResu
 }
 
 export function calculateMaxDamageMove(args: AllMovesCalcInput): DamageCalcResult | undefined {
-  const best = rankMovesByMaxDamage(args).at(0);
+  const ranked = rankMovesByMaxDamage(args);
+  // rankMovesByMaxDamage の中で外すと、技をすべて並べるツールの結果からも一撃必殺の技が消える。
+  const best = ranked.find(({ move }) => !isOneHitKnockOutMove(getMoves(move.id))) ?? ranked.at(0);
   return best === undefined ? undefined : completeMoveDamage(best).result;
 }

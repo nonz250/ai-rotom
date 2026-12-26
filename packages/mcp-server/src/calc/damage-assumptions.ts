@@ -24,3 +24,9 @@ export function describeDamageAssumptions(damageField: string): string {
 export const CANDIDATE_MOVES_DESCRIPTION =
   "moves を省略すると覚える攻撃技すべてを計算し、固定ダメージと一撃必殺の技は含めない。覚える技のデータがないポケモンは、moves を省略すると計算せずに、ダメージを与えられる技がないときと同じ形で返し、計算していないことを注意書きで知らせる。"
   + "変化技、受けたダメージやたくわえた回数で決まる技、ダメージを与えられない技は、moves に指定しても結果に含めない。受けたダメージやたくわえた回数で決まる技は、カウンター・ミラーコート・メタルバースト・ほうふく・はきだす。";
+
+/** `CANDIDATE_MOVES_DESCRIPTION` に含めないのは、一撃必殺の技を比較から外さず、技をすべて並べるツールも使うため。 */
+export const MAX_DAMAGE_MOVE_DESCRIPTION =
+  "一撃必殺の技（じわれ・つのドリル・ハサミギロチン・ぜったいれいど）は、moves に指定しても最大ダメージの技の比較から外す。"
+  + "ほかにダメージを与えられる技がない対面でだけ一撃必殺の技を返し、命中率を考えていないことを注意書きで知らせる。"
+  + "指定した一撃必殺の技の結果は、calculate_damage_all_moves で確認できる。calculate_damage_all_moves の値も命中率を考えていないが、注意書きは出ない。";

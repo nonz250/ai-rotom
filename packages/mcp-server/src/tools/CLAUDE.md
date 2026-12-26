@@ -26,7 +26,7 @@
 - 新しい計算機で 1 技のダメージと確定数を出すときは `calc/move-damage.ts` の `calculateMoveDamage` を使う。変化技や計算できない技のエラーと確定数の文面をツールごとに書くと、ツールによって結果がずれる
 - 攻撃するとフォルムが変わるポケモンは、`calculateMoveRolls` が計算機に渡す攻撃側だけを `attackingPokemonOf` で差し替える。`resolvePokemon` で差し替えると、受けるダメージと、結果に載せる名前や実数値まで変わる
 - 新しい計算機で全技を比べるときは `calc/all-moves-damage.ts` の `calculateAllMoveDamages` を使う。候補にする技と、結果から外す技をツールごとに決めると、ツールによって並ぶ技がずれる
-- 最大ダメージの技だけを返すツールは、`calc/all-moves-damage.ts` の `calculateMaxDamageMove` を使う。`calculateAllMoveDamages` を使うと、返さない技の確定数まで計算して CPU 時間が延びる
+- 最大ダメージの技だけを返すツールは、`calc/all-moves-damage.ts` の `calculateMaxDamageMove` を使う。`calculateAllMoveDamages` を使うと、返さない技の確定数まで計算して CPU 時間が延びる。`calculateMaxDamageMove` は一撃必殺の技を比較から外すので、説明に `MAX_DAMAGE_MOVE_DESCRIPTION` を足す
 - 新しい計算機でタイプ相性を出すときは `calc/type-matchup.ts` を使う。ツールごとに計算機のタイプ表を引くと、複合タイプの倍率の掛け方やタイプのない技の扱いがツールによってずれる
 - ポケモンの弱点と耐性を出すときは `calc/defensive-matchups.ts` を使い、説明に `describeDefensiveMatchups` の文を足す。ツールごとに書くと、省略された特性の扱いと弱点の基準がずれる
 - 攻撃側のタイプで取れる最大の倍率も `calc/defensive-matchups.ts` の `maxDefensiveTypeMultiplier` で出し、説明に `describeMaxDefensiveTypeMultiplier` の文を足す。`calc/type-matchup.ts` で出すと、防御側の特性が反映されず、ダメージ計算と食い違う
@@ -42,6 +42,7 @@
 
 - 成功は `withHint` で返す。末尾に次のツール呼び出しを促す文面を足すためで、エラーには付けない
 - ダメージを計算するツールは、`damageNotices` の結果を `withNotices` で返す。メガシンカ前の計算であることや、天候が入っていないことを知らせないと、AI が前提を誤解する。`attackers` には、ダメージを与える側として計算するポケモンだけを渡す
+- 最大ダメージの技だけを返すツールは、選んだ技の結果を `calc/damage-notices.ts` の `oneHitKnockOutNotices` に渡し、その注意書きも返す。命中率を考えていないことを知らせないと、AI が一撃必殺の技で必ず倒せると誤解する
 - 弱点か攻撃範囲を出すパーティの分析ツールは、`calc/damage-notices.ts` の `preMegaAnalysisNotices` の結果を `withNotices` で返す。メガシンカ前の姿で調べたことを知らせないと、AI がメガシンカ後の弱点や攻撃範囲と誤解する
 - 攻撃範囲を出すツールは、`calc/coverage-notices.ts` の注意書きを `withNotices` で返す。覚える技のデータがないポケモンがいることを知らせないと、AI がどのタイプにも抜群を取れないと誤解する
 - 覚える技からダメージ計算の候補や先制技を出すツールも、`calc/coverage-notices.ts` の注意書きを返す。覚える技のデータがないポケモンは、ダメージも先制技も空になるので、知らせないと AI がダメージを与えられないと誤解する

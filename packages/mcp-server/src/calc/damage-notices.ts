@@ -1,10 +1,11 @@
-import { getMega } from "@nonz250/pokemon-damage-calculator";
+import { getMega, getMoves } from "@nonz250/pokemon-damage-calculator";
 import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calculator";
-import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
-import { getAbilityEntry, getItemEntry, getPokemonEntry } from "../data-store.js";
-import { findItemId, resolvePokemonId } from "../name-resolvers.js";
+import type { ConditionsInput, DamageCalcResult, PokemonInput } from "@ai-rotom/shared";
+import { getAbilityEntry, getItemEntry, getMoveEntry, getPokemonEntry } from "../data-store.js";
+import { findItemId, resolveMoveId, resolvePokemonId } from "../name-resolvers.js";
 import { attackingFormIdOf, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
+import { isOneHitKnockOutMove } from "./move-damage.js";
 
 interface FieldChange {
   label: string;
@@ -128,4 +129,21 @@ export function damageNotices(
     }),
     ...context.attackers.flatMap((input) => attackingFormNotices(resolvePokemon(input))),
   ];
+}
+
+/**
+ * `damageNotices` に入れないのは、どの技が選ばれたかを入力だけでは決められず、
+ * 一撃必殺の技を比較から外さないツールにも注意書きが出てしまうため。
+ * @param results 最大ダメージの技だけを返すツールが、対面ごとに選んだ技の結果。
+ */
+export function oneHitKnockOutNotices(results: readonly DamageCalcResult[]): string[] {
+  return results.flatMap(({ attacker, move }) => {
+    const moveId = resolveMoveId(move);
+    if (!isOneHitKnockOutMove(getMoves(moveId))) return [];
+    const attackerNameJa = getPokemonEntry(resolvePokemonId(attacker)).nameJa;
+    return [
+      `${attackerNameJa}の${getMoveEntry(moveId).nameJa}は一撃必殺の技です。`
+        + "ダメージと確定数は技が当たる前提の値で、命中率を考えていません。命中率は get_move_info で確認できます。",
+    ];
+  });
 }
