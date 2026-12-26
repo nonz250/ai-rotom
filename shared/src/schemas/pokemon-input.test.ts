@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 import { MAX_MOVES_PER_MEMBER, MAX_NAME_LENGTH, MAX_PARTY_MEMBERS } from "./party";
 import {
   conditionsSchema,
@@ -19,6 +20,8 @@ describe.each([
   ["pokemonWithMovesSchema", pokemonWithMovesSchema],
   ["pokemonWithPriorityMovesSchema", pokemonWithPriorityMovesSchema],
   ["coveragePokemonSchema", coveragePokemonSchema],
+  ["pokemonSchema", pokemonSchema],
+  ["damagePokemonSchema", damagePokemonSchema],
 ])("%s.moves", (_label, schema) => {
   it("技を 4 個まで指定できる", () => {
     const moves = MOVE_NAMES.slice(0, MAX_MOVES_PER_MEMBER);
@@ -46,12 +49,22 @@ describe.each([
   });
 });
 
-describe("pokemonSchema", () => {
-  it("技構成を扱わないので moves を取り除く", () => {
-    const parsed = pokemonSchema.parse({ name: "ガブリアス", moves: ["じしん"] });
-    expect(parsed).not.toHaveProperty("moves");
+describe.each([
+  ["pokemonSchema", pokemonSchema],
+  ["damagePokemonSchema", damagePokemonSchema],
+])("%s の計算に使わない moves", (_label, schema) => {
+  it("保存したパーティのメンバーをそのまま渡せるように受け取る", () => {
+    const member = { name: "ガブリアス", moves: ["じしん"] };
+    expect(schema.parse(member)).toEqual(member);
   });
 
+  it("説明に、計算には使わないと書く", () => {
+    const { properties } = z.toJSONSchema(schema);
+    expect(properties?.moves).toMatchObject({ description: "技構成。このツールの計算には使わない。" });
+  });
+});
+
+describe("pokemonSchema", () => {
   it("ダメージを計算しないツールに反映されたと誤解させないよう、スロースタートの解除を取り除く", () => {
     const parsed = pokemonSchema.parse({ name: "レジギガス", slowStartEnded: true });
     expect(parsed).not.toHaveProperty("slowStartEnded");
@@ -62,13 +75,6 @@ describe("coveragePokemonSchema", () => {
   it("攻撃範囲のツールに反映されたと誤解させないよう、スロースタートの解除を取り除く", () => {
     const parsed = coveragePokemonSchema.parse({ name: "レジギガス", slowStartEnded: true });
     expect(parsed).not.toHaveProperty("slowStartEnded");
-  });
-});
-
-describe("damagePokemonSchema", () => {
-  it("技構成を扱わないので moves を取り除く", () => {
-    const parsed = damagePokemonSchema.parse({ name: "ガブリアス", moves: ["じしん"] });
-    expect(parsed).not.toHaveProperty("moves");
   });
 });
 

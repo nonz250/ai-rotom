@@ -101,6 +101,14 @@ const pokemonFields = {
     .describe("残り HP の実数値。省略時は満タン。最大 HP を超えるとエラーになる。"),
 };
 
+/**
+ * 技構成を計算に使わないポケモンの moves の入力スキーマ。
+ * 項目を外さないのは、保存したパーティのメンバーを、moves を除かずにそのまま渡せるようにするため。
+ */
+export const unusedMovesInputSchema = movesInputSchema
+  .optional()
+  .describe("技構成。このツールの計算には使わない。");
+
 /** ダメージの計算にだけ効く、対戦中のポケモンの状態。 */
 const damageStateFields = {
   slowStartEnded: z
@@ -113,9 +121,12 @@ const damageStateFields = {
 
 /**
  * ダメージも攻撃範囲も計算しない、技構成を使わないツール向けのポケモン入力スキーマ。
- * moves と、ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
+ * ダメージの計算にだけ効く状態を受け付けると、AI が指定を反映されたものと誤解するため、項目自体を持たない。
  */
-export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
+export const pokemonSchema: z.ZodType<PokemonInput> = z.object({
+  ...pokemonFields,
+  moves: unusedMovesInputSchema,
+});
 
 /**
  * ダメージを計算するツールで、技構成を使わないポケモンの入力スキーマ。
@@ -123,6 +134,7 @@ export const pokemonSchema: z.ZodType<PokemonInput> = z.object(pokemonFields);
 export const damagePokemonSchema: z.ZodType<PokemonInput> = z.object({
   ...pokemonFields,
   ...damageStateFields,
+  moves: unusedMovesInputSchema,
 });
 
 /**
