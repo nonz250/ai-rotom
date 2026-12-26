@@ -80,7 +80,7 @@ describe.each(SELECTED_MOVES_BY_TOOL)("$toolName が対面ごとに選ぶ技", (
   });
 });
 
-describe("calculate_damage_party_matchup が確定数を計算する技", () => {
+describe.each(SELECTED_MOVES_BY_TOOL)("$toolName が確定数を計算する技", ({ selectedMoves }) => {
   beforeEach(() => {
     vi.mocked(calculateKnockOutDamage).mockClear();
   });
@@ -90,22 +90,24 @@ describe("calculate_damage_party_matchup が確定数を計算する技", () => 
   }
 
   it("対面ごとに、選ばれた技だけになる", async () => {
-    await callTool(calculatePartyMatchup, {
+    const selected = await selectedMoves({
       myParty: [
         { name: "ガブリアス", ability: "さめはだ", moves: ["げきりん", "じしん", "ストーンエッジ"] },
       ],
       opponentParty: [{ name: "メタグロス" }, { name: "カイリュー" }],
     });
 
+    expect(selected).toEqual(["じしん", "げきりん"]);
     expect(knockOutMoveIds()).toEqual(["Earthquake", "Outrage"]);
   });
 
   it("ダメージを与えられる技がない対面では、1 つもない", async () => {
-    await callTool(calculatePartyMatchup, {
+    const selected = await selectedMoves({
       myParty: [{ name: "カビゴン", moves: ["すてみタックル"] }],
       opponentParty: [{ name: "ゲンガー" }],
     });
 
+    expect(selected).toEqual([null]);
     expect(knockOutMoveIds()).toEqual([]);
   });
 });
