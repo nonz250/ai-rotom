@@ -222,11 +222,17 @@ export interface MoveDamage {
   result: DamageCalcResult;
 }
 
-/**
- * 1 つの技のダメージと確定数を新しい計算機で計算する。
- * 当たる回数が変わる連続技は、最小の回数が当たる前提で出す。
- */
-export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
+export interface MoveRolls {
+  input: CalculateDamageInput;
+  attacker: ResolvedPokemon;
+  defender: ResolvedPokemon;
+  move: MoveEntry;
+  moveCategory: AttackCategory;
+  rolls: number[];
+  max: number;
+}
+
+export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
   const move = getMoveEntry(resolveMoveId(args.moveName));
   const attacker = resolvePokemon(args.attacker);
   const defender = resolvePokemon(args.defender);
@@ -248,22 +254,50 @@ export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
     isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
   };
   const rolls = calculateDamage(input);
+
+  return {
+    input,
+    attacker,
+    defender,
+    move,
+    moveCategory: move.category,
+    rolls,
+    max: Math.max(...rolls),
+  };
+}
+
+export function completeMoveDamage({
+  input,
+  attacker,
+  defender,
+  move,
+  moveCategory,
+  rolls,
+  max,
+}: MoveRolls): MoveDamage {
   const factors = calculateDamageFactors(input);
-  const maxDamage = Math.max(...rolls);
   const hp = defender.pokemon.currentHp ?? defender.pokemon.realStats.h;
   const { ohkoChance, nHitKo, koChance } = summarizeKnockOut(
     calculateKnockOutDamage(input),
     hp,
-    maxDamage,
+    max,
     !isDamageChangingOnRepeat(move),
   );
 
   return {
     input,
     defender,
-    moveCategory: factors === undefined ? move.category : ATTACK_CATEGORIES[factors.moveCategory],
+    moveCategory: factors === undefined ? moveCategory : ATTACK_CATEGORIES[factors.moveCategory],
     ohkoChance,
     nHitKo,
     result: buildResult(input, attacker, defender, move, factors, rolls, koChance),
   };
+}
+
+/**
+ * 1 つの技のダメージと確定数を新しい計算機で計算する。
+ * 当たる回数が変わる連続技は、最小の回数が当たる前提で出す。
+ */
+export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
+  return completeMoveDamage(calculateMoveRolls(args));
 }
