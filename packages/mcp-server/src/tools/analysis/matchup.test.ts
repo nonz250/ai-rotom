@@ -140,6 +140,23 @@ describe("analyze_matchup の素早さ", () => {
     expect(output.pokemon1Faster).toBe(true);
   });
 
+  it("同速なら pokemon1Faster は false で、2 匹の speed が同じ値になる", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "リザードン" },
+      pokemon2: { name: "リザードン" },
+    });
+
+    expect(output.pokemon1.speed).toBe(CHARIZARD_SPEED);
+    expect(output.pokemon2.speed).toBe(CHARIZARD_SPEED);
+    expect(output.pokemon1Faster).toBe(false);
+  });
+
+  it("ツールの説明に、同速の見分け方を書く", () => {
+    expect(captureDescription()).toContain(
+      "pokemon1Faster は pokemon1 のほうが速いときだけ true で、同速でも false になる。同速かどうかは、pokemon1 と pokemon2 の speed が同じ値かで確かめる。",
+    );
+  });
+
   it("ツールの説明に、素早さは天候やフィールドで働く特性なども含めて対戦中の補正を掛ける前の実数値で比べると書く", () => {
     expect(captureDescription()).toContain(
       "speed と pokemon1Faster は、持ち物・ランク・まひ・天候やフィールドで働く特性・スロースタートなど、対戦中に変わる補正を掛ける前の素早さの実数値で比べる。",
