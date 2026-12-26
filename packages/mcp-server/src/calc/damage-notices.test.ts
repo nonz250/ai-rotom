@@ -25,7 +25,7 @@ const SHIELD_FORME_NOTICE =
 
 const TORKOAL: PokemonInput = { name: "コータス", ability: "ひでり" };
 const TORKOAL_NOTICE =
-  "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions は、1 回の呼び出しで計算するすべての対面に掛かります。";
+  "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions.weather は、1 回の呼び出しで計算するすべての対面に掛かります。";
 const TORKOAL_UNSUPPORTED_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。ダブルでは conditions.battleFormat に doubles も指定します。";
 
@@ -199,7 +199,7 @@ const FIELD_CHANGES = [
 
 describe("damageNotices の天候とフィールドの注意書き", () => {
   it.each(FIELD_CHANGES)(
-    "$ability は conditions.$condition に $value を示し、指定すると知らせない",
+    "$ability は conditions.$condition に $value を示して掛かる範囲を伝え、指定すると知らせない",
     ({ ability, condition, value }) => {
       const input = { ...OPPONENT, ability };
 
@@ -208,6 +208,9 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
       expect(notices).toEqual([expect.stringContaining(`特性「${ability}」`)]);
       expect(notices).toEqual([
         expect.stringContaining(`conditions.${condition} に ${value} を指定`),
+      ]);
+      expect(notices).toEqual([
+        expect.stringContaining(`conditions.${condition} は、1 回の呼び出しで計算するすべての対面に掛かります。`),
       ]);
       expect(() => resolveConditions({ [condition]: value })).not.toThrow();
       expect(noticesOf([input], { [condition]: value })).toEqual([]);
@@ -222,14 +225,14 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
     expect(noticesOf([TORKOAL], conditions)).toEqual([TORKOAL_NOTICE]);
   });
 
-  it("違う天候に変えるポケモンが複数いると、どの文でも conditions がすべての対面に掛かることを知らせる", () => {
+  it("違う天候に変えるポケモンが複数いると、どの文でも conditions.weather がすべての対面に掛かることを知らせる", () => {
     const inputs = [TORKOAL, { name: "バンギラス", ability: "すなおこし" }];
 
     const notices = noticesOf(inputs);
 
     expect(notices).toEqual([TORKOAL_NOTICE, expect.stringContaining("weather に Sand を指定")]);
     expect(notices).toEqual(
-      inputs.map(() => expect.stringContaining("計算するすべての対面に掛かります。")),
+      inputs.map(() => expect.stringContaining("conditions.weather は、1 回の呼び出しで計算するすべての対面に掛かります。")),
     );
   });
 
