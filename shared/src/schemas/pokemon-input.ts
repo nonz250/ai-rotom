@@ -194,7 +194,7 @@ export const includeResidualDamageSchema = z
     "確定数に、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を含めるか。省略時は含めない。いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。ダメージの乱数は変わらない。",
   );
 
-export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
+export const fieldConditionFields = {
   weather: nameInputSchema.optional().describe("天候（Sun, Rain, Sand, Snow）"),
   terrain: nameInputSchema.optional().describe("フィールド（Electric, Grassy, Misty, Psychic）"),
   battleFormat: z
@@ -203,6 +203,10 @@ export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
     .describe(
       "対戦形式（シングル: singles / ダブル: doubles）。省略時は singles。doubles 指定時は全体攻撃技 (じしん/ねっぷう等) の威力が ×0.75 され、壁系の軽減率が約 0.667 倍に変わる。",
     ),
+};
+
+export const conditionsSchema: z.ZodType<ConditionsInput> = z.object({
+  ...fieldConditionFields,
   isReflect: z.boolean().optional().describe("リフレクター"),
   isLightScreen: z.boolean().optional().describe("ひかりのかべ"),
   isAuroraVeil: z.boolean().optional().describe("オーロラベール"),
