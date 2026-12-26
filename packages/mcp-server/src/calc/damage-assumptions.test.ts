@@ -14,6 +14,8 @@ const ONE_FAINTED_ALLY = 1;
 const DOUBLED = 2;
 const ONE_AND_A_HALF = 1.5;
 const TEN_PERCENT_UP = 1.1;
+const ONE_RANK_UP = 1;
+const ONE_RANK_DOWN = -1;
 
 const assumptions = describeDamageAssumptions("damage");
 
@@ -219,5 +221,75 @@ describe("へんげんじざいとリベロ", () => {
 
     expect(damageTo("へんげんじざい")).toEqual(damageTo("げきりゅう"));
     expect(assumptions).toContain("技を受けるときは元のタイプのままにする。");
+  });
+});
+
+describe("アクロバットの持ち物", () => {
+  const acrobaticsWith = (item?: string) =>
+    damageOf({ attacker: { ...GARCHOMP, item }, defender: HIPPOWDON, moveName: "アクロバット" });
+
+  it("item を省略すると、威力に関わらない持ち物を持つときよりダメージが大きい", () => {
+    expect(Math.min(...acrobaticsWith())).toBeGreaterThan(Math.max(...acrobaticsWith("オボンのみ")));
+  });
+
+  it("持ち物を使ったあとは item を省略するよう説明に書く", () => {
+    expect(assumptions).toContain(
+      "アクロバットは、item を省略すると持ち物なしとして威力を 2 倍にする。持ち物を使ったあとは item を省略し、持っている間は item を指定する。",
+    );
+  });
+});
+
+describe("フィールドで能力が上がるシード", () => {
+  const SEEDS = [
+    { item: "エレキシード", terrain: "Electric", stat: "def", moveName: "じしん" },
+    { item: "グラスシード", terrain: "Grassy", stat: "def", moveName: "アイアンヘッド" },
+    { item: "サイコシード", terrain: "Psychic", stat: "spd", moveName: "りゅうせいぐん" },
+    { item: "ミストシード", terrain: "Misty", stat: "spd", moveName: "ハイドロポンプ" },
+  ] as const;
+
+  it.each(SEEDS)(
+    "$itemは、対応するフィールドを指定すると $stat のランク +1 と同じ計算になり、boosts に足すと 2 回数える",
+    ({ item, terrain, stat, moveName }) => {
+      const damageTo = (defender: Partial<PokemonInput>) =>
+        damageOf({
+          attacker: GARCHOMP,
+          defender: { ...SNORLAX, ...defender },
+          moveName,
+          conditions: { terrain },
+        });
+      const boosts = { [stat]: ONE_RANK_UP };
+
+      expect(damageTo({ item })).toEqual(damageTo({ boosts }));
+      expect(Math.max(...damageTo({ item }))).toBeLessThan(Math.max(...damageTo({})));
+      expect(Math.max(...damageTo({ item, boosts }))).toBeLessThan(Math.max(...damageTo({ item })));
+    },
+  );
+
+  it.each(SEEDS)("$itemは、フィールドを指定しなければ能力を上げない", ({ item, moveName }) => {
+    const damageTo = (defender: PokemonInput) =>
+      damageOf({ attacker: GARCHOMP, defender, moveName });
+
+    expect(damageTo({ ...SNORLAX, item })).toEqual(damageTo(SNORLAX));
+  });
+
+  it("特性があまのじゃくなら、ランクが 1 段階下がった計算になる", () => {
+    const damageTo = (defender: Partial<PokemonInput>) =>
+      damageOf({
+        attacker: GARCHOMP,
+        defender: { name: "カラマネロ", ability: "あまのじゃく", ...defender },
+        moveName: "じしん",
+        conditions: { terrain: "Electric" },
+      });
+
+    expect(damageTo({ item: "エレキシード" })).toEqual(damageTo({ boosts: { def: ONE_RANK_DOWN } }));
+    expect(assumptions).toContain("ランクは 1 段階上がり、特性があまのじゃくなら 1 段階下がる。");
+  });
+
+  it("boosts に足さないことと、使ったあとの指定の仕方を説明に書く", () => {
+    for (const { item } of SEEDS) {
+      expect(assumptions).toContain(item);
+    }
+    expect(assumptions).toContain("自動で計算に入れるので、boosts に足さない。");
+    expect(assumptions).toContain("使ったあとを計算するなら item を省略して boosts で指定する。");
   });
 });
