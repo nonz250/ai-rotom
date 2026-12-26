@@ -17,6 +17,7 @@ import {
 } from "../../calc/defensive-matchups.js";
 import type { DefensiveMatchups } from "../../calc/defensive-matchups.js";
 import { typeEffectiveness } from "../../calc/type-matchup.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { EFFECTIVE_THRESHOLD } from "./party-coverage.js";
 
@@ -27,13 +28,13 @@ const TOOL_DESCRIPTION =
   + "uncoveredTypes は各メンバーのタイプだけで判定し、特性を反映しない。"
   + "ポケモンチャンピオンズ対応。";
 
-const partyAnalysisInputSchema = {
+const partyAnalysisInputSchema = toolInput({
   party: z
     .array(pokemonSchema)
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("パーティメンバー"),
-};
+});
 
 interface MemberAnalysis extends DefensiveMatchups {
   name: string;

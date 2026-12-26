@@ -365,6 +365,8 @@ function fullBuild(name: string, ability: string): Record<string, unknown> {
   };
 }
 
+const TOO_MANY_ELEMENTS_ERROR = `more than the maximum of ${MAX_TOOL_INPUT_ELEMENTS} elements`;
+
 function paddedTypeInfoArgs(elementCount: number): Record<string, unknown> {
   const args: Record<string, unknown> = { type: "ほのお", padding: [] };
   args.padding = Array.from({ length: elementCount - Object.keys(args).length }, () => 0);
@@ -384,15 +386,16 @@ describe("createCoreServer の引数の要素数", () => {
     expect(outcome.isError).toBe(false);
   });
 
-  it("要素数が上限ちょうどの引数は受け付ける", async () => {
+  it("要素数が上限ちょうどの引数は、要素数のエラーにしない", async () => {
     const outcome = await callTool("get_type_info", paddedTypeInfoArgs(MAX_TOOL_INPUT_ELEMENTS));
-    expect(outcome.isError).toBe(false);
+    expect(outcome.text).toContain("padding という項目はありません。");
+    expect(outcome.text).not.toContain(TOO_MANY_ELEMENTS_ERROR);
   });
 
   it("要素数が上限を超える引数は拒否する", async () => {
     const outcome = await callTool("get_type_info", paddedTypeInfoArgs(MAX_TOOL_INPUT_ELEMENTS + 1));
     expect(outcome.isError).toBe(true);
-    expect(outcome.text).toContain(`more than the maximum of ${MAX_TOOL_INPUT_ELEMENTS} elements`);
+    expect(outcome.text).toContain(TOO_MANY_ELEMENTS_ERROR);
   });
 });
 
@@ -772,7 +775,7 @@ describe("analyze_matchup の壁と急所の入力", () => {
 
     expect(isError).toBe(true);
     expect(text).toContain(INPUT_VALIDATION_ERROR);
-    expect(text).toContain("isTailwind");
+    expect(text).toContain("isTailwind という項目はありません。使える項目は");
   });
 
   it.each(
@@ -815,5 +818,143 @@ describe("analyze_matchup の壁と急所の入力", () => {
     });
 
     expect(JSON.parse(outcome.text).maxPercent).toBe(expected);
+  });
+});
+
+const EARTHQUAKE = { attacker: ATTACKER, defender: DEFENDER, moveName: "じしん" };
+const ONE_ON_ONE_PARTIES = { myParty: [ATTACKER], opponentParty: [DEFENDER] };
+
+const UNKNOWN_KEY_ARGUMENTS: [string, string, Record<string, unknown>, string][] = [
+  [
+    "引数の直下の battleFormat",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, battleFormat: "doubles" },
+    "battleFormat という項目はありません。battleFormat は conditions の中に書いてください。使える項目は attacker、defender、moveName、conditions、turnOrder です。",
+  ],
+  [
+    "引数の直下の weather",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, weather: "Sun" },
+    "weather という項目はありません。weather は conditions の中に書いてください。",
+  ],
+  [
+    "attacker の weather",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, attacker: { ...ATTACKER, weather: "Sun" } },
+    "weather という項目はありません。weather は conditions の中に書いてください。",
+  ],
+  [
+    "attacker の sp",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, attacker: { ...ATTACKER, sp: { atk: MAX_STAT_POINT_PER_STAT } } },
+    "sp という項目はありません。使える項目は name、",
+  ],
+  [
+    "attacker の hp",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, attacker: { ...ATTACKER, hp: MAX_STAT_POINT_PER_STAT } },
+    "hp という項目はありません。使える項目は name、",
+  ],
+  [
+    "evs の attack",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, attacker: { ...ATTACKER, evs: { attack: MAX_STAT_POINT_PER_STAT } } },
+    "attack という項目はありません。使える項目は hp、atk、def、spa、spd、spe です。 at attacker.evs",
+  ],
+  [
+    "boosts の defense",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, defender: { ...DEFENDER, boosts: { defense: 1 } } },
+    "defense という項目はありません。使える項目は atk、def、spa、spd、spe です。 at defender.boosts",
+  ],
+  [
+    "conditions の isHelpingHand",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, conditions: { isHelpingHand: true } },
+    "isHelpingHand という項目はありません。使える項目は weather、",
+  ],
+  [
+    "引数の直下の moves",
+    "calculate_damage_party_matchup",
+    { ...ONE_ON_ONE_PARTIES, moves: { ガブリアス: ["じしん"] } },
+    "moves という項目はありません。moves は myParty[] の中に書いてください。使える項目は myParty、opponentParty、conditions、turnOrder です。",
+  ],
+  [
+    "引数の直下の moves",
+    "calculate_damage_all_moves",
+    { attacker: ATTACKER, defender: DEFENDER, moves: ["じしん"] },
+    "moves という項目はありません。moves は attacker の中に書いてください。",
+  ],
+  [
+    "conditions",
+    "analyze_selection",
+    { ...ONE_ON_ONE_PARTIES, battleFormat: "singles", conditions: { battleFormat: "doubles" } },
+    "conditions という項目はありません。conditions の中の battleFormat は引数の直下に書いてください。使える項目は myParty、opponentParty、battleFormat、includeResidualDamage、turnOrder、moves です。",
+  ],
+  ["pokemon", "get_pokemon_info", { name: "ガブリアス", pokemon: "カビゴン" }, "pokemon という項目はありません。使える項目は name です。"],
+  ["minStat の speed", "search_pokemon", { minStat: { speed: 1 } }, "speed という項目はありません。"],
+  ["range の minimum", "list_speed_tiers", { range: { minimum: 1 } }, "minimum という項目はありません。"],
+  [
+    "labels の a",
+    "compare_parties",
+    { partyA: [ATTACKER], partyB: [DEFENDER], labels: { a: "自分" } },
+    "a という項目はありません。使える項目は partyA、partyB です。 at labels",
+  ],
+  [
+    "turnOrder の laterPokemon",
+    "calculate_damage_single",
+    { ...EARTHQUAKE, turnOrder: { laterPokemon: "pokemon1" } },
+    "laterPokemon という項目はありません。使える項目は isAttackerMovingAfterDefender、isAttackerMovingLast です。 at turnOrder",
+  ],
+];
+
+describe("createCoreServer の知らない項目", () => {
+  it.each(UNKNOWN_KEY_ARGUMENTS)("%s を %s に渡すと、直し方を伝えるエラーにする", async (_label, tool, args, message) => {
+    const outcome = await callTool(tool, args);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+    expect(outcome.text).toContain(message);
+  });
+
+  it("calculate_damage_single の引数の直下に moves を書いても、計算に使わない場所を案内しない", async () => {
+    const outcome = await callTool("calculate_damage_single", { ...EARTHQUAKE, moves: ["じしん"] });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("moves という項目はありません。使える項目は");
+  });
+
+  it("analyze_selection は、引数の直下の battleFormat、includeResidualDamage、moves を受け取る", async () => {
+    const outcome = await callTool("analyze_selection", {
+      ...ONE_ON_ONE_PARTIES,
+      battleFormat: "doubles",
+      includeResidualDamage: true,
+      moves: { ガブリアス: ["じしん"] },
+    });
+
+    expect(outcome.isError).toBe(false);
+  });
+});
+
+describe("createCoreServer の boosts", () => {
+  it.each([1, 0, -1])("hp に %i を渡すと、evs に書くとは案内せずにエラーにする", async (hp) => {
+    const outcome = await callTool("calculate_damage_single", {
+      ...EARTHQUAKE,
+      defender: { ...DEFENDER, boosts: { hp } },
+    });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(
+      "hp という項目はありません。使える項目は atk、def、spa、spd、spe です。 at defender.boosts",
+    );
+  });
+
+  it.each(["atk", "def", "spa", "spd", "spe"])("%s は受け取る", async (stat) => {
+    const outcome = await callTool("calculate_damage_single", {
+      ...EARTHQUAKE,
+      defender: { ...DEFENDER, boosts: { [stat]: 1 } },
+    });
+
+    expect(outcome.isError).toBe(false);
   });
 });

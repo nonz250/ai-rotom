@@ -9,6 +9,7 @@ import {
   type BaseStats,
   type PokemonEntry,
 } from "../../data-store.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint, withNotices } from "../../tool-response-hint.js";
 
 const DEFAULT_SEARCH_LIMIT = 20;
@@ -71,11 +72,11 @@ function truncationNotices(total: number, returned: number): string[] {
   ];
 }
 
-const pokemonInfoInputSchema = {
+const pokemonInfoInputSchema = toolInput({
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
-};
+});
 
-const searchPokemonInputSchema = {
+const searchPokemonInputSchema = toolInput({
   type: nameInputSchema
     .optional()
     .describe("タイプで絞り込み（例: 'ほのお'、'Fire'）"),
@@ -94,7 +95,7 @@ const searchPokemonInputSchema = {
     .number()
     .optional()
     .describe(`返す件数（デフォルト: ${DEFAULT_SEARCH_LIMIT}）`),
-};
+});
 
 export function registerPokemonInfoTools(server: McpServer): void {
   // ツール1: get_pokemon_info

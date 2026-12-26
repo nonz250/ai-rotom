@@ -2,15 +2,16 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { nameInputSchema } from "@ai-rotom/shared";
 import { getNatureEntry } from "../../data-store.js";
 import { resolveNatureId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_nature_info";
 const TOOL_DESCRIPTION =
   "ポケモンの性格の詳細情報（上昇ステ・下降ステ）を取得する。育成方針の検討や性格選びに使用する。plus/minus が null の性格は無補正。ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   name: nameInputSchema.describe("性格名（日本語 or 英語、例: 'ひかえめ'、'Modest'）"),
-};
+});
 
 /**
  * get_nature_info ツールの出力形式。

@@ -4,15 +4,16 @@ import { nameInputSchema } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
 import { championsPokemon, getMoveEntry } from "../../data-store.js";
 import { resolveMoveId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "search_pokemon_by_move";
 const TOOL_DESCRIPTION =
   "特定の技を覚えるポケモンを逆引き検索する。ステルスロックなど特定の技を覚えさせたい場合の候補ポケモン探しに使用する。ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
-};
+});
 
 export interface MoveSearchResultMove {
   id: string;

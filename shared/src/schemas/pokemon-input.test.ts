@@ -154,10 +154,6 @@ describe("turnOrderSchema", () => {
     expect(turnOrderSchema.parse({ isAttackerMovingLast: true })).toEqual({ isAttackerMovingLast: true });
   });
 
-  it("analyze_matchup の形の laterPokemon を、黙って取り除かずに拒否する", () => {
-    expect(turnOrderSchema.safeParse({ laterPokemon: "pokemon1" }).success).toBe(false);
-  });
-
   it.each(["isAttackerMovingAfterDefender", "isAttackerMovingLast"])("%s が真偽値でなければ拒否する", (field) => {
     expect(turnOrderSchema.safeParse({ [field]: "true" }).success).toBe(false);
   });

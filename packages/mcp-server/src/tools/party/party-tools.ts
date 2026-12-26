@@ -17,6 +17,7 @@ import {
   resolvePartiesFilePath,
   savePartiesFile,
 } from "../../party-store.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, toTextResponse } from "../../tool-response-hint.js";
 
 const SAVE_TOOL_NAME = "save_party";
@@ -93,7 +94,7 @@ const partyNameField = z
     message: `パーティ名は ${MAX_PARTY_NAME_LENGTH} 文字以下で指定してください。`,
   });
 
-const saveInputSchema = {
+const saveInputSchema = toolInput({
   name: partyNameField.describe("パーティの識別子 (同名は上書き)。"),
   memo: z
     .string()
@@ -111,17 +112,17 @@ const saveInputSchema = {
       message: `パーティには ${MAX_PARTY_MEMBERS} 匹までしか含められません。`,
     })
     .describe("1〜6 匹のメンバー。"),
-};
+});
 
-const loadInputSchema = {
+const loadInputSchema = toolInput({
   name: partyNameField.describe("取得するパーティ名。"),
-};
+});
 
-const deleteInputSchema = {
+const deleteInputSchema = toolInput({
   name: partyNameField.describe("削除するパーティ名。"),
-};
+});
 
-const listInputSchema = {};
+const listInputSchema = toolInput({});
 
 interface SaveInput {
   name: string;

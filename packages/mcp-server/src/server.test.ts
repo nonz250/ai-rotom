@@ -99,6 +99,48 @@ describe.each([
   });
 });
 
+interface JsonSchemaNode {
+  properties?: unknown;
+  additionalProperties?: unknown;
+}
+
+function objectSchemasIn(node: unknown): JsonSchemaNode[] {
+  if (typeof node !== "object" || node === null) return [];
+  const nested = Object.values(node).flatMap(objectSchemasIn);
+  const isObjectSchema = "properties" in node && (node as { type?: unknown }).type === "object";
+  return isObjectSchema ? [node, ...nested] : nested;
+}
+
+describe("createServer の知らない項目", () => {
+  it("どのツールの入力スキーマも、引数の直下と入れ子の中で知らない項目を受け取らないと示す", async () => {
+    const { tools } = await withClient(createServer(), (client) => client.listTools());
+    const schemas = tools.flatMap(({ name, inputSchema }) =>
+      objectSchemasIn(inputSchema).map((schema) => ({ name, schema })),
+    );
+
+    expect(schemas.length).toBeGreaterThan(tools.length);
+    expect(schemas.filter(({ schema }) => schema.additionalProperties !== false)).toEqual([]);
+  });
+
+  it("どのツールも、引数の直下の知らない項目をエラーにする", async () => {
+    const outcomes = await withClient(createServer(), async (client) => {
+      const { tools } = await client.listTools();
+      return Promise.all(
+        tools.map(async ({ name }) => {
+          const result = await client.callTool({ name, arguments: { unknownKey: 1 } });
+          const [first] = result.content as { text: string }[];
+          return { name, isError: result.isError, text: first!.text };
+        }),
+      );
+    });
+
+    expect(outcomes.length).toBeGreaterThan(0);
+    expect(
+      outcomes.filter(({ isError, text }) => isError !== true || !text.includes("unknownKey という項目はありません。")),
+    ).toEqual([]);
+  });
+});
+
 describe("createServer", () => {
   it("共通のツールに加えてパーティ保存系のツールを登録する", async () => {
     const coreNames = await listToolNames(createCoreServer(CORE_INSTRUCTIONS));

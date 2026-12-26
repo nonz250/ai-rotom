@@ -19,6 +19,7 @@ import {
   defensiveMatchups,
   describeDefensiveMatchups,
 } from "../../calc/defensive-matchups.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 
 /** Status 技の category 値 */
@@ -33,12 +34,12 @@ const TOOL_DESCRIPTION =
   + "ability の指定は defenses だけに反映し、実数値などのほかの項目は変えない。"
   + "ポケモンチャンピオンズ対応。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
   ability: nameInputSchema
     .optional()
     .describe("弱点と耐性の判定に使う特性名（日本語 or 英語）"),
-};
+});
 
 interface BasicProfile {
   id: string;

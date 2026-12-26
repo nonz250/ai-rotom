@@ -3,15 +3,16 @@ import { nameInputSchema } from "@ai-rotom/shared";
 import { typeEffectiveness } from "../../calc/type-matchup.js";
 import { championsTypes, getTypeEntry } from "../../data-store.js";
 import { resolveTypeId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 
 const TOOL_NAME = "get_type_info";
 const TOOL_DESCRIPTION =
   "ポケモンのタイプの相性情報（攻撃時・防御時の倍率）を取得する。対戦でタイプ相性を確認したいときに使用する。ポケモンチャンピオンズ対応。倍率はタイプだけで決まる値で、特性・持ち物・技の仕様は見ない。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   type: nameInputSchema.describe("タイプ名（日本語 or 英語、例: 'ほのお'、'Fire'）"),
-};
+});
 
 /**
  * タイプ名と倍率のペア。

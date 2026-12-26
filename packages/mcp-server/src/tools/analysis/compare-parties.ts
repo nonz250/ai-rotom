@@ -17,6 +17,7 @@ import {
   getPokemonEntry,
   type PokemonEntry,
 } from "../../data-store.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import { resolvePokemon } from "../../calc/damage-input.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
@@ -69,7 +70,7 @@ const labelsSchema = z
   .optional()
   .describe("表示用ラベル (例: { partyA: '現行', partyB: '改修案' })");
 
-const inputSchema = {
+const inputSchema = toolInput({
   partyA: z
     .array(coveragePokemonSchema)
     .min(MIN_PARTY_MEMBERS)
@@ -81,7 +82,7 @@ const inputSchema = {
     .max(MAX_PARTY_MEMBERS)
     .describe("比較対象のパーティ B"),
   labels: labelsSchema,
-};
+});
 
 interface MemberRef {
   /** 英語名 (ポケモンデータの正規名) */

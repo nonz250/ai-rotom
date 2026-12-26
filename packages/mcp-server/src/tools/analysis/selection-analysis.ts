@@ -40,6 +40,7 @@ import {
   describeMaxDefensiveTypeMultiplier,
   maxDefensiveTypeMultiplier,
 } from "../../calc/defensive-matchups.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 import {
   assertMovesSpecified,
@@ -64,7 +65,7 @@ const TOOL_DESCRIPTION =
 
 const battleFormatValues = ["singles", "doubles"] as const;
 
-const inputSchema = {
+const inputSchema = toolInput({
   myParty: z
     .array(pokemonWithMovesSchema)
     .min(MIN_PARTY_MEMBERS)
@@ -92,7 +93,7 @@ const inputSchema = {
       + "指定がなければ myParty 各メンバーの moves、それもなければ習得技すべてで計算する。"
       + "相手の技はここではなく opponentParty の各メンバーの moves に書く。",
     ),
-};
+});
 
 interface PokemonProfile {
   name: string;

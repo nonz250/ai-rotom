@@ -13,6 +13,7 @@ import { describeDamageAssumptions } from "../../calc/damage-assumptions.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withNotices } from "../../tool-response-hint.js";
 
 const ONE_USE = 1;
@@ -50,13 +51,13 @@ const TOOL_DESCRIPTION =
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は 1 つ目の特性・持ち物なし扱い）。"
   + describeDamageAssumptions("damage・nHitKo・ohkoChance ");
 
-const inputSchema = {
+const inputSchema = toolInput({
   attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
-};
+});
 
 interface DamageInfo {
   min: number;

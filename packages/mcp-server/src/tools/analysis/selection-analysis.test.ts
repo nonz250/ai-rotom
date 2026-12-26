@@ -31,10 +31,10 @@ function captureTool(): CapturedTool {
   const mockServer = {
     registerTool: (
       _name: string,
-      { description, inputSchema: schema }: { description: string; inputSchema: CapturedTool["schema"] },
+      { description, inputSchema }: { description: string; inputSchema: { shape: CapturedTool["schema"] } },
       handler: ToolHandler,
     ) => {
-      captured = { handler, description, schema };
+      captured = { handler, description, schema: inputSchema.shape };
       return {} as never;
     },
   } as unknown as McpServer;

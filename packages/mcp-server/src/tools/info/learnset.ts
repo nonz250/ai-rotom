@@ -3,6 +3,7 @@ import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { nameInputSchema } from "@ai-rotom/shared";
 import { getMoveEntry, getPokemonEntry } from "../../data-store.js";
 import { resolvePokemonId } from "../../name-resolvers.js";
+import { toolInput } from "../../tool-input.js";
 import { toErrorResponse, withHint } from "../../tool-response-hint.js";
 import { UserFacingError } from "@ai-rotom/shared";
 
@@ -13,9 +14,9 @@ const TOOL_DESCRIPTION =
   + "（チャンピオンズ固有の技プール変更=没収技等が反映される）。"
   + "パーティ構築や技構成の検討に使用する。";
 
-const inputSchema = {
+const inputSchema = toolInput({
   name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
-};
+});
 
 /**
  * get_learnset ツールの出力形式。
