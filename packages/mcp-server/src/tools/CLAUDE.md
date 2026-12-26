@@ -16,6 +16,7 @@
 - 引数全体の要素数は `core-server.ts` の `MAX_TOOL_INPUT_ELEMENTS` で SDK が先に打ち切る。これより大きな正当な入力を持つツールを足すなら、値を見直す
 - ダメージの計算にだけ効くポケモンの状態は `damagePokemonSchema`、`pokemonWithMovesSchema`、`pokemonWithPriorityMovesSchema` で受け、ダメージを計算しないツールの `pokemonSchema` に足さない。受け付けると、指定が結果に反映されたと AI が誤解する
 - 行動順は `turnOrder` の入力でだけ決め、素早さから決めない。ツールの素早さは対戦中の補正を掛ける前の実数値なので、実際の行動順と合わないことがある
+- 双方向のダメージを計算するツールは、壁や急所のように片方の攻撃だけに関わる条件を `conditionsSchema` で受けず、どちらのポケモンかを指定させる。そのまま受けると、両方の攻撃に掛かる
 - 相手の技を先制技の一覧にだけ使うツールは、相手のポケモンを `pokemonWithPriorityMovesSchema` で受ける。`pokemonWithMovesSchema` で受けると、相手から受けるダメージも計算されると AI が誤解する
 - 攻撃範囲を調べるツールのポケモンは、技の指定だけを足した `coveragePokemonSchema` で受ける。`pokemonWithMovesSchema` で受けると、攻撃範囲に関わらない状態の指定まで反映されたと AI が誤解する
 - 技構成を省略すると習得技すべてを計算するツールは、`MovesRequirement` を受けて `assertMovesSpecified` を呼ぶ。リモート版では moves が必須になる
