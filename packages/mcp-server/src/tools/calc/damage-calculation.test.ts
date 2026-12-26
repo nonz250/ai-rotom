@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { MAX_STAT_POINT_PER_STAT, MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { assumesRepeatedFirstUseDamage, getMoves } from "@nonz250/pokemon-damage-calculator";
+import { championsMoves } from "../../data-store";
 import { registerDamageCalculationTools } from "./damage-calculation";
 
 type ToolHandler = (args: unknown) => Promise<{
@@ -237,6 +239,23 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
     expect([output.min, output.max]).toEqual([43, 52]);
     expect(output.koChance).toBe("確定 4 発");
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、確定数を 1 回目のダメージの繰り返しで数える技を、過不足なく挙げる", (name) => {
+    // 1 発で倒せないときは確定数を出さない技なので、繰り返しで数える技には挙げない。
+    const MOVES_WITHOUT_REPEATED_COUNT = ["いかりのまえば", "がむしゃら", "にぎりつぶす", "ハードプレス"];
+    const premise = captureDescriptions()
+      .get(name)!
+      .split("。")
+      .find((sentence) => sentence.endsWith("の確定数は、1 回目のダメージが 2 回目以降も続くものとして数える"));
+    const listedMoves = [...premise!.matchAll(/（(.+?)）/g)].flatMap((match) => match[1]!.split("・"));
+
+    const expectedMoves = championsMoves
+      .filter(({ id }) => assumesRepeatedFirstUseDamage(getMoves(id)!))
+      .map(({ nameJa }) => nameJa)
+      .filter((nameJa) => !MOVES_WITHOUT_REPEATED_COUNT.includes(nameJa));
+
+    expect(listedMoves.sort()).toEqual(expectedMoves.sort());
   });
 
   describe("ためるときに特攻が上がる技", () => {
