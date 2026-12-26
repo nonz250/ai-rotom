@@ -45,6 +45,22 @@ describe("連続技の当たる回数の指定", () => {
     );
   });
 
+  it("おやこあいの 2 発目は回数に数えず、1 回を指定しても 2 発目を足して計算する", () => {
+    const parentalBond: DamageCalcInput = {
+      ...EARTHQUAKE,
+      attacker: { name: "メガガルーラ", ability: "おやこあい" },
+    };
+    const withoutSecondStrike: DamageCalcInput = {
+      ...EARTHQUAKE,
+      attacker: { name: "メガガルーラ", ability: "きもったま" },
+    };
+
+    const oneHit = calculateMoveDamage({ ...parentalBond, hits: SINGLE_HIT }).result;
+
+    expect(oneHit).toEqual(calculateMoveDamage(parentalBond).result);
+    expect(oneHit.min).toBeGreaterThan(calculateMoveDamage({ ...withoutSecondStrike, hits: SINGLE_HIT }).result.max);
+  });
+
   it("スキルリンクのポケモンは、最大より少ない回数を指定しても最大の 5 回で計算する", () => {
     const rockBlast: DamageCalcInput = {
       attacker: { name: "ドデカバシ", ability: "スキルリンク" },
@@ -77,6 +93,12 @@ describe("連続技の当たる回数の指定", () => {
       accepted: String(TRIPLE_AXEL_HITS),
     },
     { label: "連続技でない技", input: EARTHQUAKE, hits: SINGLE_HIT + 1, accepted: String(SINGLE_HIT) },
+    {
+      label: "おやこあいで 2 発当たる技",
+      input: { ...EARTHQUAKE, attacker: { name: "メガガルーラ", ability: "おやこあい" } },
+      hits: SINGLE_HIT + 1,
+      accepted: String(SINGLE_HIT),
+    },
     {
       label: "相手に効かない連続技",
       input: { ...SCALE_SHOT, defender: { name: "ニンフィア" } },

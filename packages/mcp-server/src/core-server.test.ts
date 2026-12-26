@@ -1090,6 +1090,19 @@ describe("createCoreServer の連続技の当たる回数", () => {
     expect(names.toSorted()).toEqual(TOOLS_WITH_HITS.toSorted());
   });
 
+  it.each(TOOLS_WITH_HITS)("%s の hits の説明に、おやこあいの 2 発目を回数に数えないと書く", async (toolName) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find(({ name }) => name === toolName);
+
+    expect(tool?.inputSchema.properties).toMatchObject({
+      hits: {
+        description: expect.stringContaining(
+          "おやこあいの 2 発目は回数に数えないので、1 を指定しても 2 発目を足して計算する。",
+        ),
+      },
+    });
+  });
+
   it.each(TOOLS_WITH_HITS)("%s は指定できる回数を計算に渡し、結果を返す", async (tool) => {
     const outcome = await callTool(tool, { ...SCALE_SHOT, hits: SCALE_SHOT_MAX_HITS });
 
