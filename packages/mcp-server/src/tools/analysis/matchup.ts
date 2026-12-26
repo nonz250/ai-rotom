@@ -3,12 +3,14 @@ import { z } from "zod";
 import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
 import {
   compareSpeed,
-  conditionsSchema,
   extractPriorityMoves,
+  fieldConditionFields,
+  includeResidualDamageSchema,
   pokemonWithMovesSchema,
   summarizeMoveDamages,
 } from "@ai-rotom/shared";
 import type {
+  ConditionsInput,
   TurnOrderInput,
   MoveDamageSummary,
   MoveInfoForPriority,
@@ -44,6 +46,7 @@ const TOOL_DESCRIPTION =
   + "PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。PriorityMoves にあって Attacks に無い攻撃技はその対面でダメージを与えられず、先制技として防がれる場合のほかに、タイプ相性などで効かない場合もある。"
   + "変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
   + "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。"
+  + "壁は conditions の reflectSides・lightScreenSides・auroraVeilSides に張っている側を指定し、その側が受ける技だけを弱める。急所は criticalHitAttackers に当てる側を指定し、その側の技だけを急所で計算する。両方なら 2 匹とも書く。"
   + describeMaxDefensiveTypeMultiplier("typeSummary")
   + CANDIDATE_MOVES_DESCRIPTION
   + describeDamageAssumptions("ダメージ割合");
@@ -68,10 +71,69 @@ const matchupTurnOrderSchema = z
 
 type MatchupTurnOrderInput = z.infer<typeof matchupTurnOrderSchema>;
 
+const LEGACY_CONDITION_REPLACEMENTS = [
+  { legacy: "isReflect", replacement: "reflectSides にリフレクターを張っている側" },
+  { legacy: "isLightScreen", replacement: "lightScreenSides にひかりのかべを張っている側" },
+  { legacy: "isAuroraVeil", replacement: "auroraVeilSides にオーロラベールを張っている側" },
+  { legacy: "isCriticalHit", replacement: "criticalHitAttackers に攻撃を急所に当てる側" },
+] as const;
+
+function legacyConditionsMessage(unknownKeys: readonly string[]): string | undefined {
+  const replacements = LEGACY_CONDITION_REPLACEMENTS.filter(({ legacy }) =>
+    unknownKeys.includes(legacy),
+  );
+  if (replacements.length === 0) return undefined;
+  return (
+    `${TOOL_NAME} の conditions では ${unknownKeys.join("、")} を使えません。壁と急所は、どちらのポケモンかを指定します。`
+    + replacements
+      .map(
+        ({ legacy, replacement }) =>
+          `${legacy} の代わりに、${replacement}を ["pokemon1"] のような配列で指定してください。`,
+      )
+      .join("")
+    + '両方なら ["pokemon1", "pokemon2"] と書きます。壁や急所がないなら、項目を書かずに省略してください。'
+  );
+}
+
+const matchupSidesSchema = z
+  .array(z.enum(MATCHUP_POKEMON_KEYS))
+  .max(MATCHUP_POKEMON_KEYS.length)
+  .optional();
+
+// 共通の conditionsSchema を使わないのは、壁と急所が両方の攻撃に掛かるため。
+const matchupConditionsSchema = z.strictObject(
+  {
+    ...fieldConditionFields,
+    reflectSides: matchupSidesSchema.describe(
+      "リフレクターを張っている側。指定したポケモンが受ける物理技だけを弱める。省略時はどちらも張っていない。",
+    ),
+    lightScreenSides: matchupSidesSchema.describe(
+      "ひかりのかべを張っている側。指定したポケモンが受ける特殊技だけを弱める。省略時はどちらも張っていない。",
+    ),
+    auroraVeilSides: matchupSidesSchema.describe(
+      "オーロラベールを張っている側。指定したポケモンが受ける物理技と特殊技の両方を弱める。省略時はどちらも張っていない。",
+    ),
+    criticalHitAttackers: matchupSidesSchema.describe(
+      "攻撃を急所に当てるポケモン。指定したポケモンの技だけを急所で計算する。必ず急所に当たる技は、指定しなくても急所で計算する。",
+    ),
+    includeResidualDamage: includeResidualDamageSchema,
+  },
+  {
+    error: (issue) =>
+      issue.code === "unrecognized_keys" ? legacyConditionsMessage(issue.keys) : undefined,
+  },
+);
+
+type MatchupConditionsInput = z.infer<typeof matchupConditionsSchema>;
+
 const matchupInputSchema = {
   pokemon1: pokemonWithMovesSchema.describe("ポケモン1"),
   pokemon2: pokemonWithMovesSchema.describe("ポケモン2"),
-  conditions: conditionsSchema.optional().describe("バトル条件"),
+  conditions: matchupConditionsSchema
+    .optional()
+    .describe(
+      "バトル条件。天候・フィールド・対戦形式・includeResidualDamage は両方の攻撃に掛かる。壁と急所は、どちらのポケモンかを指定する。",
+    ),
   turnOrder: matchupTurnOrderSchema
     .optional()
     .describe("行動順。省略すると、双方とも先に動く前提で出す。"),
@@ -86,6 +148,28 @@ function turnOrderOf(
   return {
     isAttackerMovingAfterDefender: isLater,
     isAttackerMovingLast: isLater && turnOrder.isLaterPokemonMovingLast === true,
+  };
+}
+
+function conditionsOf(
+  attacker: MatchupPokemonKey,
+  conditions: MatchupConditionsInput | undefined,
+): ConditionsInput | undefined {
+  if (conditions === undefined) return undefined;
+  const defender: MatchupPokemonKey = attacker === "pokemon1" ? "pokemon2" : "pokemon1";
+  const {
+    reflectSides = [],
+    lightScreenSides = [],
+    auroraVeilSides = [],
+    criticalHitAttackers = [],
+    ...bothSidesConditions
+  } = conditions;
+  return {
+    ...bothSidesConditions,
+    isReflect: reflectSides.includes(defender),
+    isLightScreen: lightScreenSides.includes(defender),
+    isAuroraVeil: auroraVeilSides.includes(defender),
+    isCriticalHit: criticalHitAttackers.includes(attacker),
   };
 }
 
@@ -162,14 +246,14 @@ export function registerMatchupTool(
         const pokemon1Attacks = calculateAllMoveDamages({
           attacker: args.pokemon1,
           defender: args.pokemon2,
-          conditions: args.conditions,
+          conditions: conditionsOf("pokemon1", args.conditions),
           turnOrder: turnOrderOf("pokemon1", args.turnOrder),
         });
 
         const pokemon2Attacks = calculateAllMoveDamages({
           attacker: args.pokemon2,
           defender: args.pokemon1,
-          conditions: args.conditions,
+          conditions: conditionsOf("pokemon2", args.conditions),
           turnOrder: turnOrderOf("pokemon2", args.turnOrder),
         });
 

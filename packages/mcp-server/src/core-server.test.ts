@@ -685,3 +685,135 @@ describe("createCoreServer の行動順", () => {
     expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
   });
 });
+
+const SCREEN_ATTACKER = { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "りゅうせいぐん"] };
+const SCREEN_DEFENDER = { name: "メタグロス", ability: "クリアボディ" };
+// じしんは HP 155 のメタグロスに最大 138、リフレクターで 69、急所で 206。りゅうせいぐんは最大 40、ひかりのかべで 20、急所で 60。
+const EARTHQUAKE_PLAIN = 89;
+const EARTHQUAKE_SCREENED = 44.5;
+const EARTHQUAKE_CRITICAL = 132.9;
+const DRACO_METEOR_PLAIN = 25.8;
+const DRACO_METEOR_SCREENED = 12.9;
+const DRACO_METEOR_CRITICAL = 38.7;
+
+function matchupWith(conditions: Record<string, unknown>): Promise<ToolCallOutcome> {
+  return callTool("analyze_matchup", { pokemon1: SCREEN_ATTACKER, pokemon2: SCREEN_DEFENDER, conditions });
+}
+
+const LEGACY_CONDITIONS = [
+  { legacy: "isReflect", replacement: "reflectSides" },
+  { legacy: "isLightScreen", replacement: "lightScreenSides" },
+  { legacy: "isAuroraVeil", replacement: "auroraVeilSides" },
+  { legacy: "isCriticalHit", replacement: "criticalHitAttackers" },
+];
+const REPLACEMENT_CONDITIONS = LEGACY_CONDITIONS.map(({ replacement }) => replacement);
+
+describe("analyze_matchup の壁と急所の入力", () => {
+  it.each([
+    ["reflectSides", ["pokemon2"], EARTHQUAKE_SCREENED, DRACO_METEOR_PLAIN],
+    ["lightScreenSides", ["pokemon2"], EARTHQUAKE_PLAIN, DRACO_METEOR_SCREENED],
+    ["auroraVeilSides", ["pokemon2"], EARTHQUAKE_SCREENED, DRACO_METEOR_SCREENED],
+    ["criticalHitAttackers", ["pokemon1"], EARTHQUAKE_CRITICAL, DRACO_METEOR_CRITICAL],
+    ["reflectSides", ["pokemon1", "pokemon2"], EARTHQUAKE_SCREENED, DRACO_METEOR_PLAIN],
+  ])("%s の %j を入力検証で落とさず計算に渡す", async (field, sides, earthquake, dracoMeteor) => {
+    const outcome = await matchupWith({ [field]: sides });
+
+    expect(outcome.isError).toBe(false);
+    const { pokemon1Attacks } = JSON.parse(outcome.text) as {
+      pokemon1Attacks: { moveJa: string; maxPercent: number }[];
+    };
+    expect(Object.fromEntries(pokemon1Attacks.map(({ moveJa, maxPercent }) => [moveJa, maxPercent]))).toEqual({
+      じしん: earthquake,
+      りゅうせいぐん: dracoMeteor,
+    });
+  });
+
+  it.each(LEGACY_CONDITIONS.flatMap((condition) => [true, false].map((value) => ({ ...condition, value }))))(
+    "以前の書き方の $legacy は $value でも拒否し、$replacement に書き直すよう伝える",
+    async ({ legacy, replacement, value }) => {
+      const outcome = await matchupWith({ [legacy]: value });
+
+      expect(outcome.isError).toBe(true);
+      expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+      expect(outcome.text).toContain(legacy);
+      expect(outcome.text).toContain(replacement);
+    },
+  );
+
+  it("壁も急所もないことを以前の書き方の false で渡すと、項目を省略するよう伝える", async () => {
+    const { isError, text } = await matchupWith({ isReflect: false, isCriticalHit: false });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("壁や急所がないなら、項目を書かずに省略してください。");
+  });
+
+  it("以前の書き方の 2 項目を一緒に渡すと、両方の書き直し方だけを伝える", async () => {
+    const { isError, text } = await matchupWith({ isReflect: true, isCriticalHit: true });
+
+    expect(isError).toBe(true);
+    for (const name of ["isReflect", "reflectSides", "isCriticalHit", "criticalHitAttackers"]) {
+      expect(text).toContain(name);
+    }
+    expect(text).not.toContain("lightScreenSides");
+    expect(text).not.toContain("auroraVeilSides");
+  });
+
+  it("以前の書き方と知らない項目を一緒に渡すと、どちらの名前も伝える", async () => {
+    const { isError, text } = await matchupWith({ isReflect: true, isTailwind: true });
+
+    expect(isError).toBe(true);
+    expect(text).toContain("isReflect");
+    expect(text).toContain("reflectSides");
+    expect(text).toContain("isTailwind");
+  });
+
+  it("知らない項目だけを渡すと、その名前を伝えて拒否する", async () => {
+    const { isError, text } = await matchupWith({ isTailwind: true });
+
+    expect(isError).toBe(true);
+    expect(text).toContain(INPUT_VALIDATION_ERROR);
+    expect(text).toContain("isTailwind");
+  });
+
+  it.each(
+    REPLACEMENT_CONDITIONS.flatMap((field) => [
+      { field, label: "どちらでもないポケモン", value: ["pokemon3"] },
+      { field, label: "3 要素の配列", value: ["pokemon1", "pokemon2", "pokemon1"] },
+      { field, label: "配列でない値", value: "pokemon1" },
+    ]),
+  )("$field は$labelを入力検証で拒否する", async ({ field, value }) => {
+    const outcome = await matchupWith({ [field]: value });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it("公開する入力スキーマに、新しい 4 項目があり、以前の 4 項目がない", async () => {
+    const { tools } = await client.listTools();
+    const conditions = tools.find(({ name }) => name === "analyze_matchup")?.inputSchema.properties?.conditions as {
+      properties: Record<string, unknown>;
+    };
+    const fields = Object.keys(conditions.properties);
+
+    expect(fields).toEqual(expect.arrayContaining(REPLACEMENT_CONDITIONS));
+    for (const { legacy } of LEGACY_CONDITIONS) {
+      expect(fields).not.toContain(legacy);
+    }
+  });
+
+  it.each([
+    ["isReflect", "じしん", EARTHQUAKE_SCREENED],
+    ["isLightScreen", "りゅうせいぐん", DRACO_METEOR_SCREENED],
+    ["isAuroraVeil", "じしん", EARTHQUAKE_SCREENED],
+    ["isCriticalHit", "じしん", EARTHQUAKE_CRITICAL],
+  ])("calculate_damage_single は %s を真偽値で受け取り、%sの計算に反映する", async (field, moveName, expected) => {
+    const outcome = await callTool("calculate_damage_single", {
+      attacker: SCREEN_ATTACKER,
+      defender: SCREEN_DEFENDER,
+      moveName,
+      conditions: { [field]: true },
+    });
+
+    expect(JSON.parse(outcome.text).maxPercent).toBe(expected);
+  });
+});
