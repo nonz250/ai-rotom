@@ -538,4 +538,90 @@ describe("ダメージを計算するツールの注意書き", () => {
     expect(isError).toBe(true);
     expect(texts).toEqual([expect.stringContaining("変化技")]);
   });
+
+  describe("一撃必殺の技の注意書き", () => {
+    const HIPPOWDON: PokemonInput = { name: "カバルドン", ability: "すなのちから" };
+    const KINGAMBIT: PokemonInput = { name: "ドドゲザン", ability: "そうだいしょう" };
+    const GENGAR: PokemonInput = { name: "ゲンガー", ability: "のろわれボディ" };
+    const AGGRON: PokemonInput = { name: "ボスゴドラ", ability: "がんじょう" };
+    const MAMOSWINE: PokemonInput = { name: "マンムー", ability: "どんかん" };
+    const ONE_HIT_KNOCK_OUT_MOVES = ["じわれ", "つのドリル", "ハサミギロチン", "ぜったいれいど"];
+
+    function noticeOf(move: string): string {
+      return `カバルドンの${move}は一撃必殺の技です。ダメージと確定数は技が当たる前提の値で、命中率を考えていません。命中率は get_move_info で確認できます。`;
+    }
+
+    async function noticesWith(
+      toolName: string,
+      moves: string[],
+      opponentParty: PokemonInput[],
+    ): Promise<string[]> {
+      const { isError, texts } = await callTool(toolName, {
+        myParty: [{ ...HIPPOWDON, moves }],
+        opponentParty,
+        ...(toolName === SELECTION_TOOL_NAME ? { battleFormat: "singles" } : {}),
+      });
+      expect(isError).toBe(false);
+      return texts.slice(1);
+    }
+
+    describe.each(["calculate_damage_party_matchup", SELECTION_TOOL_NAME])("%s", (toolName) => {
+      it.each(ONE_HIT_KNOCK_OUT_MOVES)(
+        "%s だけを指定すると、命中率を考えていないことを知らせる",
+        async (move) => {
+          expect(await noticesWith(toolName, [move], [KINGAMBIT])).toEqual([
+            `注意\n- ${noticeOf(move)}`,
+            TOOL_RESPONSE_HINT_TEXT,
+          ]);
+        },
+      );
+
+      it("ほかの技がすべて無効の相手に一撃必殺の技を返すと知らせる", async () => {
+        expect(await noticesWith(toolName, ["じわれ", "のしかかり"], [GENGAR])).toEqual([
+          `注意\n- ${noticeOf("じわれ")}`,
+          TOOL_RESPONSE_HINT_TEXT,
+        ]);
+      });
+
+      it("ほかの技を返すと知らせない", async () => {
+        expect(await noticesWith(toolName, ["じわれ", "じしん"], [KINGAMBIT])).toEqual([
+          TOOL_RESPONSE_HINT_TEXT,
+        ]);
+      });
+
+      it.each([
+        { move: "じわれ", defender: CHARIZARD },
+        { move: "じわれ", defender: AGGRON },
+        { move: "ぜったいれいど", defender: MAMOSWINE },
+      ])("$move が効かない$defender.name だけなら知らせない", async ({ move, defender }) => {
+        expect(await noticesWith(toolName, [move], [defender])).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+      });
+
+      it("2 匹の相手に同じ一撃必殺の技を返しても、1 回だけ知らせる", async () => {
+        expect(await noticesWith(toolName, ["じわれ"], [KINGAMBIT, GENGAR])).toEqual([
+          `注意\n- ${noticeOf("じわれ")}`,
+          TOOL_RESPONSE_HINT_TEXT,
+        ]);
+      });
+
+      it("ほかの技を返す相手がいても、一撃必殺の技を返す相手がいれば知らせる", async () => {
+        expect(
+          await noticesWith(toolName, ["じわれ", "のしかかり"], [KINGAMBIT, GENGAR]),
+        ).toEqual([`注意\n- ${noticeOf("じわれ")}`, TOOL_RESPONSE_HINT_TEXT]);
+      });
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ["calculate_damage_single", { attacker: HIPPOWDON, defender: KINGAMBIT, moveName: "じわれ" }],
+      [
+        "calculate_damage_all_moves",
+        { attacker: { ...HIPPOWDON, moves: ["じわれ", "じしん"] }, defender: KINGAMBIT },
+      ],
+    ])("一撃必殺の技を比較から外さない %s では知らせない", async (toolName, args) => {
+      const { isError, texts } = await callTool(toolName, args);
+
+      expect(isError).toBe(false);
+      expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+    });
+  });
 });

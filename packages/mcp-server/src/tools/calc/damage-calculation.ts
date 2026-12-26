@@ -14,7 +14,7 @@ import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
 import { calculateAllMoveDamages, calculateMaxDamageMove } from "../../calc/all-moves-damage.js";
 import { uncalculatedDamageNotices } from "../../calc/coverage-notices.js";
-import { damageNotices } from "../../calc/damage-notices.js";
+import { damageNotices, oneHitKnockOutNotices } from "../../calc/damage-notices.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
   describeDamageAssumptions,
@@ -218,6 +218,7 @@ export function registerDamageCalculationTools(
         const opponents = args.opponentParty.map((member) =>
           getPokemonEntry(resolvePokemonId(member.name)),
         );
+        const selected: DamageCalcResult[] = [];
         output.opponentParty.push(...opponents.map((opponent) => opponent.nameJa));
 
         for (const attacker of args.myParty) {
@@ -237,6 +238,7 @@ export function registerDamageCalculationTools(
               conditions: args.conditions,
               turnOrder: args.turnOrder,
             });
+            if (best !== undefined) selected.push(best);
             attackerEntry.results.push(
               extractBestMove(best, opponents[index]),
             );
@@ -254,6 +256,7 @@ export function registerDamageCalculationTools(
               acceptsFieldConditions: true,
             }),
             ...uncalculatedDamageNotices("myParty", args.myParty),
+            ...oneHitKnockOutNotices(selected),
           ],
         );
       } catch (error: unknown) {
