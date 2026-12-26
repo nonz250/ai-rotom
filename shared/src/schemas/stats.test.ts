@@ -34,6 +34,11 @@ describe("boostsSchema", () => {
     expect(boostsSchema.safeParse({}).success).toBe(true);
     expect(boostsSchema.safeParse({ atk: undefined }).success).toBe(true);
   });
+
+  it("ランク補正の無い HP だけを受け取らず、残りの 5 つの能力を受け取る", () => {
+    const boosts = { atk: 1, def: 1, spa: 1, spd: 1, spe: 1 };
+    expect(boostsSchema.parse({ ...boosts, hp: 1 })).toEqual(boosts);
+  });
 });
 
 describe("evsSchema (single-stat range)", () => {

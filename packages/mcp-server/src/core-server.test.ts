@@ -341,7 +341,7 @@ describe("analyze_selection の相手の技", () => {
 });
 
 const FULL_BUILD_STATS = { hp: 2, atk: 32, def: 0, spa: 0, spd: 0, spe: 32 };
-const NEUTRAL_BOOSTS = { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+const NEUTRAL_BOOSTS = { atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 
 const FULL_BUILD_MEMBERS: [string, string, string[]][] = [
   ["ガブリアス", "すながくれ", ["ギガインパクト", "はかいこうせん", "りゅうせいぐん", "すてみタックル"]],
