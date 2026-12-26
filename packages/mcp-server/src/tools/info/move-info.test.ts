@@ -160,6 +160,10 @@ describe("get_move_info の対象の範囲", () => {
       "ほろびのうたのように使ったポケモンを含む場の全員にかかる技なら all-pokemon",
     );
   });
+
+  it("範囲が null でも、場の全員にはかからないとは判断できないことをツールの説明に書く", () => {
+    expect(captureTool().description).toContain("null でも、場の全員にはかからないとは判断できない");
+  });
 });
 
 describe("get_move_info のデータ", () => {
