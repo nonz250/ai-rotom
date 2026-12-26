@@ -5,6 +5,7 @@ import {
   nameInputSchema,
   conditionsSchema,
   damagePokemonSchema,
+  hitsSchema,
   turnOrderSchema,
 } from "@ai-rotom/shared";
 import type { DamageCalcResult, StatId } from "@ai-rotom/shared";
@@ -42,7 +43,7 @@ const TOOL_DESCRIPTION =
   + "survivalSpConfig の defenseSp は、defenseStat が def ならぼうぎょ、spd ならとくぼうに振る SP である。"
   + "サイコショックは特殊技だがぼうぎょで受けるので def になる。振る能力は moveCategory ではなく defenseStat で確かめる。"
   + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
-  + "survivalSpConfig は、当たる回数が変わる連続技なら最大の回数が当たる前提で探す。"
+  + "survivalSpConfig は、当たる回数が変わる連続技なら、hits を省略すると最大の回数が当たる前提で探し、指定するとその回数で探す。攻撃側がスキルリンクなら、どちらも最大の回数で探す。"
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
   + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
   + "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。"
@@ -59,6 +60,7 @@ const inputSchema = toolInput({
   attacker: damagePokemonSchema.describe("攻撃側ポケモン"),
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
+  hits: hitsSchema,
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 });
@@ -89,7 +91,7 @@ export interface DamageRangeOutput {
 
 /**
  * 防御側が HP 満タンから 1 回の使用を確定で耐える HP と防御の SP のうち、合計が最小のものを返す。
- * 連続技は最大の回数が当たる前提で探す。合計が同じなら HP の少ないほうを選ぶ。
+ * 連続技は、回数の指定がなければ最大の回数が当たる前提で探す。合計が同じなら HP の少ないほうを選ぶ。
  * 手持ちで発数が決まる技は、何発当たるか決められないので null を返す。
  * 攻撃を受けた回数や倒れた味方の数で威力が決まる技も、威力を決められないので null を返す。
  * SP の振り方で分類が入れ替わる技も、片方の防御の SP だけでは最小の配分を決められないので null を返す。
@@ -101,7 +103,7 @@ function findMinimalSurvivalSp(
   const move = getMoves(input.moveId);
   // 手持ちを受け取らないので計算エンジンは使用者 1 匹ぶんの 1 発で探す。その配分でも、手持ちの数だけ当たると倒れることがある。
   if (move?.hitPowerFormula === PARTY_HIT_POWER) return null;
-  // このツールは回数を受け取らないので計算エンジンは回数 0 の最小の威力で探す。回数が増えると威力が上がり、倒れることがある。
+  // このツールは攻撃を受けた回数も倒れた味方の数も受け取らないので、計算エンジンはどちらも 0 の最小の威力で探す。数が増えると威力が上がり、倒れることがある。
   if (move?.powerFormula !== undefined && UNKNOWN_COUNT_POWER_FORMULAS.has(move.powerFormula)) {
     return null;
   }
@@ -110,7 +112,7 @@ function findMinimalSurvivalSp(
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
   // 計算エンジンは回数を省くと最小の回数で計算する。確定で耐えるかは最も多く当たったときで決まる。
-  const hits = move?.hits?.max;
+  const hits = input.hits ?? move?.hits?.max;
   const result = calculateSurvivalStatPoints(
     { ...input, defender: fullHpDefender, hits },
     { sp: defender.build.sp, natureId: defender.build.natureId },

@@ -59,13 +59,14 @@ const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
 
 /**
  * 耐久調整の答えが最小かを確かめるため、HP と防御の SP の組を総当たりして、
- * 1 発を確定で耐える組の合計の最小を求める。
+ * 技 1 回を確定で耐える組の合計の最小を求める。
  */
 function bruteForceMinimalSurvivalTotal(
   attacker: Parameters<typeof calculateDamage>[0]["attacker"],
   defenderBuild: Omit<BuildInput, "sp" | "natureId">,
   moveId: MoveId,
   defenseKey: "b" | "d",
+  hits?: number,
 ): number | null {
   for (let total = 0; total <= MAX_STAT_POINT_PER_STAT * 2; total++) {
     for (let h = 0; h <= Math.min(total, MAX_STAT_POINT_PER_STAT); h++) {
@@ -78,7 +79,7 @@ function bruteForceMinimalSurvivalTotal(
           natureId: "Serious",
         }),
       )!;
-      const rolls = calculateDamage({ moveId, attacker, defender });
+      const rolls = calculateDamage({ moveId, attacker, defender, hits });
       if (Math.max(...rolls) < defender.realStats.h) return total;
     }
   }
@@ -585,6 +586,79 @@ describe("analyze_damage_range の耐久調整", () => {
     });
 
     expect(output.damage.max).toBe(MIN_HITS_MAX_DAMAGE);
+    expect(output.survivalSpConfig).toBeNull();
+  });
+
+  // 無振りのガブリアスのスケイルショット 1 発は、HP 163 の無振りのドラパルトに 48 - 56。
+  it.each([
+    { hits: 2, max: 112, nHitKo: 2, canKnockOut: false, survivalTotal: 0 },
+    { hits: 3, max: 168, nHitKo: 2, canKnockOut: true, survivalTotal: 3 },
+    { hits: 4, max: 224, nHitKo: 1, canKnockOut: true, survivalTotal: 37 },
+    { hits: 5, max: 280, nHitKo: 1, canKnockOut: true, survivalTotal: null },
+  ])(
+    "連続技に $hits 回を指定すると、確定数と耐える配分をその回数で出す",
+    async ({ hits, max, nHitKo, canKnockOut, survivalTotal }) => {
+      const garchomp = pokemon(createBuild({ pokemonId: "Garchomp", sp: NO_STAT_POINTS, natureId: "Serious" }))!;
+      expect(bruteForceMinimalSurvivalTotal(garchomp, { pokemonId: "Dragapult" }, "Scale-Shot", "b", hits)).toBe(
+        survivalTotal,
+      );
+
+      const { output } = await analyze({
+        attacker: { name: "ガブリアス" },
+        defender: { name: "ドラパルト" },
+        moveName: "スケイルショット",
+        hits,
+      });
+
+      expect(output.damage.max).toBe(max);
+      expect(output.nHitKo).toBe(nHitKo);
+      expect(output.ohkoChance > NO_CHANCE).toBe(canKnockOut);
+      const config = output.survivalSpConfig;
+      expect(config === null ? null : config.hpSp + config.defenseSp).toBe(survivalTotal);
+    },
+  );
+
+  it("耐える配分を探す回数を、hits を省略したときと指定したときに分けて説明に書く", () => {
+    expect(captureDescription()).toContain(
+      "survivalSpConfig は、当たる回数が変わる連続技なら、hits を省略すると最大の回数が当たる前提で探し、指定するとその回数で探す。攻撃側がスキルリンクなら、どちらも最大の回数で探す。",
+    );
+  });
+
+  it("スキルリンクのポケモンの連続技は、少ない回数を指定しても、最大の回数で耐える配分を探す", async () => {
+    const MIN_HITS = 2;
+    const MAX_HITS = 5;
+    const ATTACK_RANK = 2;
+    // 2 回と 5 回で必要な SP が変わる攻撃力にし、回数の違いが結果に出るようにする。
+    const rockBlast = {
+      attacker: {
+        name: "ドデカバシ",
+        ability: "スキルリンク",
+        nature: "いじっぱり",
+        evs: { atk: MAX_STAT_POINT_PER_STAT },
+        boosts: { atk: ATTACK_RANK },
+      },
+      defender: { name: "ドラパルト" },
+      moveName: "ロックブラスト",
+    };
+    const survivalWith = async (args: object) => (await analyze({ ...rockBlast, ...args })).output.survivalSpConfig;
+
+    const maxHits = await survivalWith({ hits: MAX_HITS });
+
+    expect(await survivalWith({ hits: MIN_HITS })).toEqual(maxHits);
+    expect(maxHits).not.toEqual(
+      await survivalWith({ hits: MIN_HITS, attacker: { ...rockBlast.attacker, ability: "するどいめ" } }),
+    );
+  });
+
+  it("ふくろだたきは、受け付ける 1 回を指定しても、耐久の SP 配分を null にする", async () => {
+    const { output } = await analyze({
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "ふくろだたき",
+      hits: 1,
+    });
+
+    expect(output.damage.max).toBeGreaterThan(0);
     expect(output.survivalSpConfig).toBeNull();
   });
 
