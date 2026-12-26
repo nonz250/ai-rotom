@@ -147,15 +147,22 @@ describe("get_move_info の対象の範囲", () => {
     ["わたほうし", "all-foes"],
     ["かえんほうしゃ", null],
     ["つるぎのまい", null],
-    ["ほろびのうた", "all-adjacent"],
+    ["フラフラダンス", "all-adjacent"],
+    ["ほろびのうた", "all-pokemon"],
+    ["おちゃかい", "all-pokemon"],
+    ["フェアリーロック", "all-pokemon"],
   ])("%s の範囲は %s", async (name, range) => {
     expect((await getMoveInfo(name)).range).toBe(range);
   });
 
-  it("all-adjacent の変化技に、使った側にもかかる技があることをツールの説明に書く", () => {
+  it("all-pokemon は使ったポケモンにもかかることをツールの説明に書く", () => {
     expect(captureTool().description).toContain(
-      "all-adjacent の変化技には、ほろびのうたのように使った側にもかかる技があり",
+      "ほろびのうたのように使ったポケモンを含む場の全員にかかる技なら all-pokemon",
     );
+  });
+
+  it("範囲が null でも、場の全員にはかからないとは判断できないことをツールの説明に書く", () => {
+    expect(captureTool().description).toContain("null でも、場の全員にはかからないとは判断できない");
   });
 });
 
