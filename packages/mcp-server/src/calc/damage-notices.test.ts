@@ -477,6 +477,20 @@ describe("ダメージを計算するツールの注意書き", () => {
     expect(damageToolNames.sort()).toEqual(DAMAGE_TOOLS.map((tool) => tool.name).sort());
   });
 
+  it.each(DAMAGE_TOOLS.map(({ name }) => name))(
+    "%s の説明に、特性を省略すると 1 つ目の特性で計算し、使った特性を知らせることを書く",
+    async (toolName) => {
+      const { tools } = await client.listTools();
+      const description = tools.find(({ name }) => name === toolName)?.description;
+
+      expect(description).toContain("省略時は 1 つ目の特性・持ち物なし扱い");
+      expect(description).toContain(
+        "特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる。",
+      );
+      expect(description).not.toContain("通常特性");
+    },
+  );
+
   it("ダメージを計算するツールの説明に、ギルガルドの与えるダメージと受けるダメージを出すフォルムを書く", async () => {
     const { tools } = await client.listTools();
 
