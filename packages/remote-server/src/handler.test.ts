@@ -637,6 +637,39 @@ describe("handleRequest の知らない項目", () => {
   });
 });
 
+describe("handleRequest の連続技の当たる回数", () => {
+  const MAX_HITS = 5;
+  // 無振りのガブリアスのスケイルショット 1 発は、無振りのドラパルトに最大 56。
+  const HIT_MAX_DAMAGE = 56;
+
+  async function scaleShot(name: string, hits: number) {
+    const args = {
+      attacker: { name: "ガブリアス" },
+      defender: { name: "ドラパルト" },
+      moveName: "スケイルショット",
+      hits,
+    };
+    const res = await handleRequest(
+      mcpRequest("/mcp", rpc("tools/call", { name, arguments: args }), BEARER),
+      ENV,
+    );
+    return (await res.json()).result as { isError?: boolean; content: { text: string }[] };
+  }
+
+  it.each(["calculate_damage_single", "analyze_damage_range"])(
+    "%s は指定した回数で計算し、指定できない回数はエラーにする",
+    async (name) => {
+      const accepted = await scaleShot(name, MAX_HITS);
+      const rejected = await scaleShot(name, MAX_HITS + 1);
+
+      expect(accepted.isError).toBeUndefined();
+      expect(accepted.content[0].text).toContain(`"max":${HIT_MAX_DAMAGE * MAX_HITS},`);
+      expect(rejected.isError).toBe(true);
+      expect(rejected.content[0].text).toContain("指定できる回数は 2、3、4、5 です。");
+    },
+  );
+});
+
 describe("handleRequest の技構成の要求", () => {
   async function callTool(name: string, args: Record<string, unknown>) {
     const res = await handleRequest(

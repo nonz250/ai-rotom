@@ -1058,6 +1058,98 @@ describe("createCoreServer の知らない項目", () => {
   });
 });
 
+const SCALE_SHOT = { attacker: ATTACKER, defender: { name: "ドラパルト" }, moveName: "スケイルショット" };
+const SCALE_SHOT_MIN_HITS = 2;
+const SCALE_SHOT_MAX_HITS = 5;
+const SCALE_SHOT_HIT_MAX_DAMAGE = 56;
+const NO_HIT = 0;
+const NEGATIVE_HITS = -1;
+const FRACTIONAL_HITS = 2.5;
+const INVALID_SCALE_SHOT_HITS = [
+  SCALE_SHOT_MIN_HITS - 1,
+  SCALE_SHOT_MAX_HITS + 1,
+  NO_HIT,
+  NEGATIVE_HITS,
+  FRACTIONAL_HITS,
+];
+const TOOLS_WITH_HITS = ["calculate_damage_single", "analyze_damage_range"];
+const DAMAGE_TOOLS_WITHOUT_HITS: [string, Record<string, unknown>][] = [
+  ["calculate_damage_all_moves", { attacker: ATTACKER_WITH_MOVES, defender: DEFENDER }],
+  ["calculate_damage_party_matchup", ONE_ON_ONE_PARTIES],
+  ["analyze_matchup", { pokemon1: ATTACKER_WITH_MOVES, pokemon2: DEFENDER }],
+  ["analyze_selection", { ...ONE_ON_ONE_PARTIES, battleFormat: "singles" }],
+];
+
+describe("createCoreServer の連続技の当たる回数", () => {
+  it("公開する入力スキーマで hits を受け取るのは、技を 1 つ指定する 2 つのツールだけである", async () => {
+    const { tools } = await client.listTools();
+    const names = tools
+      .filter(({ inputSchema }) => Object.hasOwn(inputSchema.properties ?? {}, "hits"))
+      .map(({ name }) => name);
+
+    expect(names.toSorted()).toEqual(TOOLS_WITH_HITS.toSorted());
+  });
+
+  it.each(TOOLS_WITH_HITS)("%s は指定できる回数を計算に渡し、結果を返す", async (tool) => {
+    const outcome = await callTool(tool, { ...SCALE_SHOT, hits: SCALE_SHOT_MAX_HITS });
+
+    expect(outcome.isError).toBe(false);
+    expect(outcome.text).toContain(`"max":${SCALE_SHOT_HIT_MAX_DAMAGE * SCALE_SHOT_MAX_HITS},`);
+  });
+
+  it.each(
+    TOOLS_WITH_HITS.flatMap((tool) =>
+      INVALID_SCALE_SHOT_HITS.map((hits) => ({ tool, hits })),
+    ),
+  )("$tool に指定できない $hits 回を渡すと、入力検証ではなく、指定できる回数を伝えるエラーにする", async ({ tool, hits }) => {
+    const outcome = await callTool(tool, { ...SCALE_SHOT, hits });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).not.toContain(INPUT_VALIDATION_ERROR);
+    expect(outcome.text).toContain(`${hits} は指定できません。指定できる回数は 2、3、4、5 です。`);
+  });
+
+  it.each(TOOLS_WITH_HITS)("%s は数値でない回数を入力検証で拒否する", async (tool) => {
+    const outcome = await callTool(tool, { ...SCALE_SHOT, hits: String(SCALE_SHOT_MAX_HITS) });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it.each(
+    TOOLS_WITH_HITS.flatMap((tool) => [
+      { tool, place: "conditions", args: { conditions: { hits: SCALE_SHOT_MAX_HITS } } },
+      { tool, place: "attacker", args: { attacker: { ...ATTACKER, hits: SCALE_SHOT_MAX_HITS } } },
+      { tool, place: "turnOrder", args: { turnOrder: { hits: SCALE_SHOT_MAX_HITS } } },
+    ]),
+  )("$tool の $place の中に hits を書くと、引数の直下に書くよう案内する", async ({ tool, args }) => {
+    const outcome = await callTool(tool, { ...SCALE_SHOT, ...args });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("hits という項目はありません。hits は引数の直下に書いてください。");
+  });
+
+  it.each(DAMAGE_TOOLS_WITHOUT_HITS)("%s に hits を渡すと、無視せずにエラーにする", async (tool, args) => {
+    const outcome = await callTool(tool, { ...args, hits: SCALE_SHOT_MAX_HITS });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("hits という項目はありません。使える項目は");
+  });
+
+  it("ダメージを計算する 6 つのツールの説明で、hits を受け取るツールを案内する", async () => {
+    const { tools } = await client.listTools();
+    const names = tools
+      .filter(({ description }) =>
+        description?.includes("当たる回数は calculate_damage_single か analyze_damage_range の hits で指定する。"),
+      )
+      .map(({ name }) => name);
+
+    expect(names.toSorted()).toEqual(
+      [...TOOLS_WITH_HITS, ...DAMAGE_TOOLS_WITHOUT_HITS.map(([tool]) => tool)].toSorted(),
+    );
+  });
+});
+
 describe("calculate_damage_party_matchup の conditions", () => {
   it("すべての対面に同じ指定を使うことを、入力の説明で伝える", async () => {
     const { tools } = await client.listTools();
