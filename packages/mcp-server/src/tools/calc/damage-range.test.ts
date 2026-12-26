@@ -53,6 +53,7 @@ const ROLL_COUNT = 16;
 // レベル 50・個体値 31・無振りの最大 HP は種族値 + 75。
 const SNORLAX_MAX_HP = 235;
 const NO_CHANCE = 0;
+const NO_FAINTED_ALLIES = 0;
 const NO_STAT_POINT = 0;
 const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
 
@@ -459,6 +460,81 @@ describe("analyze_damage_range の耐久調整", () => {
     );
   });
 
+  it("null の理由の見分け方を、ツールの説明で案内する", () => {
+    expect(captureDescription()).toContain(
+      "survivalSpConfig が null のとき、baseResult.hasNoEffect が true なら、技のダメージがなく SP を振る必要がない。"
+        + "false なら、ふくろだたき・ふんどのこぶし・おはかまいり・シェルアームズは配分を決められないという意味で、ほかの技は確定で耐えられる配分がないという意味である。"
+        + "配分は、HP と技を受ける防御の SP を振り直し、defender の evs に指定したほかの能力の SP を残して探す。ほかの能力の SP を減らすと、配分が見つかることがある。",
+    );
+  });
+
+  it("そうだいしょうの攻撃側には倒れた味方 0 匹で探すので、倒れた味方がいると返した配分でも倒れることがある", async () => {
+    const MAX_FAINTED_ALLIES = 5;
+    const { output } = await analyze({
+      attacker: { name: "ドドゲザン", ability: "そうだいしょう", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ドラパルト" },
+      moveName: "アイアンヘッド",
+    });
+    const { hpSp, defenseSp } = output.survivalSpConfig;
+    const attacker = pokemon(
+      createBuild({
+        pokemonId: "Kingambit",
+        abilityId: "Supreme-Overlord",
+        natureId: "Adamant",
+        sp: { ...NO_STAT_POINTS, a: MAX_STAT_POINT_PER_STAT },
+      }),
+    )!;
+    const defender = pokemon(
+      createBuild({
+        pokemonId: "Dragapult",
+        natureId: "Serious",
+        sp: { ...NO_STAT_POINTS, h: hpSp, b: defenseSp },
+      }),
+    )!;
+    const maxDamageWith = (faintedAllies: number) =>
+      Math.max(...calculateDamage({ moveId: "Iron-Head", attacker, defender, faintedAllies }));
+
+    expect(maxDamageWith(NO_FAINTED_ALLIES)).toBeLessThan(defender.realStats.h);
+    expect(maxDamageWith(MAX_FAINTED_ALLIES)).toBeGreaterThanOrEqual(defender.realStats.h);
+    expect(captureDescription()).toContain(
+      "攻撃側の特性がそうだいしょうなら、倒れた味方がいると、返した配分でも倒れることがある。",
+    );
+  });
+
+  describe("防御側の SP を指定したとき", () => {
+    const survivalWith = async (evs: Record<string, number>) =>
+      (
+        await analyze({
+          attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+          defender: { name: "ドドゲザン", evs },
+          moveName: "じしん",
+        })
+      ).output;
+
+    it("ほかの能力の SP で残りが足りずに null になるなら、その SP を減らすと配分が見つかる", async () => {
+      const spentElsewhere = await survivalWith({
+        atk: MAX_STAT_POINT_PER_STAT,
+        spe: MAX_STAT_POINT_PER_STAT,
+      });
+      const spentLess = await survivalWith({ atk: MAX_STAT_POINT_PER_STAT });
+
+      expect(spentElsewhere.survivalSpConfig).toBeNull();
+      expect(spentElsewhere.baseResult.hasNoEffect).toBe(false);
+      expect(spentLess.survivalSpConfig).not.toBeNull();
+    });
+
+    it("HP と技を受ける防御の SP は、残さずに振り直して探す", async () => {
+      const withoutSp = await survivalWith({});
+      const withSp = await survivalWith({
+        hp: MAX_STAT_POINT_PER_STAT,
+        def: MAX_STAT_POINT_PER_STAT,
+      });
+
+      expect(withoutSp.survivalSpConfig).not.toBeNull();
+      expect(withSp.survivalSpConfig).toEqual(withoutSp.survivalSpConfig);
+    });
+  });
+
   it("ほかの能力に振った SP と合わせて合計 66 を超える配分しかなければ null を返す", async () => {
     const { output } = await analyze({
       attacker: { name: "ガブリアス", nature: "いじっぱり", evs: { atk: 32 } },
@@ -562,6 +638,7 @@ describe("analyze_damage_range の耐久調整", () => {
     });
 
     expect(output.survivalSpConfig).toBeNull();
+    expect(output.baseResult.hasNoEffect).toBe(false);
   });
 });
 
