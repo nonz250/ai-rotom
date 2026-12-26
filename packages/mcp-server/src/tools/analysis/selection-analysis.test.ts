@@ -475,10 +475,10 @@ describe("calculateDamageForMatchup", () => {
       { name: "ガブリアス" },
       { name: "ラティアス" },
       attackerId,
-      new Map([[attackerId, ["Earthquake", "Outrage"]]]),
+      new Map([[attackerId, ["Earthquake"]]]),
     );
 
-    expect(best?.move).toBe("Outrage");
+    expect(best).toBeUndefined();
   });
 
   describe("battleFormat による全体技のダメージ補正", () => {
