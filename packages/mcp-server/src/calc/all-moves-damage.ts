@@ -5,7 +5,12 @@ import type { AllMovesCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import { getMoveEntry } from "../data-store.js";
 import { resolveMoveId } from "../name-resolvers.js";
 import { resolveConditions, resolvePokemon } from "./damage-input.js";
-import { calculateMoveDamage, isDamageTakenOrStockpileMove } from "./move-damage.js";
+import {
+  calculateMoveRolls,
+  completeMoveDamage,
+  isDamageTakenOrStockpileMove,
+  type MoveRolls,
+} from "./move-damage.js";
 
 const NO_DAMAGE = 0;
 
@@ -32,11 +37,7 @@ function comparableMoveIds(pokemonId: PokemonId): MoveId[] {
   return (getLearnset(pokemonId) ?? []).filter(isComparableMove);
 }
 
-/**
- * 攻撃側の技それぞれのダメージを新しい計算機で計算し、最大ダメージの大きい順に返す。
- * 変化技、受けたダメージやたくわえた回数で決まる技、ダメージを与えられない技は結果に含めない。
- */
-export function calculateAllMoveDamages(args: AllMovesCalcInput): DamageCalcResult[] {
+function rankMovesByMaxDamage(args: AllMovesCalcInput): MoveRolls[] {
   const attacker = resolvePokemon(args.attacker);
   resolvePokemon(args.defender);
   resolveConditions(args.conditions);
@@ -46,17 +47,30 @@ export function calculateAllMoveDamages(args: AllMovesCalcInput): DamageCalcResu
       ? resolveSpecifiedMoveIds(args.attacker.moves)
       : comparableMoveIds(attacker.entry.id);
 
-  const results: DamageCalcResult[] = [];
+  const ranked: MoveRolls[] = [];
   for (const moveId of moveIds) {
     try {
-      const { result } = calculateMoveDamage({ ...args, moveName: getMoveEntry(moveId).name });
-      if (result.max > NO_DAMAGE) {
-        results.push(result);
+      const moveRolls = calculateMoveRolls({ ...args, moveName: getMoveEntry(moveId).name });
+      if (moveRolls.max > NO_DAMAGE) {
+        ranked.push(moveRolls);
       }
     } catch (error: unknown) {
       // ポケモンとバトル条件は先に確かめたので、ここで出るのは技を計算できない理由だけになる。
       if (!(error instanceof UserFacingError)) throw error;
     }
   }
-  return results.sort((a, b) => b.max - a.max);
+  return ranked.sort((a, b) => b.max - a.max);
+}
+
+/**
+ * 攻撃側の技それぞれのダメージを新しい計算機で計算し、最大ダメージの大きい順に返す。
+ * 変化技、受けたダメージやたくわえた回数で決まる技、ダメージを与えられない技は結果に含めない。
+ */
+export function calculateAllMoveDamages(args: AllMovesCalcInput): DamageCalcResult[] {
+  return rankMovesByMaxDamage(args).map((moveRolls) => completeMoveDamage(moveRolls).result);
+}
+
+export function calculateMaxDamageMove(args: AllMovesCalcInput): DamageCalcResult | undefined {
+  const best = rankMovesByMaxDamage(args).at(0);
+  return best === undefined ? undefined : completeMoveDamage(best).result;
 }

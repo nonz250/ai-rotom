@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { calculateKnockOutDamage } from "@nonz250/pokemon-damage-calculator";
 import { registerSelectionAnalysisTool } from "../tools/analysis/selection-analysis";
 import { registerDamageCalculationTools } from "../tools/calc/damage-calculation";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@nonz250/pokemon-damage-calculator")>();
+  return { ...original, calculateKnockOutDamage: vi.fn(original.calculateKnockOutDamage) };
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -71,5 +77,35 @@ describe.each(SELECTED_MOVES_BY_TOOL)("$toolName が対面ごとに選ぶ技", (
         opponentParty: [{ name: "メタグロス" }],
       }),
     ).toEqual([first]);
+  });
+});
+
+describe("calculate_damage_party_matchup が確定数を計算する技", () => {
+  beforeEach(() => {
+    vi.mocked(calculateKnockOutDamage).mockClear();
+  });
+
+  function knockOutMoveIds(): string[] {
+    return vi.mocked(calculateKnockOutDamage).mock.calls.map(([{ moveId }]) => moveId);
+  }
+
+  it("対面ごとに、選ばれた技だけになる", async () => {
+    await callTool(calculatePartyMatchup, {
+      myParty: [
+        { name: "ガブリアス", ability: "さめはだ", moves: ["げきりん", "じしん", "ストーンエッジ"] },
+      ],
+      opponentParty: [{ name: "メタグロス" }, { name: "カイリュー" }],
+    });
+
+    expect(knockOutMoveIds()).toEqual(["Earthquake", "Outrage"]);
+  });
+
+  it("ダメージを与えられる技がない対面では、1 つもない", async () => {
+    await callTool(calculatePartyMatchup, {
+      myParty: [{ name: "カビゴン", moves: ["すてみタックル"] }],
+      opponentParty: [{ name: "ゲンガー" }],
+    });
+
+    expect(knockOutMoveIds()).toEqual([]);
   });
 });
