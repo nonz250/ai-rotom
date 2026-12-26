@@ -1,4 +1,10 @@
-import { boostsSchema, evsSchema, MAX_STAT_POINT_PER_STAT, unusedMovesInputSchema } from "@ai-rotom/shared";
+import {
+  boostsSchema,
+  evsSchema,
+  MAX_STAT_POINT_PER_STAT,
+  movesByPokemonSchema,
+  unusedMovesInputSchema,
+} from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { toolInput } from "./tool-input";
@@ -134,6 +140,66 @@ describe("toolInput の正しい場所の案内", () => {
     expect(messagesOf(input, { defender: { name: "カビゴン" }, moves: ["じしん"] })).toEqual([
       "moves という項目はありません。使える項目は defender です。",
     ]);
+  });
+});
+
+describe("toolInput が案内しない、別の側の場所", () => {
+  const usedMoves = z.array(z.string()).optional();
+  const attacker = z.object({ name: z.string(), evs: evsSchema.optional(), moves: usedMoves });
+  const defender = z.object({ name: z.string(), evs: evsSchema.optional(), moves: unusedMovesInputSchema });
+  const conditions = z.object({ isReflect: z.boolean().optional(), weather: z.string().optional() }).optional();
+  const oneOnOne = toolInput({ attacker, defender, conditions });
+  const POKEMON = { name: "カビゴン" };
+  const MOVES = ["のしかかり"];
+
+  it("防御側の中に書き間違えた moves を、攻撃側に書くとは案内しない", () => {
+    expect(messagesOf(oneOnOne, { attacker: POKEMON, defender: { ...POKEMON, evs: { moves: MOVES } } })).toEqual([
+      "moves という項目はありません。使える項目は hp、atk、def、spa、spd、spe です。",
+    ]);
+  });
+
+  it("どちらの側かわからない項目の中の moves は、場所を案内しない", () => {
+    const messages = messagesOf(oneOnOne, { attacker: POKEMON, defender: POKEMON, target: { ...POKEMON, moves: MOVES } });
+
+    expect(messages).toEqual([
+      "target という項目はありません。target の中の name は attacker、defender のどれかの中に書いてください。"
+        + "使える項目は attacker、defender、conditions です。",
+    ]);
+  });
+
+  it("攻撃側の中の知らない項目に書いた moves は、攻撃側に書くと案内する", () => {
+    const messages = messagesOf(oneOnOne, { attacker: { ...POKEMON, build: { moves: MOVES } }, defender: POKEMON });
+
+    expect(messages).toEqual([expect.stringContaining("build の中の moves は attacker の中に書いてください。")]);
+  });
+
+  it("ポケモン名ごとに技を書く場所に、配列の moves を書くとは案内しない", () => {
+    const selection = toolInput({ myParty: z.array(attacker), moves: movesByPokemonSchema.optional() });
+
+    expect(messagesOf(selection, { myParty: [], opponent: { ...POKEMON, moves: MOVES } })).toEqual([
+      "opponent という項目はありません。使える項目は myParty、moves です。",
+    ]);
+    expect(messagesOf(selection, { myParty: [], options: { moves: { カビゴン: MOVES } } })).toEqual([
+      expect.stringContaining("options の中の moves は引数の直下に書いてください。"),
+    ]);
+  });
+
+  it("攻撃側に書いた壁は、防御側の壁を書く conditions に書くとは案内しない", () => {
+    const messages = messagesOf(oneOnOne, {
+      attacker: { ...POKEMON, isReflect: true, weather: "Sun" },
+      defender: POKEMON,
+    });
+
+    expect(messages).toEqual([
+      "isReflect という項目はありません。weather という項目はありません。weather は conditions の中に書いてください。"
+        + "使える項目は name、evs、moves です。",
+    ]);
+  });
+
+  it("防御側に書いた壁は、conditions に書くと案内する", () => {
+    const messages = messagesOf(oneOnOne, { attacker: POKEMON, defender: { ...POKEMON, isReflect: true } });
+
+    expect(messages).toEqual([expect.stringContaining("isReflect は conditions の中に書いてください。")]);
   });
 });
 

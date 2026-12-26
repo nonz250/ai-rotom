@@ -3,14 +3,17 @@ import { z } from "zod";
 
 const ROOT_LABEL = "引数の直下";
 
+const ATTACKING_SIDES: readonly string[] = ["attacker", "myParty[]"];
+/** 防御側に張られた壁を表す条件。 */
+const DEFENDING_SIDE_WALLS: readonly string[] = ["isReflect", "isLightScreen", "isAuroraVeil"];
+
 /** 引数の直下は空の配列、メンバーの中の evs は ["myParty[]", "evs"] のように表す。 */
 type InputPath = readonly string[];
 
 interface InputLocation {
   path: InputPath;
-  keys: string[];
-  /** 正しい場所として案内してよい項目。 */
-  guidableKeys: string[];
+  fields: Readonly<Record<string, z.core.$ZodType>>;
+  isStatTable: boolean;
 }
 
 /**
@@ -33,19 +36,11 @@ function toStrict(schema: z.core.$ZodType, path: InputPath, locations: InputLoca
     return copyWith(schema, { ...schema.def, element });
   }
   if (schema instanceof z.ZodObject) {
-    const fields = Object.entries<z.core.$ZodType>(schema.def.shape);
-    const location: InputLocation = {
-      path,
-      keys: fields.map(([key]) => key),
-      // hp や atk だけでは、能力ポイント、ランク補正、残り HP のどれのつもりかを決められない。
-      // 違う場所を案内すると、指定が別の意味で計算に反映される。
-      guidableKeys: isStatTable(schema)
-        ? []
-        : fields.filter(([, field]) => field !== unusedMovesInputSchema).map(([key]) => key),
-    };
+    const fields: Record<string, z.core.$ZodType> = schema.def.shape;
+    const location: InputLocation = { path, fields, isStatTable: isStatTable(schema) };
     locations.push(location);
     const shape = Object.fromEntries(
-      fields.map(([key, field]) => [key, toStrict(field, [...path, key], locations)]),
+      Object.entries(fields).map(([key, field]) => [key, toStrict(field, [...path, key], locations)]),
     );
     const originalError = schema.def.error as z.core.$ZodErrorMap | undefined;
     return copyWith(schema, {
@@ -89,10 +84,9 @@ function unrecognizedKeysMessage(
   const guides = unknownKeys.map(
     (key) => `${key} という項目はありません。${placementGuide(key, values[key], location, locations)}`,
   );
+  const keys = Object.keys(location.fields);
   const usableKeys =
-    location.keys.length === 0
-      ? "このツールは引数を受け取りません。"
-      : `使える項目は ${location.keys.join("、")} です。`;
+    keys.length === 0 ? "このツールは引数を受け取りません。" : `使える項目は ${keys.join("、")} です。`;
   return [...guides, usableKeys].join("");
 }
 
@@ -105,7 +99,7 @@ function placementGuide(
   location: InputLocation,
   locations: InputLocation[],
 ): string {
-  const places = findPlaces(key, location, locations);
+  const places = describePlaces(key, findPlaces(key, value, location, locations));
   if (places !== undefined) {
     return `${key} は${places}書いてください。`;
   }
@@ -115,8 +109,11 @@ function placementGuide(
 
   const wrapper: InputLocation = { ...location, path: [...location.path, key] };
   const innerKeysByPlaces = new Map<string, string[]>();
-  for (const innerKey of Object.keys(value)) {
-    const innerPlaces = findPlaces(innerKey, wrapper, locations);
+  for (const [innerKey, innerValue] of Object.entries(value)) {
+    const candidates = findPlaces(innerKey, innerValue, wrapper, locations);
+    // 知らない項目がどちらの側のポケモンかはわからない。片方だけを案内すると、相手の技が自分の技として計算される。
+    if (candidates.some((candidate) => isUnusedMoves(innerKey, candidate))) continue;
+    const innerPlaces = describePlaces(innerKey, candidates);
     if (innerPlaces !== undefined) {
       innerKeysByPlaces.set(innerPlaces, [...(innerKeysByPlaces.get(innerPlaces) ?? []), innerKey]);
     }
@@ -126,24 +123,51 @@ function placementGuide(
     .join("");
 }
 
-/** 項目を受け取る場所のうち、間違えた場所にいちばん近いものを返す。同じ近さの場所が複数あれば、すべて挙げる。 */
-function findPlaces(key: string, from: InputLocation, locations: InputLocation[]): string | undefined {
+/** 項目を受け取る場所のうち、間違えた場所にいちばん近いものを返す。同じ近さの場所が複数あれば、すべて返す。 */
+function findPlaces(
+  key: string,
+  value: unknown,
+  from: InputLocation,
+  locations: InputLocation[],
+): InputLocation[] {
+  // conditions の壁は防御側のものなので、攻撃側に書いた壁を移すと、反対の側の壁として計算される。
+  if (DEFENDING_SIDE_WALLS.includes(key) && from.path.some((segment) => ATTACKING_SIDES.includes(segment))) {
+    return [];
+  }
+  const fromKeys = Object.keys(from.fields);
   const candidates = locations.filter(
-    (candidate) =>
-      candidate.guidableKeys.includes(key) &&
+    ({ path, fields, isStatTable }) =>
+      Object.hasOwn(fields, key) &&
+      // hp や atk だけでは、能力ポイント、ランク補正、残り HP のどれのつもりかを決められない。
+      // 違う場所を案内すると、指定が別の意味で計算に反映される。
+      !isStatTable &&
+      !(Array.isArray(value) && isRecord(fields[key])) &&
       // boosts.hp に evs を、defender の項目に attacker を案内しないため、同じ形をした別の場所は外す。
-      (isNested(candidate.path, from.path) || !candidate.keys.some((name) => from.keys.includes(name))),
+      (isNested(path, from.path) || !fromKeys.some((name) => Object.hasOwn(fields, name))),
   );
-  if (candidates.length === 0) {
+  const nearest = Math.min(...candidates.map(({ path }) => distance(path, from.path)));
+  return candidates.filter(({ path }) => distance(path, from.path) === nearest);
+}
+
+function describePlaces(key: string, places: InputLocation[]): string | undefined {
+  // 計算に使わない moves を findPlaces で先に外すと、防御側に書いた moves に、遠い攻撃側を案内してしまう。
+  const paths = places.filter((place) => !isUnusedMoves(key, place)).map(({ path }) => path);
+  if (paths.length === 0) {
     return undefined;
   }
-  const nearest = Math.min(...candidates.map(({ path }) => distance(path, from.path)));
-  const paths = candidates.filter(({ path }) => distance(path, from.path) === nearest).map(({ path }) => path);
   if (paths.some((path) => path.length === 0)) {
     return `${ROOT_LABEL}に`;
   }
   const labels = paths.map((path) => path.join(".")).join("、");
   return paths.length === 1 ? ` ${labels} の中に` : ` ${labels} のどれかの中に`;
+}
+
+function isUnusedMoves(key: string, { fields }: InputLocation): boolean {
+  return fields[key] === unusedMovesInputSchema;
+}
+
+function isRecord(schema: z.core.$ZodType | undefined): boolean {
+  return schema instanceof z.ZodOptional ? isRecord(schema.def.innerType) : schema instanceof z.ZodRecord;
 }
 
 function commonDepth(a: InputPath, b: InputPath): number {

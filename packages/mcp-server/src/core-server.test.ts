@@ -924,6 +924,51 @@ describe("createCoreServer の知らない項目", () => {
     expect(outcome.text).toContain("moves という項目はありません。使える項目は");
   });
 
+  const OPPONENT_WITH_MOVES = { ...DEFENDER, moves: ["のしかかり"] };
+
+  it.each<[string, string, Record<string, unknown>, string]>([
+    ["target", "calculate_damage_all_moves", { attacker: ATTACKER, target: OPPONENT_WITH_MOVES }, "target"],
+    [
+      "defender の evs",
+      "calculate_damage_all_moves",
+      { attacker: ATTACKER, defender: { ...DEFENDER, evs: { moves: ["のしかかり"] } } },
+      "moves",
+    ],
+    ["opponent", "calculate_damage_party_matchup", { myParty: [ATTACKER], opponent: OPPONENT_WITH_MOVES }, "opponent"],
+    [
+      "opponentParty の evs",
+      "calculate_damage_party_matchup",
+      { myParty: [ATTACKER], opponentParty: [{ ...DEFENDER, evs: { moves: ["のしかかり"] } }] },
+      "moves",
+    ],
+    [
+      "opponent",
+      "analyze_selection",
+      { myParty: [ATTACKER], opponent: OPPONENT_WITH_MOVES, battleFormat: "singles" },
+      "opponent",
+    ],
+  ])("相手の技を %s に書いて %s に渡しても、自分の側に書くとは案内しない", async (_label, tool, args, unknownKey) => {
+    const outcome = await callTool(tool, args);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(`${unknownKey} という項目はありません。`);
+    expect(outcome.text).not.toMatch(/moves は[^。]*書いてください/);
+  });
+
+  it.each<[string, string, Record<string, unknown>]>([
+    ["attacker", "calculate_damage_single", { ...EARTHQUAKE, attacker: { ...ATTACKER, isReflect: true } }],
+    [
+      "myParty",
+      "calculate_damage_party_matchup",
+      { ...ONE_ON_ONE_PARTIES, myParty: [{ ...ATTACKER, isReflect: true }] },
+    ],
+  ])("自分の側の壁を %s に書いて %s に渡しても、相手の壁を書く場所を案内しない", async (_label, tool, args) => {
+    const outcome = await callTool(tool, args);
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("isReflect という項目はありません。使える項目は");
+  });
+
   it("analyze_selection は、引数の直下の battleFormat、includeResidualDamage、moves を受け取る", async () => {
     const outcome = await callTool("analyze_selection", {
       ...ONE_ON_ONE_PARTIES,
