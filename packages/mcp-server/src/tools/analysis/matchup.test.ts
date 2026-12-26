@@ -51,17 +51,21 @@ async function analyzeMatchupNotices(args: unknown): Promise<string[]> {
   return notices.map(({ text }) => text).filter((text) => text !== TOOL_RESPONSE_HINT_TEXT);
 }
 
-async function calculateAllMovesResults(args: unknown) {
+async function callDamageTool(toolName: string, args: unknown) {
   let handler: ToolHandler | undefined;
   const mockServer = {
     tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
-      if (name === "calculate_damage_all_moves") handler = h;
+      if (name === toolName) handler = h;
       return {} as never;
     },
   } as unknown as McpServer;
   registerDamageCalculationTools(mockServer);
   const res = await handler!(args);
-  return JSON.parse(res.content[0].text).results;
+  return JSON.parse(res.content[0].text);
+}
+
+async function calculateAllMovesResults(args: unknown) {
+  return (await callDamageTool("calculate_damage_all_moves", args)).results;
 }
 
 function withoutDescription(attacks: { description?: string }[]) {
@@ -329,6 +333,186 @@ describe("analyze_matchup の行動順", () => {
     expect(captureDescription()).toContain(
       "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。",
     );
+  });
+});
+
+describe("analyze_matchup の壁と急所", () => {
+  // レベル 50・個体値 31・無振りの HP は、メタグロスが 155、ガブリアスが 183。
+  // 最大のダメージは、じしんが 138、れいとうパンチが 184、りゅうせいぐんが 40、ラスターカノンが 60。
+  // シングルの壁は 0.5 倍で、順に 69、92、20、30。急所はじしんが 206、れいとうパンチが 276。
+  const PLAIN = {
+    じしん: 89,
+    りゅうせいぐん: 25.8,
+    れいとうパンチ: 100.5,
+    ラスターカノン: 32.8,
+  };
+  const EARTHQUAKE_SCREENED = { じしん: 44.5 };
+  const ICE_PUNCH_SCREENED = { れいとうパンチ: 50.3 };
+  const DRACO_METEOR_SCREENED = { りゅうせいぐん: 12.9 };
+  const FLASH_CANNON_SCREENED = { ラスターカノン: 16.4 };
+  const EARTHQUAKE_CRITICAL = { じしん: 132.9 };
+  const ICE_PUNCH_CRITICAL = { れいとうパンチ: 150.8 };
+  // ダブルの全体技の 0.75 倍と壁の 2732/4096 倍で最大 68 になり、HP 155 の 43.9%。
+  const EARTHQUAKE_DOUBLES_SCREENED_PERCENT = 43.9;
+  // トリックフラワーは、こうげき 130 とぼうぎょ 150 で最大 31 になり、HP 155 の 20%。
+  const FLOWER_TRICK_CRITICAL_PERCENT = 20;
+
+  const GARCHOMP = { name: "ガブリアス", ability: "さめはだ", moves: ["じしん", "りゅうせいぐん"] };
+  const METAGROSS = { name: "メタグロス", ability: "クリアボディ", moves: ["れいとうパンチ", "ラスターカノン"] };
+
+  type Attack = { move: string; moveJa: string; minPercent: number; maxPercent: number; koChance: string };
+
+  const analyzeWith = (conditions?: unknown): Promise<{ pokemon1Attacks: Attack[]; pokemon2Attacks: Attack[] }> =>
+    analyzeMatchupOutput({ pokemon1: GARCHOMP, pokemon2: METAGROSS, conditions });
+
+  async function maxPercentsWith(conditions?: unknown): Promise<Record<string, number>> {
+    const { pokemon1Attacks, pokemon2Attacks } = await analyzeWith(conditions);
+    return Object.fromEntries(
+      [...pokemon1Attacks, ...pokemon2Attacks].map(({ moveJa, maxPercent }) => [moveJa, maxPercent]),
+    );
+  }
+
+  it.each([
+    ["conditions を省略する", undefined],
+    ["conditions を空にする", {}],
+    [
+      "4 項目とも空の配列にする",
+      { reflectSides: [], lightScreenSides: [], auroraVeilSides: [], criticalHitAttackers: [] },
+    ],
+  ])("%sと、どの技も壁と急所のないダメージになる", async (_label, conditions) => {
+    expect(await maxPercentsWith(conditions)).toEqual(PLAIN);
+  });
+
+  it.each([
+    ["pokemon2 のリフレクターは、pokemon1 の物理技", { reflectSides: ["pokemon2"] }, EARTHQUAKE_SCREENED],
+    ["pokemon1 のリフレクターは、pokemon2 の物理技", { reflectSides: ["pokemon1"] }, ICE_PUNCH_SCREENED],
+    [
+      "両方のリフレクターは、双方の物理技",
+      { reflectSides: ["pokemon1", "pokemon2"] },
+      { ...EARTHQUAKE_SCREENED, ...ICE_PUNCH_SCREENED },
+    ],
+    ["pokemon2 のひかりのかべは、pokemon1 の特殊技", { lightScreenSides: ["pokemon2"] }, DRACO_METEOR_SCREENED],
+    ["pokemon1 のひかりのかべは、pokemon2 の特殊技", { lightScreenSides: ["pokemon1"] }, FLASH_CANNON_SCREENED],
+    [
+      "pokemon2 のオーロラベールは、pokemon1 の物理技と特殊技",
+      { auroraVeilSides: ["pokemon2"] },
+      { ...EARTHQUAKE_SCREENED, ...DRACO_METEOR_SCREENED },
+    ],
+    [
+      "pokemon1 のオーロラベールは、pokemon2 の物理技と特殊技",
+      { auroraVeilSides: ["pokemon1"] },
+      { ...ICE_PUNCH_SCREENED, ...FLASH_CANNON_SCREENED },
+    ],
+  ])("%sだけを半減する", async (_label, conditions, changed) => {
+    expect(await maxPercentsWith(conditions)).toEqual({ ...PLAIN, ...changed });
+  });
+
+  it.each([
+    ["pokemon1 だけ", ["pokemon1"], { ...EARTHQUAKE_CRITICAL, れいとうパンチ: PLAIN.れいとうパンチ }],
+    ["pokemon2 だけ", ["pokemon2"], { じしん: PLAIN.じしん, ...ICE_PUNCH_CRITICAL }],
+    ["両方", ["pokemon1", "pokemon2"], { ...EARTHQUAKE_CRITICAL, ...ICE_PUNCH_CRITICAL }],
+  ])("急所に当てる側に%sを指定すると、指定した側の技だけを急所で計算する", async (_label, criticalHitAttackers, expected) => {
+    expect(await maxPercentsWith({ criticalHitAttackers })).toMatchObject(expected);
+  });
+
+  it("両方がリフレクターを張っていても、急所に当てる側の技だけは壁を無視する", async () => {
+    const maxPercents = await maxPercentsWith({
+      reflectSides: ["pokemon1", "pokemon2"],
+      criticalHitAttackers: ["pokemon1"],
+    });
+
+    expect(maxPercents).toMatchObject({ ...EARTHQUAKE_CRITICAL, ...ICE_PUNCH_SCREENED });
+  });
+
+  it("必ず急所に当たる技は、急所に当てる側を指定しなくても急所で計算し、壁を無視する", async () => {
+    const flowerTrickWith = async (conditions?: unknown) =>
+      (
+        await analyzeMatchupOutput({
+          pokemon1: { name: "マスカーニャ", moves: ["トリックフラワー"] },
+          pokemon2: METAGROSS,
+          conditions,
+        })
+      ).pokemon1Attacks;
+    const plain = await flowerTrickWith();
+
+    expect(moveNames(plain)).toEqual(["Flower Trick"]);
+    expect(plain[0].maxPercent).toBe(FLOWER_TRICK_CRITICAL_PERCENT);
+    expect((await flowerTrickWith({ criticalHitAttackers: ["pokemon1"] }))[0].maxPercent).toBe(FLOWER_TRICK_CRITICAL_PERCENT);
+    expect((await flowerTrickWith({ reflectSides: ["pokemon2"] }))[0].maxPercent).toBe(FLOWER_TRICK_CRITICAL_PERCENT);
+  });
+
+  it("ダブルでは、壁を張った側が受ける技だけをダブルの軽減率で弱める", async () => {
+    const maxPercents = await maxPercentsWith({ battleFormat: "doubles", reflectSides: ["pokemon2"] });
+
+    expect(maxPercents).toMatchObject({
+      じしん: EARTHQUAKE_DOUBLES_SCREENED_PERCENT,
+      れいとうパンチ: PLAIN.れいとうパンチ,
+    });
+  });
+
+  // 向きごとの条件を書き並べるのは、実装の振り分けから作ると、向きが逆でも一致してしまうため。
+  it.each([
+    [{ reflectSides: ["pokemon2"] }, { isReflect: true }, {}],
+    [{ reflectSides: ["pokemon1"] }, {}, { isReflect: true }],
+    [{ lightScreenSides: ["pokemon2"] }, { isLightScreen: true }, {}],
+    [{ lightScreenSides: ["pokemon1"] }, {}, { isLightScreen: true }],
+    [{ auroraVeilSides: ["pokemon2"] }, { isAuroraVeil: true }, {}],
+    [{ auroraVeilSides: ["pokemon1"] }, {}, { isAuroraVeil: true }],
+    [{ criticalHitAttackers: ["pokemon1"] }, { isCriticalHit: true }, {}],
+    [{ criticalHitAttackers: ["pokemon2"] }, {}, { isCriticalHit: true }],
+    [
+      {
+        weather: "Rain",
+        battleFormat: "doubles",
+        includeResidualDamage: true,
+        reflectSides: ["pokemon2"],
+        lightScreenSides: ["pokemon1"],
+        auroraVeilSides: ["pokemon1"],
+        criticalHitAttackers: ["pokemon2"],
+      },
+      { weather: "Rain", battleFormat: "doubles", includeResidualDamage: true, isReflect: true },
+      {
+        weather: "Rain",
+        battleFormat: "doubles",
+        includeResidualDamage: true,
+        isLightScreen: true,
+        isAuroraVeil: true,
+        isCriticalHit: true,
+      },
+    ],
+  ])("双方の結果は、向きごとに同じ条件を渡した 1 対 1 のダメージ計算と一致する (%j)", async (conditions, fromPokemon1, fromPokemon2) => {
+    const output = await analyzeWith(conditions);
+
+    for (const { attacker, defender, attacks, oneWayConditions } of [
+      { attacker: GARCHOMP, defender: METAGROSS, attacks: output.pokemon1Attacks, oneWayConditions: fromPokemon1 },
+      { attacker: METAGROSS, defender: GARCHOMP, attacks: output.pokemon2Attacks, oneWayConditions: fromPokemon2 },
+    ]) {
+      const allMoves = await calculateAllMovesResults({ attacker, defender, conditions: oneWayConditions });
+      expect(attacks).toHaveLength(attacker.moves.length);
+      expect(moveNames(attacks)).toEqual(moveNames(allMoves));
+      for (const { moveJa, minPercent, maxPercent, koChance } of attacks) {
+        const single = await callDamageTool("calculate_damage_single", {
+          attacker,
+          defender,
+          moveName: moveJa,
+          conditions: oneWayConditions,
+        });
+        expect({ minPercent, maxPercent, koChance }).toEqual({
+          minPercent: single.minPercent,
+          maxPercent: single.maxPercent,
+          koChance: single.koChance,
+        });
+      }
+    }
+  });
+
+  it("ツールの説明に、壁と急所をどちらのポケモンで指定するかと、どの技に掛かるかを書く", () => {
+    const description = captureDescription();
+
+    expect(description).toContain(
+      "壁は conditions の reflectSides・lightScreenSides・auroraVeilSides に張っている側を指定し、その側が受ける技だけを弱める。",
+    );
+    expect(description).toContain("急所は criticalHitAttackers に当てる側を指定し、その側の技だけを急所で計算する。");
   });
 });
 
