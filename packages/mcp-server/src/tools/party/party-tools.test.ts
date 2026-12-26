@@ -21,7 +21,7 @@ type ToolResult = {
 type ToolHandler = (args: Record<string, unknown>) => Promise<ToolResult>;
 
 /**
- * registerPartyTools が server.tool(name, desc, schema, handler) で登録する
+ * registerPartyTools が server.registerTool(name, { description, inputSchema }, handler) で登録する
  * ハンドラをキャプチャする最小 McpServer モック。
  * 本家 MCP SDK は schema (z.object(inputSchema)) で事前検証してから
  * handler を呼ぶため、ここでも同じ前処理を行う。
@@ -32,10 +32,9 @@ function createFakeServer(): {
 } {
   const handlers = new Map<string, ToolHandler>();
   const fake = {
-    tool(
+    registerTool(
       name: string,
-      _description: string,
-      schema: Record<string, ZodType>,
+      { inputSchema: schema }: { inputSchema: Record<string, ZodType> },
       handler: ToolHandler,
     ): void {
       const validator = z.object(schema);

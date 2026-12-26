@@ -25,7 +25,7 @@ function captureTool(): { description: string; handler: ToolHandler } {
   let description = "";
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (_name: string, d: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (_name: string, { description: d }: { description: string }, h: ToolHandler) => {
       description = d;
       handler = h;
       return {} as never;

@@ -201,7 +201,7 @@ function buildBasicProfile(entry: PokemonEntry): BasicProfile {
 }
 
 export function registerPokemonSummaryTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const resolved = resolvePokemon({ name: args.name });
       const basic = buildBasicProfile(resolved.entry);

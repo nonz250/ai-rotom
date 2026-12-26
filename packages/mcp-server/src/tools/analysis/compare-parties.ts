@@ -398,7 +398,7 @@ function membersWithoutAbility(
 }
 
 export function registerComparePartiesTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const output = comparePartiesAnalysis(args);
       return withNotices(output, [

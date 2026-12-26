@@ -34,7 +34,7 @@ export interface TypeInfoOutput {
 }
 
 export function registerTypeInfoTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const typeId = resolveTypeId(args.type);
       const typeEntry = getTypeEntry(typeId);

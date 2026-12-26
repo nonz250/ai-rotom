@@ -205,10 +205,9 @@ export function registerImportPartyFromTextTool(
   server: McpServer,
   deps: ImportPartyFromTextDeps = {},
 ): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    inputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema },
     async (args: ImportInput) => {
       try {
         return toTextResponse(runImportPartyFromText(args, deps));

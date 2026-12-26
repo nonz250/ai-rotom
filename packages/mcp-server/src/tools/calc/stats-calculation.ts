@@ -39,10 +39,9 @@ export interface StatsOutput {
 }
 
 export function registerStatsCalculationTool(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    statsCalcInputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema: statsCalcInputSchema },
     async (args) => {
       try {
         const evs = {

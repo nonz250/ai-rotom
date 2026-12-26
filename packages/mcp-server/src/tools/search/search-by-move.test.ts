@@ -10,7 +10,7 @@ type ToolHandler = (args: unknown) => Promise<{
 function captureHandler(): ToolHandler {
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (_name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (_name: string, _config: unknown, h: ToolHandler) => {
       handler = h;
       return {} as never;
     },

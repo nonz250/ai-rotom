@@ -71,14 +71,36 @@ function truncationNotices(total: number, returned: number): string[] {
   ];
 }
 
+const pokemonInfoInputSchema = {
+  name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
+};
+
+const searchPokemonInputSchema = {
+  type: nameInputSchema
+    .optional()
+    .describe("タイプで絞り込み（例: 'ほのお'、'Fire'）"),
+  minStat: z
+    .object({
+      hp: z.number().optional(),
+      atk: z.number().optional(),
+      def: z.number().optional(),
+      spa: z.number().optional(),
+      spd: z.number().optional(),
+      spe: z.number().optional(),
+    })
+    .optional()
+    .describe("種族値の下限で絞り込み"),
+  limit: z
+    .number()
+    .optional()
+    .describe(`返す件数（デフォルト: ${DEFAULT_SEARCH_LIMIT}）`),
+};
+
 export function registerPokemonInfoTools(server: McpServer): void {
   // ツール1: get_pokemon_info
-  server.tool(
+  server.registerTool(
     GET_POKEMON_INFO_TOOL_NAME,
-    GET_POKEMON_INFO_DESCRIPTION,
-    {
-      name: nameInputSchema.describe("ポケモン名（日本語 or 英語）"),
-    },
+    { description: GET_POKEMON_INFO_DESCRIPTION, inputSchema: pokemonInfoInputSchema },
     async (args) => {
       try {
         const result = buildPokemonInfoResult(getPokemonEntry(resolvePokemonId(args.name)));
@@ -91,29 +113,9 @@ export function registerPokemonInfoTools(server: McpServer): void {
   );
 
   // ツール2: search_pokemon
-  server.tool(
+  server.registerTool(
     SEARCH_POKEMON_TOOL_NAME,
-    SEARCH_POKEMON_DESCRIPTION,
-    {
-      type: nameInputSchema
-        .optional()
-        .describe("タイプで絞り込み（例: 'ほのお'、'Fire'）"),
-      minStat: z
-        .object({
-          hp: z.number().optional(),
-          atk: z.number().optional(),
-          def: z.number().optional(),
-          spa: z.number().optional(),
-          spd: z.number().optional(),
-          spe: z.number().optional(),
-        })
-        .optional()
-        .describe("種族値の下限で絞り込み"),
-      limit: z
-        .number()
-        .optional()
-        .describe(`返す件数（デフォルト: ${DEFAULT_SEARCH_LIMIT}）`),
-    },
+    { description: SEARCH_POKEMON_DESCRIPTION, inputSchema: searchPokemonInputSchema },
     async (args) => {
       try {
         const limit = args.limit ?? DEFAULT_SEARCH_LIMIT;

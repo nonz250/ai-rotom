@@ -37,10 +37,9 @@ function createFakeServer(): {
 } {
   const handlers = new Map<string, ToolHandler>();
   const fake = {
-    tool(
+    registerTool(
       name: string,
-      _description: string,
-      schema: Record<string, ZodType>,
+      { inputSchema: schema }: { inputSchema: Record<string, ZodType> },
       handler: ToolHandler,
     ): void {
       const validator = z.object(schema);
@@ -56,10 +55,9 @@ function createFakeServer(): {
 function toolDescriptions(): { tool: string; text: string } {
   let descriptions: { tool: string; text: string } | undefined;
   const fake = {
-    tool(
+    registerTool(
       _name: string,
-      description: string,
-      schema: Record<string, ZodType>,
+      { description, inputSchema: schema }: { description: string; inputSchema: Record<string, ZodType> },
     ): void {
       descriptions = { tool: description, text: schema.text!.description! };
     },

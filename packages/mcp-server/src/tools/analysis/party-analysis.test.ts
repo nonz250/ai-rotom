@@ -32,7 +32,7 @@ function captureTool(): { handler: ToolHandler; description: string } {
   let handler: ToolHandler | undefined;
   let description = "";
   const mockServer = {
-    tool: (_name: string, d: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (_name: string, { description: d }: { description: string }, h: ToolHandler) => {
       handler = h;
       description = d;
       return {} as never;

@@ -28,7 +28,11 @@ interface CapturedTool {
 function captureTool(toolName: string, register: (server: McpServer) => void): CapturedTool {
   const tools = new Map<string, CapturedTool>();
   register({
-    tool: (name: string, description: string, schema: Record<string, ZodType>, handler: ToolHandler) => {
+    registerTool: (
+      name: string,
+      { description, inputSchema: schema }: { description: string; inputSchema: Record<string, ZodType> },
+      handler: ToolHandler,
+    ) => {
       tools.set(name, {
         handler: async (args) => handler(z.object(schema).parse(args)),
         description,

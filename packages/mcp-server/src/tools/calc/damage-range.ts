@@ -122,7 +122,7 @@ function findMinimalSurvivalSp(
 }
 
 export function registerDamageRangeTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       const { input, defender, moveCategory, ohkoChance, nHitKo, result } =
         calculateMoveDamage(args);

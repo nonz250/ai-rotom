@@ -159,10 +159,9 @@ export function registerPartyTools(
   const storeIO = deps.storeIO ?? defaultStoreIO;
   const now = deps.now ?? defaultNowProvider;
 
-  server.tool(
+  server.registerTool(
     SAVE_TOOL_NAME,
-    SAVE_TOOL_DESCRIPTION,
-    saveInputSchema,
+    { description: SAVE_TOOL_DESCRIPTION, inputSchema: saveInputSchema },
     async (args: SaveInput) => {
       try {
         const file = storeIO.load();
@@ -208,10 +207,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     LOAD_TOOL_NAME,
-    LOAD_TOOL_DESCRIPTION,
-    loadInputSchema,
+    { description: LOAD_TOOL_DESCRIPTION, inputSchema: loadInputSchema },
     async (args: { name: string }) => {
       try {
         const file = storeIO.load();
@@ -228,10 +226,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     LIST_TOOL_NAME,
-    LIST_TOOL_DESCRIPTION,
-    listInputSchema,
+    { description: LIST_TOOL_DESCRIPTION, inputSchema: listInputSchema },
     async () => {
       try {
         const file = storeIO.load();
@@ -243,10 +240,9 @@ export function registerPartyTools(
     },
   );
 
-  server.tool(
+  server.registerTool(
     DELETE_TOOL_NAME,
-    DELETE_TOOL_DESCRIPTION,
-    deleteInputSchema,
+    { description: DELETE_TOOL_DESCRIPTION, inputSchema: deleteInputSchema },
     async (args: { name: string }) => {
       try {
         const file = storeIO.load();

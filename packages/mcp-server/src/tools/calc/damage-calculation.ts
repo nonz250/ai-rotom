@@ -138,10 +138,9 @@ export function registerDamageCalculationTools(
   movesRequirement: MovesRequirement = MOVES_OPTIONAL,
 ): void {
   // ツール1: calculate_damage_single
-  server.tool(
+  server.registerTool(
     SINGLE_TOOL_NAME,
-    SINGLE_TOOL_DESCRIPTION,
-    damageCalcInputSchema,
+    { description: SINGLE_TOOL_DESCRIPTION, inputSchema: damageCalcInputSchema },
     async (args) => {
       try {
         const { result } = calculateMoveDamage(args);
@@ -161,10 +160,9 @@ export function registerDamageCalculationTools(
   );
 
   // ツール2: calculate_damage_all_moves
-  server.tool(
+  server.registerTool(
     ALL_MOVES_TOOL_NAME,
-    ALL_MOVES_TOOL_DESCRIPTION,
-    allMovesInputSchema,
+    { description: ALL_MOVES_TOOL_DESCRIPTION, inputSchema: allMovesInputSchema },
     async (args) => {
       try {
         assertMovesSpecified(movesRequirement, [
@@ -197,10 +195,9 @@ export function registerDamageCalculationTools(
   );
 
   // ツール3: calculate_damage_party_matchup
-  server.tool(
+  server.registerTool(
     PARTY_MATCHUP_TOOL_NAME,
-    PARTY_MATCHUP_TOOL_DESCRIPTION,
-    partyMatchupInputSchema,
+    { description: PARTY_MATCHUP_TOOL_DESCRIPTION, inputSchema: partyMatchupInputSchema },
     async (args) => {
       try {
         assertMovesSpecified(

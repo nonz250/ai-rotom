@@ -30,7 +30,7 @@ type ToolHandler = (args: unknown) => Promise<{
 function captureHandler(toolName: string, register: (server: McpServer) => void): ToolHandler {
   const handlers = new Map<string, ToolHandler>();
   register({
-    tool: (name: string, _description: string, _schema: unknown, handler: ToolHandler) => {
+    registerTool: (name: string, _config: unknown, handler: ToolHandler) => {
       handlers.set(name, handler);
     },
   } as unknown as McpServer);

@@ -29,10 +29,9 @@ interface CapturedTool {
 function captureTool(): CapturedTool {
   let captured: CapturedTool | undefined;
   const mockServer = {
-    tool: (
+    registerTool: (
       _name: string,
-      description: string,
-      schema: CapturedTool["schema"],
+      { description, inputSchema: schema }: { description: string; inputSchema: CapturedTool["schema"] },
       handler: ToolHandler,
     ) => {
       captured = { handler, description, schema };
@@ -66,7 +65,7 @@ async function selectionNotices(args: Record<string, unknown>): Promise<string[]
 async function calculateAllMovesResults(args: unknown) {
   let handler: ToolHandler | undefined;
   const mockServer = {
-    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (name: string, _config: unknown, h: ToolHandler) => {
       if (name === "calculate_damage_all_moves") handler = h;
       return {} as never;
     },

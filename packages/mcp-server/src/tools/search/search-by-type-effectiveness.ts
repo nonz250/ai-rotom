@@ -127,7 +127,7 @@ function hasAttackingMoveOfType(
 }
 
 export function registerSearchByTypeEffectivenessTool(server: McpServer): void {
-  server.tool(TOOL_NAME, TOOL_DESCRIPTION, inputSchema, async (args) => {
+  server.registerTool(TOOL_NAME, { description: TOOL_DESCRIPTION, inputSchema }, async (args) => {
     try {
       // 少なくとも 1 つの条件必須
       const hasAnyCondition =

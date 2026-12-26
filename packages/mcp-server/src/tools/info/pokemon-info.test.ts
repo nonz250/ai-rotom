@@ -11,7 +11,7 @@ type ToolHandler = (args: unknown) => Promise<{ content: { text: string }[]; isE
 function captureHandler(toolName: string): ToolHandler {
   const handlers = new Map<string, ToolHandler>();
   const mockServer = {
-    tool: (name: string, _description: string, _schema: unknown, h: ToolHandler) => {
+    registerTool: (name: string, _config: unknown, h: ToolHandler) => {
       handlers.set(name, h);
       return {} as never;
     },

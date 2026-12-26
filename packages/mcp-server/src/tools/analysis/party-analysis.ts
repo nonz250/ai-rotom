@@ -71,10 +71,9 @@ function findUncoveredTypes(memberTypes: readonly (readonly TypeId[])[]): string
 }
 
 export function registerPartyAnalysisTool(server: McpServer): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    partyAnalysisInputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema: partyAnalysisInputSchema },
     async (args) => {
       try {
         const members: MemberAnalysis[] = [];

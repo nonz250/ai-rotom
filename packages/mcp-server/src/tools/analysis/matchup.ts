@@ -228,10 +228,9 @@ export function registerMatchupTool(
   server: McpServer,
   movesRequirement: MovesRequirement = MOVES_OPTIONAL,
 ): void {
-  server.tool(
+  server.registerTool(
     TOOL_NAME,
-    TOOL_DESCRIPTION,
-    matchupInputSchema,
+    { description: TOOL_DESCRIPTION, inputSchema: matchupInputSchema },
     async (args) => {
       try {
         // pokemon2 は相手側として使われることが多く、技構成がわからないまま AI に作らせないよう求めない。
