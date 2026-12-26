@@ -25,6 +25,23 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("252");
   });
 
+  it("SP は、実数値ではなく性格の補正を掛ける前の値に足されると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 1 SP ごとに"));
+
+    expect(line).toContain("性格の補正を掛ける前の値が 1 上がります");
+    expect(line).toContain("上がる能力は 1 SP で 2 上がる所があり");
+    expect(line).toContain("下がる能力は 1 SP 振っても上がらない所があります");
+    expect(CORE_INSTRUCTIONS).not.toContain("1 SP = 実数値 +1");
+  });
+
+  it("同速回避は、SP を 1 多く振るのではなく実数値が相手を上回る SP を探すよう案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- 同速回避は"));
+
+    expect(line).toContain("実数値が相手より 1 以上高くなる最小の SP を calculate_stats で探す");
+    expect(line).toContain("SP を 1 多く振っても実数値が変わらないことがある");
+    expect(CORE_INSTRUCTIONS).not.toContain("+1 SP 多く振る");
+  });
+
   it("documents IV is fixed to 31", () => {
     expect(SERVER_INSTRUCTIONS).toContain("個体値");
     expect(SERVER_INSTRUCTIONS).toContain("31");
@@ -48,6 +65,14 @@ describe("SERVER_INSTRUCTIONS", () => {
     const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
 
     expect(line).toContain("弱点と攻撃範囲を調べるツールも、メガストーンを持たせるだけでは、メガシンカ前の姿で調べます");
+  });
+
+  it("メガシンカ後の名前には、ability を省略するかメガシンカ後の特性を渡すよう、渡し方ごとの結果を案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
+
+    expect(line).toContain("ability は省略するか、メガシンカ後の特性を指定してください");
+    expect(line).toContain("省略すると、メガシンカ後の特性で計算します");
+    expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候やフィールドの注意書きも出ません");
   });
 
   it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {

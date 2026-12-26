@@ -45,6 +45,7 @@ const TOOL_DESCRIPTION =
   + "PriorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。覚える技のデータがないポケモンは、技の指定がなければ一覧が空になり、そのことを注意書きで知らせる。"
   + "PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。PriorityMoves にあって Attacks に無い攻撃技はその対面でダメージを与えられず、先制技として防がれる場合のほかに、タイプ相性などで効かない場合もある。"
   + "変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
+  + "pokemon1Faster は pokemon1 のほうが速いときだけ true で、同速でも false になる。同速かどうかは、pokemon1 と pokemon2 の speed が同じ値かで確かめる。"
   + "turnOrder の laterPokemon に後に動くほうを指定すると、そのポケモンの技は相手より後に動く前提で、もう一方の技は先に動く前提で出す。"
   + "壁は conditions の reflectSides・lightScreenSides・auroraVeilSides に張っている側を指定し、その側が受ける技だけを弱める。急所は criticalHitAttackers に当てる側を指定し、その側の技だけを急所で計算する。両方なら 2 匹とも書く。"
   + describeMaxDefensiveTypeMultiplier("typeSummary")

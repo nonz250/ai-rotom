@@ -855,7 +855,7 @@ describe("スロースタートの解除", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、スロースタートの解除の指定と、スロースタートでないポケモンへの指定の扱いを書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。特性がスロースタートでないポケモンに slowStartEnded を指定しても結果は変わらない。",
+      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。ほかの特性のポケモンに指定しても結果は変わらない。",
     );
   });
 });

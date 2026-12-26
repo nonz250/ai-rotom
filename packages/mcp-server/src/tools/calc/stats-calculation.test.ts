@@ -51,7 +51,7 @@ describe("calculate_stats", () => {
       expect(result.natureJa).toBe("まじめ");
     });
 
-    it("能力ポイントは 1 につき実数値に 1 足され、性格の補正はそのあとに掛かる", async () => {
+    it("能力ポイントは 1 につき、性格の補正を掛ける前の値に 1 足される", async () => {
       // ひかえめは特攻 1.1 倍・攻撃 0.9 倍。特攻 floor((124+5+32)*1.1)=177、攻撃 floor(104*0.9)=93。
       const EXPECTED = { hp: 153, atk: 93, def: 98, spa: 177, spd: 105, spe: 152 };
 
@@ -64,6 +64,26 @@ describe("calculate_stats", () => {
       expect(result.actualStats).toEqual(EXPECTED);
       expect(result.nature).toBe("Modest");
       expect(result.natureJa).toBe("ひかえめ");
+    });
+
+    // 無振り・補正なしのガブリアスのこうげきは 150、素早さは 122。
+    const RAISED_ATK_BEFORE_JUMP = { statPoint: 9, actual: 174 }; // floor(159 * 1.1)
+    const RAISED_ATK_AFTER_JUMP = { statPoint: 10, actual: 176 }; // floor(160 * 1.1)
+    const LOWERED_ATK_WITHOUT_SP = { statPoint: 0, actual: 135 }; // floor(150 * 0.9)
+    const LOWERED_ATK_UNCHANGED = { statPoint: 1, actual: 135 }; // floor(151 * 0.9)
+    const LOWERED_SPE_BEFORE = { statPoint: 8, actual: 117 }; // floor(130 * 0.9)
+    const LOWERED_SPE_UNCHANGED = { statPoint: 9, actual: 117 }; // floor(131 * 0.9)
+
+    it.each([
+      { effect: "上がる能力は 1 SP で 2 上がる所がある", nature: "いじっぱり", stat: "atk", before: RAISED_ATK_BEFORE_JUMP, after: RAISED_ATK_AFTER_JUMP },
+      { effect: "下がる能力は 1 SP 振っても上がらない所がある", nature: "ひかえめ", stat: "atk", before: LOWERED_ATK_WITHOUT_SP, after: LOWERED_ATK_UNCHANGED },
+      { effect: "下がる素早さは 1 SP 多く振っても同速のままの所がある", nature: "ゆうかん", stat: "spe", before: LOWERED_SPE_BEFORE, after: LOWERED_SPE_UNCHANGED },
+    ] as const)("性格で$effect", async ({ nature, stat, before, after }) => {
+      for (const { statPoint, actual } of [before, after]) {
+        const result = await calculateStats({ name: "ガブリアス", nature, evs: { [stat]: statPoint } });
+
+        expect(result.actualStats[stat]).toBe(actual);
+      }
     });
 
     it("使った能力ポイントと残りを、合計の上限から出す", async () => {
