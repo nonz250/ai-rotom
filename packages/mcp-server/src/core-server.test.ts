@@ -1058,6 +1058,17 @@ describe("createCoreServer の知らない項目", () => {
   });
 });
 
+describe("calculate_damage_party_matchup の conditions", () => {
+  it("すべての対面に同じ指定を使うことを、入力の説明で伝える", async () => {
+    const { tools } = await client.listTools();
+    const tool = tools.find(({ name }) => name === "calculate_damage_party_matchup");
+
+    expect(tool?.inputSchema.properties).toMatchObject({
+      conditions: { description: "バトル条件。すべての対面に同じ指定を使う。" },
+    });
+  });
+});
+
 describe("createCoreServer の boosts", () => {
   it.each([1, 0, -1])("hp に %i を渡すと、evs に書くとは案内せずにエラーにする", async (hp) => {
     const outcome = await callTool("calculate_damage_single", {

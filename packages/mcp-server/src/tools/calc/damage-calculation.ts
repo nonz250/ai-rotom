@@ -76,7 +76,7 @@ const partyMatchupInputSchema = toolInput({
     .min(MIN_PARTY_MEMBERS)
     .max(MAX_PARTY_MEMBERS)
     .describe("相手のパーティ"),
-  conditions: conditionsSchema.optional().describe("バトル条件"),
+  conditions: conditionsSchema.optional().describe("バトル条件。すべての対面に同じ指定を使う。"),
   turnOrder: turnOrderSchema
     .optional()
     .describe("自分のパーティのポケモンを攻撃側とした行動順。すべての対面に同じ指定を使う。"),
