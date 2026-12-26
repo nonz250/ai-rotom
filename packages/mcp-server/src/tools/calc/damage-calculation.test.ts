@@ -227,6 +227,18 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toBe("確定 2 発");
   });
 
+  it("メガガルーラのダメおしは、1 発目が当たると 2 発目の威力が 2 倍になる", async () => {
+    // 2 発目のダメージは 4 分の 1 になる。2 発目も威力 60 なら 36 - 44、威力 120 なら 43 - 52 になる。
+    const { output } = await single({
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "カイリュー", ability: "せいしんりょく" },
+      moveName: "ダメおし",
+    });
+
+    expect([output.min, output.max]).toEqual([43, 52]);
+    expect(output.koChance).toBe("確定 4 発");
+  });
+
   describe("ためるときに特攻が上がる技", () => {
     // 無振りのガブリアスの特攻は、ランク 0 で 100、+1 で 150、+2 で 200、+6 で 400。カビゴンのとくぼうは 130。
     // 最大ダメージは floor(floor(22 * 威力 * 特攻 / 130) / 50) + 2 で、最小はその 0.85 倍になる。

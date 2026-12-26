@@ -66,6 +66,16 @@ describe("damageNotices のメガシンカの注意書き", () => {
     },
   );
 
+  it.each(["ゲッコウガ", "ゲッコウガ(きずなへんげ)"])(
+    "%s にゲッコウガナイトを持たせると、メガゲッコウガを示す",
+    (name) => {
+      const [notice] = noticesOf([{ name, item: "ゲッコウガナイト" }]);
+
+      expect(namesInNotice(notice!)).toEqual(["メガゲッコウガ"]);
+      expect(abilityInNotice(notice!)).toBe("へんげんじざい");
+    },
+  );
+
   const MEGA_STONES = getCatalog("item")
     .filter(({ id }) => isItemId(id) && getMega(id) !== undefined)
     .map(({ name }) => name.ja);
