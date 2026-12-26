@@ -1140,7 +1140,7 @@ describe("createCoreServer の連続技の当たる回数", () => {
     const { tools } = await client.listTools();
     const names = tools
       .filter(({ description }) =>
-        description?.includes("当たる回数は calculate_damage_single か analyze_damage_range の hits で指定する。"),
+        description?.includes("回数を変えるには calculate_damage_single か analyze_damage_range の hits で指定する。"),
       )
       .map(({ name }) => name);
 

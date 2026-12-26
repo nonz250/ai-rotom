@@ -45,7 +45,7 @@ function offensePowerOf(input: CalculateDamageInput): number {
 describe("連続技の当たる回数", () => {
   it("回数を受け取る 2 つのツールを案内する", () => {
     expect(assumptions).toContain(
-      "当たる回数は calculate_damage_single か analyze_damage_range の hits で指定する。",
+      "回数を変えるには calculate_damage_single か analyze_damage_range の hits で指定する。",
     );
   });
 });
