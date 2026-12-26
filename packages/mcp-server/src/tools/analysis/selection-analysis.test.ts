@@ -444,44 +444,41 @@ describe("calculateDamageForMatchup", () => {
   it("movesMap 未指定時は attacker が覚えない技を候補から除外する", () => {
     const attackerId = "Charizard";
 
-    const results = calculateDamageForMatchup(
+    const best = calculateDamageForMatchup(
       { name: "リザードン" },
       { name: "ギャラドス" },
       attackerId,
       new Map(),
     );
 
-    expect(results.length).toBeGreaterThan(0);
-    for (const r of results) {
-      expect(getLearnset(attackerId)).toContain(resolveMoveId(r.move));
-    }
+    expect(getLearnset(attackerId)).toContain(resolveMoveId(best!.move));
   });
 
   it("movesMap 明示指定時は learnset 外の技もフィルタされず計算される", () => {
     const attackerId = "Charizard";
     expect(getLearnset(attackerId)).not.toContain("Blizzard");
 
-    const results = calculateDamageForMatchup(
+    const best = calculateDamageForMatchup(
       { name: "リザードン" },
       { name: "ギャラドス" },
       attackerId,
       new Map([[attackerId, ["Blizzard"]]]),
     );
 
-    expect(results.map((r) => r.move)).toEqual(["Blizzard"]);
+    expect(best?.move).toBe("Blizzard");
   });
 
   it("movesMap 明示指定時も、ダメージが 0 の技は候補に含めない", () => {
     const attackerId = "Garchomp";
 
-    const results = calculateDamageForMatchup(
+    const best = calculateDamageForMatchup(
       { name: "ガブリアス" },
       { name: "ラティアス" },
       attackerId,
-      new Map([[attackerId, ["Earthquake", "Outrage"]]]),
+      new Map([[attackerId, ["Earthquake"]]]),
     );
 
-    expect(results.map((r) => r.move)).toEqual(["Outrage"]);
+    expect(best).toBeUndefined();
   });
 
   describe("battleFormat による全体技のダメージ補正", () => {
@@ -495,14 +492,14 @@ describe("calculateDamageForMatchup", () => {
       move: string,
       battleFormat?: "singles" | "doubles",
     ): number {
-      const [result] = calculateDamageForMatchup(
+      const best = calculateDamageForMatchup(
         { name: attacker },
         { name: defender },
         attackerId,
         new Map([[attackerId, [move]]]),
         battleFormat === undefined ? undefined : { battleFormat },
       );
-      return result.max;
+      return best!.max;
     }
 
     it("じしんはダブル指定時にシングル比でおおむね 0.75 倍になる", () => {
@@ -560,13 +557,13 @@ describe("analyze_selection logic", () => {
       };
     }
 
-    it("空配列は null を返す", () => {
-      expect(bestDamageEstimate([], () => undefined)).toBeNull();
+    it("選ばれた技がなければ null を返す", () => {
+      expect(bestDamageEstimate(undefined, () => undefined)).toBeNull();
     });
 
-    it("results[0] の技名を name/nameJa にセットする", () => {
-      const results = [makeResult({ move: "Blizzard" })];
-      const out = bestDamageEstimate(results, (en) =>
+    it("選ばれた技の技名を name/nameJa にセットする", () => {
+      const best = makeResult({ move: "Blizzard" });
+      const out = bestDamageEstimate(best, (en) =>
         en === "Blizzard" ? "ふぶき" : undefined,
       );
       expect(out?.move.name).toBe("Blizzard");
@@ -574,63 +571,38 @@ describe("analyze_selection logic", () => {
     });
 
     it("日本語名未解決時は英名を nameJa にフォールバックする", () => {
-      const results = [makeResult({ move: "UnknownMove" })];
-      const out = bestDamageEstimate(results, () => undefined);
+      const best = makeResult({ move: "UnknownMove" });
+      const out = bestDamageEstimate(best, () => undefined);
       expect(out?.move.name).toBe("UnknownMove");
       expect(out?.move.nameJa).toBe("UnknownMove");
     });
 
     it("min / max / ohkoChance を引き継ぐ", () => {
-      const results = [makeResult()];
-      const out = bestDamageEstimate(results, () => undefined);
+      const best = makeResult();
+      const out = bestDamageEstimate(best, () => undefined);
       expect(out?.min).toBe(SAMPLE_MIN_PERCENT);
       expect(out?.max).toBe(SAMPLE_MAX_PERCENT);
       expect(out?.ohkoChance).toBe("確定 1 発");
     });
 
     it("実データで moveNameResolver と統合して動作する", () => {
-      const results = [makeResult({ move: "Earthquake" })];
-      const out = bestDamageEstimate(results, (en) =>
+      const best = makeResult({ move: "Earthquake" });
+      const out = bestDamageEstimate(best, (en) =>
         moveNameResolver.toJapanese(en),
       );
       expect(out?.move.name).toBe("Earthquake");
       expect(out?.move.nameJa).toBe("じしん");
     });
 
-    it("複数件あるとき results[0] が採用される（ソート済み前提の仕様を固定）", () => {
-      const HIGH_MIN = 90;
-      const HIGH_MAX = 110;
-      const LOW_MIN = 30;
-      const LOW_MAX = 40;
-      const results = [
-        makeResult({
-          move: "HighDamageMove",
-          minPercent: HIGH_MIN,
-          maxPercent: HIGH_MAX,
-        }),
-        makeResult({
-          move: "LowDamageMove",
-          minPercent: LOW_MIN,
-          maxPercent: LOW_MAX,
-        }),
-      ];
-      const out = bestDamageEstimate(results, () => undefined);
-      expect(out?.move.name).toBe("HighDamageMove");
-      expect(out?.max).toBe(HIGH_MAX);
-      expect(out?.min).toBe(HIGH_MIN);
-    });
-
-    it("results[0] の typeMultiplier / isStab / effectivePowerMultiplier を引き継ぐ", () => {
+    it("選ばれた技の typeMultiplier / isStab / effectivePowerMultiplier を引き継ぐ", () => {
       const STAB_SUPER_EFFECTIVE_POWER = 3;
       const SUPER_EFFECTIVE_MULTIPLIER = 2;
-      const results = [
-        makeResult({
-          isStab: true,
-          typeMultiplier: SUPER_EFFECTIVE_MULTIPLIER,
-          effectivePowerMultiplier: STAB_SUPER_EFFECTIVE_POWER,
-        }),
-      ];
-      const out = bestDamageEstimate(results, () => undefined);
+      const best = makeResult({
+        isStab: true,
+        typeMultiplier: SUPER_EFFECTIVE_MULTIPLIER,
+        effectivePowerMultiplier: STAB_SUPER_EFFECTIVE_POWER,
+      });
+      const out = bestDamageEstimate(best, () => undefined);
       expect(out?.isStab).toBe(true);
       expect(out?.typeMultiplier).toBe(SUPER_EFFECTIVE_MULTIPLIER);
       expect(out?.effectivePowerMultiplier).toBe(STAB_SUPER_EFFECTIVE_POWER);
@@ -639,14 +611,12 @@ describe("analyze_selection logic", () => {
     it("非 STAB で抜群の場合も倍率を保持する", () => {
       const SUPER_EFFECTIVE_MULTIPLIER = 2;
       const NON_STAB_SUPER_EFFECTIVE_POWER = 2;
-      const results = [
-        makeResult({
-          isStab: false,
-          typeMultiplier: SUPER_EFFECTIVE_MULTIPLIER,
-          effectivePowerMultiplier: NON_STAB_SUPER_EFFECTIVE_POWER,
-        }),
-      ];
-      const out = bestDamageEstimate(results, () => undefined);
+      const best = makeResult({
+        isStab: false,
+        typeMultiplier: SUPER_EFFECTIVE_MULTIPLIER,
+        effectivePowerMultiplier: NON_STAB_SUPER_EFFECTIVE_POWER,
+      });
+      const out = bestDamageEstimate(best, () => undefined);
       expect(out?.isStab).toBe(false);
       expect(out?.typeMultiplier).toBe(SUPER_EFFECTIVE_MULTIPLIER);
       expect(out?.effectivePowerMultiplier).toBe(NON_STAB_SUPER_EFFECTIVE_POWER);
@@ -655,14 +625,12 @@ describe("analyze_selection logic", () => {
     it("無効 (typeMultiplier=0) でも数値をそのまま伝搬する", () => {
       const IMMUNE_MULTIPLIER = 0;
       const IMMUNE_POWER = 0;
-      const results = [
-        makeResult({
-          isStab: false,
-          typeMultiplier: IMMUNE_MULTIPLIER,
-          effectivePowerMultiplier: IMMUNE_POWER,
-        }),
-      ];
-      const out = bestDamageEstimate(results, () => undefined);
+      const best = makeResult({
+        isStab: false,
+        typeMultiplier: IMMUNE_MULTIPLIER,
+        effectivePowerMultiplier: IMMUNE_POWER,
+      });
+      const out = bestDamageEstimate(best, () => undefined);
       expect(out?.typeMultiplier).toBe(IMMUNE_MULTIPLIER);
       expect(out?.effectivePowerMultiplier).toBe(IMMUNE_POWER);
     });

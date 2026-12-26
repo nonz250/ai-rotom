@@ -20,7 +20,7 @@ import {
 } from "@ai-rotom/shared";
 import { movesById } from "../../data-store.js";
 import { moveNameResolver } from "../../name-resolvers.js";
-import { calculateAllMoveDamages, resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
+import { calculateMaxDamageMove, resolveSpecifiedMoveIds } from "../../calc/all-moves-damage.js";
 import { candidateMoveIds } from "../../calc/candidate-moves.js";
 import {
   CANDIDATE_MOVES_DESCRIPTION,
@@ -152,17 +152,15 @@ type PokemonInput = z.infer<typeof pokemonWithMovesSchema>;
 
 /**
  * 最も有効な技（max ダメージ）から DamageEstimate を組み立てる。
- * results は max ダメージの降順でソート済みであることを前提とする。
  * 日本語名が未登録の場合は英名をそのまま nameJa に入れるフォールバック挙動。
  */
 export function bestDamageEstimate(
-  results: DamageCalcResult[],
+  best: DamageCalcResult | undefined,
   moveJaResolver: (enName: string) => string | undefined,
 ): DamageEstimate | null {
-  if (results.length === 0) {
+  if (best === undefined) {
     return null;
   }
-  const best = results[0];
   const nameJa = moveJaResolver(best.move) ?? best.move;
   return {
     min: best.minPercent,
@@ -182,8 +180,8 @@ export function calculateDamageForMatchup(
   movesMap: Map<PokemonId, string[]>,
   conditions?: ConditionsInput,
   turnOrder?: TurnOrderInput,
-): DamageCalcResult[] {
-  return calculateAllMoveDamages({
+): DamageCalcResult | undefined {
+  return calculateMaxDamageMove({
     attacker: { ...attacker, moves: explicitMovesFor(attackerId, movesMap) ?? attacker.moves },
     defender,
     conditions,

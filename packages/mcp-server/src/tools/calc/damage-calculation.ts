@@ -12,7 +12,7 @@ import {
 } from "@ai-rotom/shared";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
-import { calculateAllMoveDamages } from "../../calc/all-moves-damage.js";
+import { calculateAllMoveDamages, calculateMaxDamageMove } from "../../calc/all-moves-damage.js";
 import { uncalculatedDamageNotices } from "../../calc/coverage-notices.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import {
@@ -105,10 +105,10 @@ interface PartyMatchupOutput {
 }
 
 function extractBestMove(
-  results: DamageCalcResult[],
+  best: DamageCalcResult | undefined,
   defender: PokemonEntry,
 ): PartyMatchupBestMove {
-  if (results.length === 0) {
+  if (best === undefined) {
     return {
       defender: defender.name,
       defenderNameJa: defender.nameJa,
@@ -118,7 +118,6 @@ function extractBestMove(
       koChance: null,
     };
   }
-  const best = results[0];
   const bestMoveJa =
     moveNameResolver.toJapanese(best.move) ?? best.move;
 
@@ -232,14 +231,14 @@ export function registerDamageCalculationTools(
           };
 
           args.opponentParty.forEach((defender, index) => {
-            const results = calculateAllMoveDamages({
+            const best = calculateMaxDamageMove({
               attacker,
               defender,
               conditions: args.conditions,
               turnOrder: args.turnOrder,
             });
             attackerEntry.results.push(
-              extractBestMove(results, opponents[index]),
+              extractBestMove(best, opponents[index]),
             );
           });
 
