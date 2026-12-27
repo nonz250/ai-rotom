@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
@@ -11,6 +11,11 @@ import {
 import { createCoreServer, MAX_TOOL_INPUT_ELEMENTS } from "./core-server";
 import { CORE_INSTRUCTIONS } from "./instructions";
 import packageJson from "../package.json";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("./learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 const INPUT_VALIDATION_ERROR = "Input validation error";
 
@@ -227,7 +232,7 @@ describe("createCoreServer のメンバーごとの技", () => {
 });
 
 const SCIZOR = { name: "ハッサム" };
-const XATU = { name: "ネイティオ" };
+const ESPEON = { name: "エーフィ" };
 const BULLET_PUNCH = "バレットパンチ";
 const SWORDS_DANCE = "つるぎのまい";
 const UNKNOWN_MOVE = "ばれっと";
@@ -323,8 +328,8 @@ describe("analyze_selection の相手の技", () => {
   });
 
   it("覚える技のデータがない相手に技を書くと、先制技の一覧を空にしたという注意書きを出さない", async () => {
-    const withoutMoves = await selectAgainst([XATU]);
-    const withMoves = await selectAgainst([{ ...XATU, moves: ["サイコキネシス"] }]);
+    const withoutMoves = await selectAgainst([ESPEON]);
+    const withMoves = await selectAgainst([{ ...ESPEON, moves: ["サイコキネシス"] }]);
 
     expect(withoutMoves.texts.join("\n")).toContain(EMPTY_PRIORITY_MOVES_NOTICE);
     expect(opponentPriorityMoves(withMoves)).toEqual([[]]);

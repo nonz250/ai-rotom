@@ -1,6 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { candidateMoveIds } from "./candidate-moves";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 describe("candidateMoveIds", () => {
   it("技構成を指定すると指定した技だけを返す", () => {
@@ -23,7 +28,7 @@ describe("candidateMoveIds", () => {
   });
 
   it("覚える技のデータが無いポケモンは空になる", () => {
-    expect(candidateMoveIds("Xatu", undefined)).toEqual([]);
+    expect(candidateMoveIds("Espeon", undefined)).toEqual([]);
   });
 
   it("技構成に覚えない技があっても、覚える技で絞らずに指定した技の ID を返す", () => {

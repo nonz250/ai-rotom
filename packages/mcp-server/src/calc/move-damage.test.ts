@@ -19,6 +19,7 @@ const VARIABLE_HITS_MIN = 2;
 const VARIABLE_HITS_MAX = 5;
 const VARIABLE_HITS_LIST = "2、3、4、5";
 const TRIPLE_AXEL_HITS = 3;
+const DRAGON_DARTS_HITS = 2;
 const NO_HIT = 0;
 const NEGATIVE_HITS = -1;
 const FRACTIONAL_HITS = 2.5;
@@ -91,6 +92,18 @@ describe("連続技の当たる回数の指定", () => {
       input: { ...SCALE_SHOT, moveName: "トリプルアクセル" },
       hits: TRIPLE_AXEL_HITS - 1,
       accepted: String(TRIPLE_AXEL_HITS),
+    },
+    {
+      label: "ダブルのドラゴンアロー",
+      input: { ...SCALE_SHOT, moveName: "ドラゴンアロー", conditions: { battleFormat: "doubles" as const } },
+      hits: DRAGON_DARTS_HITS + 1,
+      accepted: `${SINGLE_HIT}、${DRAGON_DARTS_HITS}`,
+    },
+    {
+      label: "シングルのドラゴンアロー",
+      input: { ...SCALE_SHOT, moveName: "ドラゴンアロー" },
+      hits: SINGLE_HIT,
+      accepted: String(DRAGON_DARTS_HITS),
     },
     { label: "連続技でない技", input: EARTHQUAKE, hits: SINGLE_HIT + 1, accepted: String(SINGLE_HIT) },
     {

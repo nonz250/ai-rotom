@@ -1,10 +1,10 @@
-import { getMega, getMoves } from "@nonz250/pokemon-damage-calculator";
-import type { AbilityId, ItemId, PokemonId } from "@nonz250/pokemon-damage-calculator";
+import { getAttackForm, getMega, getMoves } from "@nonz250/pokemon-damage-calculator";
+import type { AbilityId, ItemId, MoveId, PokemonId } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, DamageCalcResult, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getMoveEntry, getPokemonEntry } from "../data-store.js";
 import { findItemId, resolveMoveId, resolvePokemonId } from "../name-resolvers.js";
 import { assumedAbility } from "./assumed-ability.js";
-import { attackingFormIdOf, resolvePokemon } from "./damage-input.js";
+import { resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 import { isOneHitKnockOutMove } from "./move-damage.js";
 
@@ -16,7 +16,7 @@ interface FieldChange {
 
 /**
  * 場に出たときに天候やフィールドを変える特性と、変えたあとの値。
- * すなはきとこぼれダネを入れないのは、攻撃を受けたあとに変わり、その攻撃のダメージには関わらないため。
+ * すなはきとこぼれダネを入れないのは、攻撃を受けたあとに変わり、連続技の途中で変わる分は計算機がダメージに入れるため。
  */
 const FIELD_CHANGE_BY_ABILITY: ReadonlyMap<AbilityId, FieldChange> = new Map<
   AbilityId,
@@ -94,10 +94,13 @@ function fieldChangeNotices(
   ];
 }
 
-function attackingFormNotices({ entry, build }: ResolvedPokemon): string[] {
-  const attackingFormId = attackingFormIdOf(build);
-  if (attackingFormId === undefined) return [];
-  const { nameJa } = getPokemonEntry(attackingFormId);
+/** 変化技だけを指定されても注意書きを出すので、渡された技ではなく、どのポケモンも使える攻撃技で判定する。 */
+const ANY_ATTACK_MOVE_ID = "Struggle" satisfies MoveId;
+
+function attackingFormNotices({ entry, pokemon }: ResolvedPokemon): string[] {
+  const attackForm = getAttackForm(pokemon, ANY_ATTACK_MOVE_ID);
+  if (attackForm === undefined) return [];
+  const { nameJa } = getPokemonEntry(attackForm.pokemonId);
   return [
     `${entry.nameJa}は攻撃技を使うと${nameJa}になるため、与えるダメージは${nameJa}の能力で計算しています。`
       + "受けるダメージを計算するときは、渡されたフォルムの能力を使います。",

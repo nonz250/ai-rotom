@@ -24,7 +24,7 @@ import type { DamageCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../data-store.js";
 import { getMoveEntry, type MoveEntry } from "../data-store.js";
 import { resolveMoveId } from "../name-resolvers.js";
-import { attackingPokemonOf, resolveConditions, resolvePokemon } from "./damage-input.js";
+import { resolveConditions, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
 const CERTAIN = 1;
@@ -256,7 +256,7 @@ function acceptsHits(input: CalculateDamageInput, hits: number): boolean {
 
 function acceptedHitsOf(input: CalculateDamageInput): number[] {
   const maxHits = getMoves(input.moveId)?.hits?.max ?? MIN_HITS;
-  // 技データの範囲をそのまま返さないのは、受け付ける回数を計算機が決めるため。計算機が対戦形式などの条件も見るようになると、範囲と食い違う。
+  // 技データの範囲をそのまま返さないのは、受け付ける回数を計算機が対戦形式も見て決めるため。ダブルのドラゴンアローは、範囲が 2 回だけでも 1 回を受け付ける。
   return Array.from({ length: maxHits }, (_, index) => MIN_HITS + index).filter((hits) =>
     acceptsHits(input, hits),
   );
@@ -288,7 +288,7 @@ export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
   const input: CalculateDamageInput = {
     ...conditions,
     moveId: move.id,
-    attacker: attackingPokemonOf(attacker),
+    attacker: attacker.pokemon,
     defender: defender.pokemon,
     isDefenderDisguiseBroken: defender.isDisguiseBroken,
     isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,

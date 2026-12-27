@@ -1,9 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { MAX_STAT_POINT_PER_STAT, MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { assumesRepeatedFirstUseDamage, getMoves } from "@nonz250/pokemon-damage-calculator";
 import { championsMoves } from "../../data-store";
 import { registerDamageCalculationTools } from "./damage-calculation";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -75,12 +80,12 @@ describe("calculate_damage_party_matchup の出力", () => {
 
   it("覚える技のデータがないポケモンの技を省略すると計算せず、同じパーティのほかのポケモンは計算する", async () => {
     const res = await captureHandler("calculate_damage_party_matchup")({
-      myParty: [{ name: "ネイティオ" }, { name: "ガブリアス" }],
+      myParty: [{ name: "エーフィ" }, { name: "ガブリアス" }],
       opponentParty: [{ name: "カビゴン" }],
     });
-    const [xatu, garchomp] = JSON.parse(res.content[0].text).matchups;
+    const [espeon, garchomp] = JSON.parse(res.content[0].text).matchups;
 
-    expect(xatu.results).toEqual([
+    expect(espeon.results).toEqual([
       {
         defender: "Snorlax",
         defenderNameJa: "カビゴン",
@@ -105,14 +110,14 @@ describe("calculate_damage_all_moves の、覚える技のデータがないポ�
   }
 
   it.each([
-    ["省略する", { name: "ネイティオ" }],
-    ["0 件で渡す", { name: "ネイティオ", moves: [] }],
+    ["省略する", { name: "エーフィ" }],
+    ["0 件で渡す", { name: "エーフィ", moves: [] }],
   ])("技を%sと、結果を空で返す", async (_label, attacker) => {
     expect(await moveNamesOf(attacker)).toEqual([]);
   });
 
   it("技を指定すると、指定した技だけを計算する", async () => {
-    expect(await moveNamesOf({ name: "ネイティオ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
+    expect(await moveNamesOf({ name: "エーフィ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
   });
 });
 
@@ -268,6 +273,57 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toBe(koChance);
   });
 
+  // こうげき 189 のドラパルトのドラゴンアロー 1 発は、HP 183・ぼうぎょ 115 の無振りのガブリアスに 96 - 114。
+  it.each([
+    { battleFormat: "doubles", label: "省略する", hits: undefined, damage: [96, 114], koChance: "確定 2 発" },
+    { battleFormat: "doubles", label: "1 にする", hits: 1, damage: [96, 114], koChance: "確定 2 発" },
+    { battleFormat: "doubles", label: "2 にする", hits: 2, damage: [192, 228], koChance: "確定 1 発" },
+    { battleFormat: "singles", label: "省略する", hits: undefined, damage: [192, 228], koChance: "確定 1 発" },
+  ])("$battleFormat のドラゴンアローは、hits を$label と $damage で $koChance になる", async ({ battleFormat, hits, damage, koChance }) => {
+    const { output } = await single({
+      attacker: { name: "ドラパルト", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンアロー",
+      hits,
+      conditions: { battleFormat },
+    });
+
+    expect([output.min, output.max]).toEqual(damage);
+    expect(output.koChance).toBe(koChance);
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ダブルのドラゴンアローを 1 発で計算することを書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain("ダブルのドラゴンアローは 1 発で出す。");
+  });
+
+  // 晴れのウェザーボールは威力 100 のほのお技で、ほのおタイプのポワルンにはタイプ一致が掛かる。
+  // 雨の水技の 1.5 倍は、みずタイプになったポワルンが半減する。
+  it.each([
+    {
+      attacker: "ポワルン",
+      moveName: "ウェザーボール",
+      defender: "ガブリアス",
+      weather: "Sun",
+      expected: { min: 36, max: 43, moveType: "Fire", isStab: true, typeMultiplier: 0.5 },
+    },
+    {
+      attacker: "ダイケンキ",
+      moveName: "ハイドロカノン",
+      defender: "ポワルン",
+      weather: "Rain",
+      expected: { min: 90, max: 106, moveType: "Water", isStab: true, typeMultiplier: 0.5 },
+    },
+  ])("$weather の$attacker の$moveName → $defender は、ポワルンを天候に合うタイプで計算する", async ({ attacker, moveName, defender, weather, expected }) => {
+    const { output } = await single({
+      attacker: { name: attacker },
+      defender: { name: defender },
+      moveName,
+      conditions: { weather },
+    });
+
+    expect(output).toMatchObject(expected);
+  });
+
   it("おやこあいは 2 発を合わせた技 1 回のダメージで確定数を数える", async () => {
     const { output } = await single({
       attacker: { name: "メガガルーラ" },
@@ -307,6 +363,63 @@ describe("calculate_damage_single のダメージと確定数", () => {
       .filter((nameJa) => !MOVES_WITHOUT_REPEATED_COUNT.includes(nameJa));
 
     expect(listedMoves.sort()).toEqual(expectedMoves.sort());
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、続けて使うと失敗するのに成功し続けるものとして数える技を、過不足なく挙げる", (name) => {
+    // なげつけるは 1 発で倒せないときに確定数を出さず、はきだすは計算しないので、挙げない。
+    const MOVES_WITHOUT_REPEATED_COUNT = ["なげつける", "はきだす"];
+    const [, listedMoves] = /。([^。]+)のように続けて使うと失敗する技は、成功し続けるとみなす。/.exec(
+      captureDescriptions().get(name)!,
+    )!;
+
+    const expectedMoves = championsMoves
+      .filter(({ id }) => getMoves(id)!.failsWhenRepeated === true)
+      .map(({ nameJa }) => nameJa)
+      .filter((nameJa) => !MOVES_WITHOUT_REPEATED_COUNT.includes(nameJa));
+
+    expect(listedMoves!.split("・").sort()).toEqual(expectedMoves.sort());
+  });
+
+  it("はたきおとすは、持ち物がなくなる 2 回目以降も 1 回目のダメージが続くものとして確定数を数え、その前提を説明に書く", async () => {
+    // 持ち物があると 70 - 84、なくなると 48 - 57 になる。HP 198 には、1 回目が続くなら 3 発、下がるなら 4 発かかる。
+    const { output } = await single({
+      attacker: { name: "マニューラ", ability: "プレッシャー", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: {
+        name: "カイリュー",
+        ability: "せいしんりょく",
+        item: "たべのこし",
+        evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT },
+      },
+      moveName: "はたきおとす",
+    });
+
+    expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
+    expect(captureDescriptions().get("calculate_damage_single")).toContain(
+      "はたきおとすなどの技、とびだすハバネロ、ノーマルジュエルで補正が変わっても同様に数える。",
+    );
+  });
+
+  it.each([
+    {
+      // こうげき 150 の威力 100 が、ぼうぎょ 105 に 81 - 96。やけどになると 40 - 48 に下がり、2 回の合計の最小 121 は HP 140 に届かない。
+      label: "とびだすハバネロの相手への物理技は、やけどになる 2 回目以降",
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メガスコヴィラン" },
+      moveName: "じしん",
+      expected: { min: 81, max: 96, koChance: "確定 2 発" },
+    },
+    {
+      // こうげき 130 の威力 85 が、ぼうぎょ 130 に 63 - 75。ジュエルがなくなると 49 - 58 に下がり、3 回の合計の最小 161 は HP 170 に届かない。
+      label: "ノーマルジュエルを持つノーマル技は、ジュエルがなくなる 2 回目以降",
+      attacker: { name: "カビゴン", ability: "めんえき", item: "ノーマルジュエル" },
+      defender: { name: "ヤドラン", ability: "マイペース" },
+      moveName: "のしかかり",
+      expected: { min: 63, max: 75, koChance: "確定 3 発" },
+    },
+  ])("$labelも 1 回目のダメージが続くものとして確定数を数える", async ({ attacker, defender, moveName, expected }) => {
+    const { output } = await single({ attacker, defender, moveName });
+
+    expect(output).toMatchObject(expected);
   });
 
   describe("ためるときに特攻が上がる技", () => {

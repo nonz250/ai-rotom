@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { DamageCalcResult } from "@ai-rotom/shared";
 import {
   calculateDefensiveTypeMultiplier,
@@ -14,6 +14,11 @@ import {
   calculateDamageForMatchup,
   registerSelectionAnalysisTool,
 } from "./selection-analysis";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -199,7 +204,7 @@ describe("analyze_selection のマトリクス", () => {
 
   it("覚える技のデータがないポケモンの技を省略すると計算せず、damageEstimate を null で返す", async () => {
     const output = await analyzeSelection({
-      myParty: [{ name: "ネイティオ" }, { name: "ネイティオ", moves: ["サイコキネシス"] }],
+      myParty: [{ name: "エーフィ" }, { name: "エーフィ", moves: ["サイコキネシス"] }],
       opponentParty: [{ name: "カビゴン" }],
     });
 

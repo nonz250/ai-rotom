@@ -216,6 +216,10 @@ describe("フォルムを省いたポケモン名", () => {
     expect(resolvePokemonId(name)).toBe(expected);
   });
 
+  it.each(["ネイティオ", "Xatu"])("チャンピオンズで使えない %s は、見つからないエラーにする", (name) => {
+    expect(() => resolvePokemonId(name)).toThrow(`ポケモン「${name}」が見つかりません。`);
+  });
+
   it("以前の正式な英語名は、選べる名前を並べずに引く", () => {
     expect(resolvePokemonId("Aegislash")).toBe("Aegislash-Shield-Forme");
     expect(resolvePokemonId("Pyroar")).toBe("Pyroar-Male");

@@ -135,7 +135,7 @@ describe("SERVER_INSTRUCTIONS", () => {
   it("learnableMoveCount が null なら、技を覚えないのではなくデータがないと案内する", () => {
     const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("learnableMoveCount が null"));
 
-    expect(line).toContain("技を覚えないのではなく、データがないという意味です");
+    expect(line).toContain("技を覚えないのではなく、覚える技のデータがないという意味です");
     expect(line).not.toContain("メガシンカ");
   });
 
