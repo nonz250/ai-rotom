@@ -14,7 +14,6 @@ import {
   championsPokemon,
   getNatureEntry,
   getPokemonEntry,
-  megaPokemonIds,
 } from "./data-store";
 
 const NO_STAT_POINT = 0;
@@ -74,8 +73,8 @@ describe("ポケモンのデータ", () => {
     expect(championsPokemon.filter(({ weightkg }) => !(weightkg > 0))).toEqual([]);
   });
 
-  it("メガシンカ後の姿は、すべて覚える技のデータを持つ", () => {
-    expect([...megaPokemonIds].filter((id) => getLearnset(id) === undefined)).toEqual([]);
+  it("すべてのポケモンが、覚える技のデータを持つ", () => {
+    expect(championsPokemon.filter(({ id }) => getLearnset(id) === undefined)).toEqual([]);
   });
 
   it("知らない ID はエラーにする", () => {
