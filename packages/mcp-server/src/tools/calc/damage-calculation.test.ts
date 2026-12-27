@@ -395,7 +395,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
     expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
     expect(captureDescriptions().get("calculate_damage_single")).toContain(
-      "はたきおとすのように 1 回目のあとに補正が変わる攻撃も同様に数える。",
+      "はたきおとすのように技の効果で次から補正が変わる攻撃も同様に数える。",
     );
   });
 
