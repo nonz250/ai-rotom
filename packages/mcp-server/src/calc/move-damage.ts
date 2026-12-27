@@ -256,7 +256,7 @@ function acceptsHits(input: CalculateDamageInput, hits: number): boolean {
 
 function acceptedHitsOf(input: CalculateDamageInput): number[] {
   const maxHits = getMoves(input.moveId)?.hits?.max ?? MIN_HITS;
-  // 技データの範囲をそのまま返さないのは、受け付ける回数を計算機が決めるため。計算機が対戦形式などの条件も見るようになると、範囲と食い違う。
+  // 技データの範囲をそのまま返さないのは、受け付ける回数を計算機が対戦形式も見て決めるため。ダブルのドラゴンアローは、範囲が 2 回だけでも 1 回を受け付ける。
   return Array.from({ length: maxHits }, (_, index) => MIN_HITS + index).filter((hits) =>
     acceptsHits(input, hits),
   );

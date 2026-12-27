@@ -292,6 +292,10 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.koChance).toBe(koChance);
   });
 
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ダブルのドラゴンアローを 1 発で計算することを書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain("ダブルのドラゴンアローは 1 発で出す。");
+  });
+
   // 晴れのウェザーボールは威力 100 のほのお技で、ほのおタイプのポワルンにはタイプ一致が掛かる。
   // 雨の水技の 1.5 倍は、みずタイプになったポワルンが半減する。
   it.each([
@@ -359,6 +363,40 @@ describe("calculate_damage_single のダメージと確定数", () => {
       .filter((nameJa) => !MOVES_WITHOUT_REPEATED_COUNT.includes(nameJa));
 
     expect(listedMoves.sort()).toEqual(expectedMoves.sort());
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、続けて使うと失敗するのに成功し続けるものとして数える技を、過不足なく挙げる", (name) => {
+    // なげつけるは 1 発で倒せないときに確定数を出さず、はきだすは計算しないので、挙げない。
+    const MOVES_WITHOUT_REPEATED_COUNT = ["なげつける", "はきだす"];
+    const [, listedMoves] = /。([^。]+)のように続けて使うと失敗する技は、2 回目以降も成功するものとして数える。/.exec(
+      captureDescriptions().get(name)!,
+    )!;
+
+    const expectedMoves = championsMoves
+      .filter(({ id }) => getMoves(id)!.failsWhenRepeated === true)
+      .map(({ nameJa }) => nameJa)
+      .filter((nameJa) => !MOVES_WITHOUT_REPEATED_COUNT.includes(nameJa));
+
+    expect(listedMoves!.split("・").sort()).toEqual(expectedMoves.sort());
+  });
+
+  it("はたきおとすは、持ち物がなくなる 2 回目以降も 1 回目のダメージが続くものとして確定数を数え、その前提を説明に書く", async () => {
+    // 持ち物があると 70 - 84、なくなると 48 - 57 になる。HP 198 には、1 回目が続くなら 3 発、下がるなら 4 発かかる。
+    const { output } = await single({
+      attacker: { name: "マニューラ", ability: "プレッシャー", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: {
+        name: "カイリュー",
+        ability: "せいしんりょく",
+        item: "たべのこし",
+        evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT },
+      },
+      moveName: "はたきおとす",
+    });
+
+    expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
+    expect(captureDescriptions().get("calculate_damage_single")).toContain(
+      "はたきおとすのように 1 回目のあとに補正が変わる攻撃も同様に数える。",
+    );
   });
 
   describe("ためるときに特攻が上がる技", () => {
