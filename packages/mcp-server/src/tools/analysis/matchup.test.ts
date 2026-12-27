@@ -642,6 +642,8 @@ describe("analyze_matchup のタイプ相性の要約", () => {
   const HALF_EFFECTIVE = 0.5;
   const NEUTRAL = 1;
   const SUPER_EFFECTIVE = 2;
+  /** フェアリーオーラの補正 5448 / 4096 を小数第 3 位までに丸めた値 */
+  const ROUNDED_FAIRY_AURA_MODIFIER = 1.33;
 
   it.each([
     ["カバルドンのじめんは、特性を省いたウォッシュロトムに無効", "カバルドン", { name: "ウォッシュロトム" }, IMMUNE],
@@ -657,6 +659,18 @@ describe("analyze_matchup のタイプ相性の要約", () => {
 
     expect(forward.typeSummary.p1ToP2MaxByPokemonType).toBe(expected);
     expect(backward.typeSummary.p2ToP1MaxByPokemonType).toBe(expected);
+  });
+
+  it("メガフラエッテが受けるフェアリーの倍率を、小数第 3 位までに丸めて返す", async () => {
+    const output = await analyzeMatchupOutput({
+      pokemon1: { name: "ニンフィア" },
+      pokemon2: { name: "メガフラエッテ(えいえんのはな)" },
+    });
+
+    expect(output.typeSummary).toEqual({
+      p1ToP2MaxByPokemonType: ROUNDED_FAIRY_AURA_MODIFIER,
+      p2ToP1MaxByPokemonType: NEUTRAL,
+    });
   });
 
   it("どしょくのミミズズが pokemon1 なら、カバルドンからの倍率だけを無効にする", async () => {

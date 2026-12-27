@@ -9,10 +9,12 @@ import {
 } from "@nonz250/pokemon-damage-calculator";
 import type {
   CalculateDamageInput,
+  DamageDistribution,
   DamageFactors,
   KnockOutDamage,
   Move,
   MoveId,
+  SingleUseDamage,
 } from "@nonz250/pokemon-damage-calculator";
 import {
   NON_STAB_MULTIPLIER,
@@ -33,6 +35,8 @@ const ONE_HIT = 1;
 const ONE_USE = 1;
 const MIN_HITS = 1;
 const NO_KNOCK_OUT = 0;
+/** 計算機が確定数を探す回数の上限。計算機は公開していない。 */
+export const KNOCK_OUT_SEARCH_LIMIT = 100;
 const NO_DAMAGE = 0;
 const NO_EFFECT_MULTIPLIER = 0;
 const PERCENT = 100;
@@ -96,10 +100,55 @@ function formatProbability(probability: number): string {
   return `${percent.toFixed(PERCENT_DECIMAL_PLACES)}%`;
 }
 
+const NO_GUARANTEED_TEXT = "確定なし";
+
 interface KnockOutSummary {
   ohkoChance: number;
-  nHitKo: number;
+  nHitKo: number | null;
   koChance: string;
+}
+
+type HitDistributions = Omit<SingleUseDamage, "usesBySubstituteHits">;
+
+function leastDamageOnly({ outcomes, total }: DamageDistribution): DamageDistribution {
+  const damage = Math.min(...outcomes.map((outcome) => outcome.damage));
+  return { outcomes: [{ damage, count: total }], total };
+}
+
+function leastDamageHits(use: HitDistributions): HitDistributions {
+  return {
+    hits: use.hits.map(leastDamageOnly),
+    firstBodyHits: use.firstBodyHits?.map(leastDamageOnly),
+    itemHits: use.itemHits?.map(leastDamageOnly),
+    fullHpHits: use.fullHpHits?.map(leastDamageOnly),
+    fullHpItemHits: use.fullHpItemHits?.map(leastDamageOnly),
+  };
+}
+
+function hardestToKnockOutItem(item: KnockOutDamage["item"]): KnockOutDamage["item"] {
+  if (item?.kind === "survive-by-chance") return { ...item, survivals: item.outOf };
+  if (item?.kind === "reduce-hit") return { ...item, hits: item.hits.map(leastDamageOnly) };
+  return item;
+}
+
+/** ツールはみがわりを受け取らないので、みがわりが受けた発の数で変わる分布は置き換えない。 */
+function hardestToKnockOut(damage: KnockOutDamage): KnockOutDamage {
+  const { firstUse, laterUses } = damage;
+  return {
+    ...damage,
+    ...leastDamageHits(damage),
+    item: hardestToKnockOutItem(damage.item),
+    firstUse: firstUse && { ...firstUse, ...leastDamageHits(firstUse) },
+    laterUses: laterUses?.map((use) => ({ ...use, ...leastDamageHits(use) })),
+  };
+}
+
+function isKnockOutGuaranteedAtLimit(damage: KnockOutDamage, hp: number): boolean {
+  // もとの分布の確率で確かめると、1 に近い確率が丸めで 1 になり、必ず倒せる場合と区別できない。
+  // いちばん倒しにくい場合だけを残すと起こりうる結果が 1 通りになり、確率は 0 か 1 にしかならない。
+  return (
+    calculateKnockOutProbability(hardestToKnockOut(damage), hp, KNOCK_OUT_SEARCH_LIMIT) === CERTAIN
+  );
 }
 
 function summarizeKnockOut(
@@ -129,28 +178,32 @@ function summarizeKnockOut(
     };
   }
 
-  const knockOut = calculateKnockOut(damage, hp);
+  const { guaranteedHits, possibleHits, possibleHitsProbability } = calculateKnockOut(damage, hp);
   // 確定数の回数で倒せる組み合わせが 1 つもなければ、倒しきれないと決まっている。
   // 回復がダメージを上回ると確定数は探す回数の上限まで回るので、同じ回数を数え直さない。
-  const cannotKnockOut =
-    knockOut.possibleHits === knockOut.guaranteedHits && knockOut.possibleHitsProbability === NEVER;
+  if (possibleHits === guaranteedHits && possibleHitsProbability === NEVER) {
+    return { ohkoChance, nHitKo: NO_KNOCK_OUT, koChance: "" };
+  }
+
+  const possibleText = `乱数 ${possibleHits} 発 (${formatProbability(possibleHitsProbability)})`;
   // 確定数は探す回数の上限で打ち切られ、そのときも上限の値が入るので、本当に倒しきれるかを確かめる。
   const isGuaranteed =
-    !cannotKnockOut &&
-    calculateKnockOutProbability(damage, hp, knockOut.guaranteedHits) === CERTAIN;
-  const nHitKo = isGuaranteed ? knockOut.guaranteedHits : NO_KNOCK_OUT;
-  const guaranteedText = isGuaranteed ? `確定 ${knockOut.guaranteedHits} 発` : "";
+    guaranteedHits < KNOCK_OUT_SEARCH_LIMIT || isKnockOutGuaranteedAtLimit(damage, hp);
+  if (!isGuaranteed) {
+    return possibleHitsProbability === NEVER
+      ? { ohkoChance, nHitKo: NO_KNOCK_OUT, koChance: "" }
+      : { ohkoChance, nHitKo: null, koChance: `${NO_GUARANTEED_TEXT} / ${possibleText}` };
+  }
+
+  const guaranteedText = `確定 ${guaranteedHits} 発`;
   const hasPossibleHits =
-    knockOut.possibleHitsProbability > NEVER &&
-    knockOut.possibleHitsProbability < CERTAIN &&
-    knockOut.possibleHits < knockOut.guaranteedHits;
-  const possibleText = hasPossibleHits
-    ? `乱数 ${knockOut.possibleHits} 発 (${formatProbability(knockOut.possibleHitsProbability)})`
-    : "";
+    possibleHitsProbability > NEVER &&
+    possibleHitsProbability < CERTAIN &&
+    possibleHits < guaranteedHits;
   return {
     ohkoChance,
-    nHitKo,
-    koChance: [guaranteedText, possibleText].filter((text) => text !== "").join(" / "),
+    nHitKo: guaranteedHits,
+    koChance: hasPossibleHits ? `${guaranteedText} / ${possibleText}` : guaranteedText,
   };
 }
 
@@ -225,8 +278,8 @@ export interface MoveDamage {
   moveCategory: AttackCategory;
   /** 技 1 回で防御側を倒す確率。 */
   ohkoChance: number;
-  /** 確定で倒せる技の回数。倒しきれなければ 0。 */
-  nHitKo: number;
+  /** 確定で倒せる技の回数。乱数でしか倒せなければ null、倒しきれないか、確定数を数えない技で 1 発で確実に倒せなければ 0。 */
+  nHitKo: number | null;
   result: DamageCalcResult;
 }
 

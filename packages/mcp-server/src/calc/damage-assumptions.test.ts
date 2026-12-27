@@ -1,6 +1,7 @@
 import { calculateDamage, calculateDamageFactors } from "@nonz250/pokemon-damage-calculator";
 import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput, TurnOrderInput } from "@ai-rotom/shared";
+import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
 import { describeDamageAssumptions } from "./damage-assumptions";
 import { calculateMoveDamage } from "./move-damage";
@@ -195,6 +196,39 @@ describe("入力で受け取らない条件", () => {
     );
     expect(assumptions).toContain("とうそうしんは性別を考えず、威力を変えずに出す。");
   });
+});
+
+describe("受けるたびに能力が変わる特性の相手への確定数", () => {
+  it.each([
+    {
+      label: "ぼうぎょが上がるじきゅうりょく",
+      attacker: { ...GARCHOMP, evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "バンバドロ", ability: "じきゅうりょく" },
+      moveName: "じしん",
+      koChance: "確定 3 発",
+    },
+    {
+      label: "ぼうぎょが下がるくだけるよろい",
+      attacker: GARCHOMP,
+      defender: { name: "エアームド", ability: "くだけるよろい" },
+      moveName: "げきりん",
+      koChance: "確定 6 発 / 乱数 5 発 (62.2%)",
+    },
+  ])(
+    "$label の相手も、1 回目の能力が続くものとして数え、その前提を説明に書く",
+    ({ attacker, defender, moveName, koChance }) => {
+      const { result } = calculateMoveDamage({
+        attacker,
+        defender: { ...defender, evs: { hp: MAX_STAT_POINT_PER_STAT } },
+        moveName,
+      });
+
+      expect(result.koChance).toBe(koChance);
+      expect(assumptions).toContain(
+        "じきゅうりょく・くだけるよろいのように受けるたびに能力が変わる特性の相手も、1 回目の能力が続くものとして数える。",
+      );
+    },
+  );
 });
 
 describe("へんげんじざいとリベロ", () => {

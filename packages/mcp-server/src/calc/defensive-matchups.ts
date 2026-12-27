@@ -1,10 +1,21 @@
 import { calculateDefensiveTypeMultiplier, getPokemonAbilities } from "@nonz250/pokemon-damage-calculator";
 import type { AbilityId, PokemonId, TypeId } from "@nonz250/pokemon-damage-calculator";
 import { classifyTypeMultipliers } from "@ai-rotom/shared";
-import type { PokemonTypeMatchups } from "@ai-rotom/shared";
+import type { PokemonTypeMatchups, TypeMultiplier } from "@ai-rotom/shared";
 import { championsTypes, getAbilityEntry } from "../data-store.js";
 import { assumedAbility, toAbilityRef } from "./assumed-ability.js";
 import type { AbilityRef } from "./assumed-ability.js";
+
+const MULTIPLIER_DECIMAL_PLACES = 3;
+const MULTIPLIER_ROUNDING = 10 ** MULTIPLIER_DECIMAL_PLACES;
+
+export function roundMultiplier(multiplier: number): number {
+  return Math.round(multiplier * MULTIPLIER_ROUNDING) / MULTIPLIER_ROUNDING;
+}
+
+function withRoundedMultiplier(typeMultiplier: TypeMultiplier<TypeId>): TypeMultiplier<TypeId> {
+  return { ...typeMultiplier, multiplier: roundMultiplier(typeMultiplier.multiplier) };
+}
 
 export const DEFENSIVE_MATCHUPS_LABEL = "弱点と耐性";
 
@@ -78,7 +89,13 @@ export function defensiveMatchups(
     type: id,
     multiplier: calculateDefensiveTypeMultiplier(pokemonId, id, abilityId),
   }));
-  return { ability: toAbilityRef(abilityId), ...classifyTypeMultipliers(multipliers) };
+  const { weaknesses, resistances, immunities } = classifyTypeMultipliers(multipliers);
+  return {
+    ability: toAbilityRef(abilityId),
+    weaknesses: weaknesses.map(withRoundedMultiplier),
+    resistances: resistances.map(withRoundedMultiplier),
+    immunities,
+  };
 }
 
 export function maxDefensiveTypeMultiplier(
@@ -86,9 +103,11 @@ export function maxDefensiveTypeMultiplier(
   defenderId: PokemonId,
   defenderAbilityId: AbilityId | undefined,
 ): number {
-  return Math.max(
-    ...attackerTypes.map((attackType) =>
-      calculateDefensiveTypeMultiplier(defenderId, attackType, defenderAbilityId),
+  return roundMultiplier(
+    Math.max(
+      ...attackerTypes.map((attackType) =>
+        calculateDefensiveTypeMultiplier(defenderId, attackType, defenderAbilityId),
+      ),
     ),
   );
 }
@@ -112,7 +131,8 @@ function multipliersIfAllMatch<Name extends string>(
   for (const { name, attackType, matches } of conditions) {
     const multiplier = calculateDefensiveTypeMultiplier(pokemonId, attackType, abilityId);
     if (!matches(multiplier)) return null;
-    multipliers[name] = multiplier;
+    // 条件の判定より先に丸めると、しきい値に近い倍率で検索の結果が変わりうる。
+    multipliers[name] = roundMultiplier(multiplier);
   }
   return multipliers;
 }

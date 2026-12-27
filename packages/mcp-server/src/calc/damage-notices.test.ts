@@ -17,7 +17,7 @@ import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { describeDamageAssumptions, MAX_DAMAGE_MOVE_DESCRIPTION } from "./damage-assumptions";
 import { resolveConditions, resolvePokemon } from "./damage-input";
 import { damageNotices, preMegaAnalysisNotices } from "./damage-notices";
-import { isOneHitKnockOutMove } from "./move-damage";
+import { calculateMoveDamage, isOneHitKnockOutMove } from "./move-damage";
 
 const MOVE_NAME = "かえんほうしゃ";
 const OPPONENT: PokemonInput = { name: "ガブリアス", ability: "さめはだ" };
@@ -322,6 +322,74 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
   );
 });
 
+describe("damageNotices の天候と合わないポワルンの注意書き", () => {
+  const FORMS = [
+    { name: "ポワルン(たいようのすがた)", weather: "Sun" },
+    { name: "ポワルン(あまみずのすがた)", weather: "Rain" },
+    { name: "ポワルン(ゆきぐものすがた)", weather: "Snow" },
+  ];
+  const WEATHERS = ["Sun", "Rain", "Sand", "Snow"];
+  const NORMAL_FORM = "ポワルン";
+
+  function mismatchedFormNotice(name: string): string {
+    return `${name}は、conditions.weather の天候のときの姿ではありませんが、指定された姿のタイプで計算しています。天候に合わせて計算するには、name に「ポワルン」を指定してください。`;
+  }
+
+  it.each(
+    FORMS.flatMap(({ name, weather: matching }) =>
+      WEATHERS.filter((weather) => weather !== matching).map((weather) => ({ name, weather })),
+    ),
+  )("$name に合わない $weather を指定すると、姿のタイプで計算したことと直し方を知らせる", ({ name, weather }) => {
+    expect(noticesOf([{ name }], { weather })).toEqual([mismatchedFormNotice(name)]);
+  });
+
+  it.each(["はれ", "にほんばれ", "sunny"])("天候を別名の %s で指定しても、合わない姿だけを知らせる", (weather) => {
+    const [sunny, rainy] = FORMS;
+
+    expect(noticesOf([sunny!, rainy!].map(({ name }) => ({ name })), { weather })).toEqual([
+      mismatchedFormNotice(rainy!.name),
+    ]);
+  });
+
+  it.each(FORMS)("$name に合う $weather を指定すると知らせない", ({ name, weather }) => {
+    expect(noticesOf([{ name }], { weather })).toEqual([]);
+  });
+
+  it.each(WEATHERS)("天候が %s でも、姿を指定しないポワルンとほかのポケモンでは知らせない", (weather) => {
+    expect(noticesOf([{ name: NORMAL_FORM }, { name: "ダイケンキ", ability: "げきりゅう" }], { weather })).toEqual([]);
+  });
+
+  it.each<[string, ConditionsInput | undefined]>([
+    ["バトル条件を省略した", undefined],
+    ["天候を空文字にした", { weather: "" }],
+    ["フィールドだけを指定した", { terrain: "Grassy" }],
+  ])("%sときは知らせない", (_label, conditions) => {
+    expect(noticesOf(FORMS.map(({ name }) => ({ name })), conditions)).toEqual([]);
+  });
+
+  it("てんきや以外の特性を指定すると、天候で姿が変わらないので知らせない", () => {
+    expect(noticesOf([{ name: "ポワルン(たいようのすがた)", ability: "ふゆう" }], { weather: "Rain" })).toEqual([]);
+  });
+
+  it.each(FORMS)("$weather の「ポワルン」は、計算機でも $name と同じダメージを受ける", ({ name, weather }) => {
+    // みず・ほのお・いわのどれかは、3 つの姿とノーマルタイプの姿で相性が違う。
+    const damageTo = (defenderName: string) =>
+      ["ハイドロポンプ", "だいもんじ", "いわなだれ"].map(
+        (moveName) =>
+          calculateMoveDamage({
+            attacker: OPPONENT,
+            defender: { name: defenderName },
+            moveName,
+            conditions: { weather },
+          }).result.damage,
+      );
+    const otherForms = FORMS.filter((form) => form.name !== name);
+
+    expect(damageTo(NORMAL_FORM)).toEqual(damageTo(name));
+    for (const other of otherForms) expect(damageTo(NORMAL_FORM)).not.toEqual(damageTo(other.name));
+  });
+});
+
 describe("damageNotices の攻撃するとフォルムが変わるポケモンの注意書き", () => {
   function attackerNoticesOf(attacker: PokemonInput): string[] {
     return damageNotices([attacker, OPPONENT], {
@@ -554,6 +622,22 @@ describe("ダメージを計算するツールの注意書き", () => {
       const notice =
         tool.name === SELECTION_TOOL_NAME ? TORKOAL_UNSUPPORTED_NOTICE : TORKOAL_NOTICE;
       expect(texts.slice(1)).toEqual([`注意\n- ${notice}`, TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(TOOL_SIDES.filter(({ toolName }) => toolName !== SELECTION_TOOL_NAME))(
+    "$toolName は $side のポワルンの姿が天候と合わないことを知らせる",
+    async ({ tool, side }) => {
+      const { isError, texts } = await callTool(tool.name, {
+        ...argumentsWith(tool, side, { name: "ポワルン(たいようのすがた)" }),
+        conditions: { weather: "Rain" },
+      });
+
+      expect(isError).toBe(false);
+      expect(texts.slice(1)).toEqual([
+        expect.stringMatching(/^注意\n- ポワルン\(たいようのすがた\)は、conditions\.weather の天候のときの姿ではありませんが/),
+        TOOL_RESPONSE_HINT_TEXT,
+      ]);
     },
   );
 

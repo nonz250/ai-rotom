@@ -52,6 +52,7 @@ const TOOL_DESCRIPTION =
   + "配分は、HP と技を受ける防御の SP を振り直し、defender の evs に指定したほかの能力の SP を残して探す。ほかの能力の SP を減らすと、配分が見つかることがある。"
   + "入力で受け取らない条件は、配分を探すときも満たしていないものとする。攻撃側の特性がそうだいしょうなら、倒れた味方がいると、返した配分でも倒れることがある。"
   + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
+  + "koChance が「確定なし」のときは nHitKo を null にする。null は倒せないという意味ではなく、乱数で倒せる回数と確率を baseResult の koChance で確かめる。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
   + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は 1 つ目の特性・持ち物なし扱い）。"
   + describeDamageAssumptions("damage・nHitKo・ohkoChance ");
@@ -82,7 +83,8 @@ interface SurvivalSpConfig {
 export interface DamageRangeOutput {
   damage: DamageInfo;
   ohkoChance: number;
-  nHitKo: number;
+  /** 乱数でしか倒せなければ null。倒しきれないときと、確定数を数えない技で 1 発で確実に倒せないときは 0。 */
+  nHitKo: number | null;
   survivalSpConfig: SurvivalSpConfig | null;
   moveCategory: Exclude<MoveCategory, "Status">;
   /** 基準となるダメージ計算結果 */

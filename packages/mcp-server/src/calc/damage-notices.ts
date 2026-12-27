@@ -1,10 +1,16 @@
 import { getAttackForm, getMega, getMoves } from "@nonz250/pokemon-damage-calculator";
-import type { AbilityId, ItemId, MoveId, PokemonId } from "@nonz250/pokemon-damage-calculator";
+import type {
+  AbilityId,
+  ItemId,
+  MoveId,
+  PokemonId,
+  WeatherId,
+} from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, DamageCalcResult, PokemonInput } from "@ai-rotom/shared";
 import { getAbilityEntry, getItemEntry, getMoveEntry, getPokemonEntry } from "../data-store.js";
 import { findItemId, resolveMoveId, resolvePokemonId } from "../name-resolvers.js";
 import { assumedAbility } from "./assumed-ability.js";
-import { resolvePokemon } from "./damage-input.js";
+import { resolveConditions, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 import { isOneHitKnockOutMove } from "./move-damage.js";
 
@@ -94,6 +100,30 @@ function fieldChangeNotices(
   ];
 }
 
+/** 天候で決まるポワルンの姿と、その天候。計算機が対応を公開していないので、ここに持つ。 */
+const WEATHER_BY_CASTFORM_FORM: ReadonlyMap<PokemonId, WeatherId> = new Map<PokemonId, WeatherId>([
+  ["Sunny-Castform", "Sunny"],
+  ["Rainy-Castform", "Rain"],
+  ["Snowy-Castform", "Snow"],
+]);
+const FORM_CHANGING_ABILITY_ID = "Forecast" satisfies AbilityId;
+const NORMAL_CASTFORM_ID = "Castform" satisfies PokemonId;
+
+function mismatchedWeatherFormNotices(
+  { entry, build }: ResolvedPokemon,
+  { conditions }: DamageNoticeContext,
+): string[] {
+  const formWeatherId = WEATHER_BY_CASTFORM_FORM.get(build.pokemonId);
+  if (formWeatherId === undefined || build.abilityId !== FORM_CHANGING_ABILITY_ID) return [];
+  const { weatherId } = resolveConditions(conditions);
+  // 天候の省略は、天候がないという指定とは限らないので知らせない。
+  if (weatherId === undefined || weatherId === formWeatherId) return [];
+  return [
+    `${entry.nameJa}は、conditions.weather の天候のときの姿ではありませんが、指定された姿のタイプで計算しています。`
+      + `天候に合わせて計算するには、name に「${getPokemonEntry(NORMAL_CASTFORM_ID).nameJa}」を指定してください。`,
+  ];
+}
+
 /** 変化技だけを指定されても注意書きを出すので、渡された技ではなく、どのポケモンも使える攻撃技で判定する。 */
 const ANY_ATTACK_MOVE_ID = "Struggle" satisfies MoveId;
 
@@ -145,6 +175,7 @@ export function damageNotices(
           closing: "計算できます",
         }),
         ...fieldChangeNotices(resolved, context),
+        ...mismatchedWeatherFormNotices(resolved, context),
       ];
     }),
     ...context.attackers.flatMap((input) => attackingFormNotices(resolvePokemon(input))),

@@ -1,7 +1,12 @@
-import { calculateDamage } from "@nonz250/pokemon-damage-calculator";
+import {
+  calculateDamage,
+  calculateKnockOut,
+  calculateKnockOutDamage,
+  calculateKnockOutProbability,
+} from "@nonz250/pokemon-damage-calculator";
 import type { DamageCalcInput } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
-import { calculateMoveDamage } from "./move-damage";
+import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT } from "./move-damage";
 
 const GARCHOMP = { name: "ガブリアス" };
 const DRAGAPULT = { name: "ドラパルト" };
@@ -132,5 +137,21 @@ describe("連続技の当たる回数の指定", () => {
     ["カウンター", "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
   ])("計算できない技の %s は、回数を指定しても、計算できない理由を伝える", (moveName, message) => {
     expect(() => calculateMoveDamage({ ...SCALE_SHOT, moveName, hits: VARIABLE_HITS_MIN })).toThrow(message);
+  });
+});
+
+describe("確定数を探す回数の上限", () => {
+  it("計算機が受け付ける回数の上限と、倒しきれないときに計算機が返す回数に一致する", () => {
+    const focusBandHolder: DamageCalcInput = {
+      ...EARTHQUAKE,
+      defender: { ...DRAGAPULT, item: "きあいのハチマキ" },
+    };
+    const { input, defender } = calculateMoveDamage(focusBandHolder);
+    const damage = calculateKnockOutDamage(input);
+    const hp = defender.pokemon.realStats.h;
+
+    expect(() => calculateKnockOutProbability(damage, hp, KNOCK_OUT_SEARCH_LIMIT)).not.toThrow();
+    expect(() => calculateKnockOutProbability(damage, hp, KNOCK_OUT_SEARCH_LIMIT + 1)).toThrow();
+    expect(calculateKnockOut(damage, hp).guaranteedHits).toBe(KNOCK_OUT_SEARCH_LIMIT);
   });
 });

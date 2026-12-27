@@ -3,6 +3,7 @@ import { calculateDamage, createBuild, pokemon } from "@nonz250/pokemon-damage-c
 import type { BuildInput, MoveId, StatPoints } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MAX_STAT_POINT_PER_STAT, MAX_STAT_POINT_TOTAL, MIN_CURRENT_HP } from "@ai-rotom/shared";
+import { KNOCK_OUT_SEARCH_LIMIT } from "../../calc/move-damage";
 import { registerDamageCalculationTools } from "./damage-calculation";
 import { registerDamageRangeTool } from "./damage-range";
 
@@ -53,6 +54,7 @@ const ROLL_COUNT = 16;
 // レベル 50・個体値 31・無振りの最大 HP は種族値 + 75。
 const SNORLAX_MAX_HP = 235;
 const NO_CHANCE = 0;
+const NO_KNOCK_OUT = 0;
 const NO_FAINTED_ALLIES = 0;
 const NO_STAT_POINT = 0;
 const NO_STAT_POINTS: StatPoints = { h: 0, a: 0, b: 0, c: 0, d: 0, s: 0 };
@@ -919,6 +921,89 @@ describe("analyze_damage_range の 2 発目のダメージが変わる技", () =
     expect(output.ohkoChance).toBe(0);
     expect(output.nHitKo).toBe(0);
     expect(output.baseResult.koChance).toBe("");
+  });
+});
+
+describe("analyze_damage_range の確定で倒せる回数がない計算", () => {
+  // きあいのハチマキは倒れる攻撃を 10% で耐える。
+  const KNOCK_OUT_CHANCE_AGAINST_FOCUS_BAND = 0.9;
+  const attacker = { name: "ガブリアス", ability: "さめはだ", evs: { atk: MAX_STAT_POINT_PER_STAT } };
+  const dragonite = { name: "カイリュー", ability: "せいしんりょく", item: "きあいのハチマキ" };
+  const sylveon = { name: "ニンフィア", ability: "メロメロボディ", item: "きあいのハチマキ" };
+
+  it.each([
+    {
+      moveName: "げきりん",
+      defender: dragonite,
+      ohkoChance: KNOCK_OUT_CHANCE_AGAINST_FOCUS_BAND,
+      koChance: "確定なし / 乱数 1 発 (90.0%)",
+    },
+    { moveName: "じしん", defender: sylveon, ohkoChance: NO_CHANCE, koChance: "確定なし / 乱数 2 発 (90.0%)" },
+  ])(
+    "$defender.name への$moveName は、nHitKo を null にし、倒せる確率は変えない",
+    async ({ moveName, defender, ohkoChance, koChance }) => {
+      const { output } = await analyze({ attacker, defender, moveName });
+
+      expect(output.nHitKo).toBeNull();
+      expect(output.ohkoChance).toBe(ohkoChance);
+      expect(output.baseResult.koChance).toBe(koChance);
+    },
+  );
+
+  it("すなあらしのダメージで必ず倒れるなら、確定数を nHitKo に返す", async () => {
+    const USES_TO_KNOCK_OUT_IN_SAND = 3;
+    const { output } = await analyze({
+      attacker,
+      defender: sylveon,
+      moveName: "じしん",
+      conditions: { weather: "Sand", includeResidualDamage: true },
+    });
+
+    expect(output.nHitKo).toBe(USES_TO_KNOCK_OUT_IN_SAND);
+  });
+
+  it("効かない技なら、nHitKo を 0 にする", async () => {
+    const { output } = await analyze({ attacker, defender: sylveon, moveName: "げきりん" });
+
+    expect(output.nHitKo).toBe(NO_KNOCK_OUT);
+  });
+
+  // 最小乱数 15 のでんこうせっかは、たべのこしの回復 14 を引くと 1 回ごとに 1 しか減らない。残り HP 114 は 100 回、115 は 101 回かかる。
+  const HP_KNOCKED_OUT_AT_LIMIT = 114;
+  const HP_KNOCKED_OUT_AFTER_LIMIT = 115;
+
+  it.each([
+    { currentHp: HP_KNOCKED_OUT_AT_LIMIT, nHitKo: KNOCK_OUT_SEARCH_LIMIT },
+    { currentHp: HP_KNOCKED_OUT_AFTER_LIMIT, nHitKo: null },
+  ])("残り HP $currentHp の相手を最小乱数で倒しきる回数が上限の前後なら、nHitKo は $nHitKo になる", async ({ currentHp, nHitKo }) => {
+    const ATTACK_STAT_POINT_FOR_MIN_DAMAGE = 3;
+    const { output } = await analyze({
+      attacker: { name: "ピカチュウ", evs: { atk: ATTACK_STAT_POINT_FOR_MIN_DAMAGE } },
+      defender: { name: "カビゴン", item: "たべのこし", currentHp },
+      moveName: "でんこうせっか",
+      conditions: { includeResidualDamage: true },
+    });
+
+    expect(output.nHitKo).toBe(nHitKo);
+  });
+
+  it("回復がダメージを上回って倒しきれないときは、null ではなく 0 にする", async () => {
+    const WEAKENED_ATTACK_RANK = -1;
+    const { output } = await analyze({
+      attacker: { name: "ピカチュウ", boosts: { atk: WEAKENED_ATTACK_RANK } },
+      defender: { name: "カビゴン", item: "たべのこし" },
+      moveName: "でんこうせっか",
+      conditions: { includeResidualDamage: true },
+    });
+
+    expect(output.nHitKo).toBe(NO_KNOCK_OUT);
+    expect(output.baseResult.koChance).toBe("");
+  });
+
+  it("ツールの説明に、nHitKo の null が倒せないという意味ではないことを書く", () => {
+    expect(captureDescription()).toContain(
+      "koChance が「確定なし」のときは nHitKo を null にする。null は倒せないという意味ではなく、乱数で倒せる回数と確率を baseResult の koChance で確かめる。",
+    );
   });
 });
 

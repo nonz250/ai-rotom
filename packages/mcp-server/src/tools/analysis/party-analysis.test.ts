@@ -4,6 +4,7 @@ import {
   calculateDefensiveTypeMultiplier,
   getPokemonAbilities,
 } from "@nonz250/pokemon-damage-calculator";
+import { roundMultiplier } from "../../calc/defensive-matchups";
 import { championsPokemon, championsTypes, getAbilityEntry } from "../../data-store";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerPartyAnalysisTool, type PartyAnalysisOutput } from "./party-analysis";
@@ -25,6 +26,8 @@ const QUADRUPLE = 4;
 const FILTER_MODIFIER = 0.75;
 /** かんそうはだがほのおの倍率に掛ける補正 */
 const DRY_SKIN_FIRE_MODIFIER = 1.25;
+/** フェアリーオーラの補正 5448 / 4096 を小数第 3 位までに丸めた値 */
+const ROUNDED_FAIRY_AURA_MODIFIER = 1.33;
 const ONE_MEMBER = 1;
 const TWO_MEMBERS = 2;
 
@@ -103,6 +106,12 @@ describe("analyze_party_weakness", () => {
       expect(withFlashFire.resistances.map((r) => r.type)).not.toContain("Fire");
     });
 
+    it("フェアリーオーラのメガフラエッテは、フェアリーの倍率を小数第 3 位までに丸めて返す", async () => {
+      const [floette] = (await analyze([{ name: "メガフラエッテ(えいえんのはな)" }])).members;
+
+      expect(multipliers(floette.weaknesses).Fairy).toBe(ROUNDED_FAIRY_AURA_MODIFIER);
+    });
+
     it("フィルターを指定したバンギラスは、かくとう 4 倍の弱点が 3 倍になる", async () => {
       const [tyranitar] = (await analyze([{ name: "Tyranitar", ability: "Filter" }])).members;
 
@@ -170,7 +179,7 @@ describe("analyze_party_weakness", () => {
       expect(textsAfterResult[0]).not.toContain("カビゴン");
     });
 
-    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が計算機の倍率と一致する", async () => {
+    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が、計算機の倍率を丸めた値と一致する", async () => {
       const cases = championsPokemon.flatMap(({ id, name }) =>
         (getPokemonAbilities(id) ?? []).map((abilityId) => ({ id, name, abilityId })),
       );
@@ -192,7 +201,9 @@ describe("analyze_party_weakness", () => {
           championsTypes.map((type) => actual.get(type.id) ?? NEUTRAL),
           label,
         ).toEqual(
-          championsTypes.map((type) => calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+          championsTypes.map((type) =>
+            roundMultiplier(calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+          ),
         );
       }
     });

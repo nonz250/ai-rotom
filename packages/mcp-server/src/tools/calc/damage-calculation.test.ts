@@ -1053,6 +1053,7 @@ describe("ターン経過の増減", () => {
     // 最小乱数を引き続けると、使用と回復の 1 回ごとに差し引き 1 減り、n 回目で倒れるのは残り HP が n + 14 以下のとき。
     const HP_KNOCKED_OUT_BEFORE_LIMIT = 113;
     const HP_KNOCKED_OUT_AT_LIMIT = 114;
+    const HP_KNOCKED_OUT_AFTER_LIMIT = 115;
 
     async function quickAttack(attackerInput: unknown, currentHp: number | undefined, conditions?: unknown) {
       const res = await captureHandler("calculate_damage_single")({
@@ -1094,6 +1095,13 @@ describe("ターン経過の増減", () => {
 
       expect(output.koChance).toBe("確定 100 発 / 乱数 25 発 (0.1% 未満)");
     });
+
+    it("最小乱数では上限を超えて 101 回かかるときは、確定なしと乱数の回数を出す", async () => {
+      // 最大乱数 18 を引き続けると差し引き 4 ずつ減り、残り HP 115 は 26 回目で倒れる。
+      const output = await quickAttack(pikachu, HP_KNOCKED_OUT_AFTER_LIMIT, { includeResidualDamage: true });
+
+      expect(output.koChance).toBe("確定なし / 乱数 26 発 (0.1% 未満)");
+    });
   });
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ターン経過の増減を確定数に含める指定を書く", (name) => {
@@ -1105,6 +1113,70 @@ describe("ターン経過の増減", () => {
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、防御側が攻撃したときの増減は確定数に含めないと書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
       "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
+    );
+  });
+});
+
+describe("きあいのハチマキを持つ相手への確定数", () => {
+  // きあいのハチマキは倒れる攻撃を 10% で耐えるので、何回使っても必ず倒せるとは限らない。
+  const attacker = { name: "ガブリアス", ability: "さめはだ", evs: { atk: MAX_STAT_POINT_PER_STAT } };
+  const dragonite = { name: "カイリュー", ability: "せいしんりょく", item: "きあいのハチマキ" };
+  const sylveon = { name: "ニンフィア", ability: "メロメロボディ", item: "きあいのハチマキ" };
+  const CASES = [
+    { moveName: "げきりん", defender: dragonite, koChance: "確定なし / 乱数 1 発 (90.0%)" },
+    { moveName: "じしん", defender: sylveon, koChance: "確定なし / 乱数 2 発 (90.0%)" },
+  ];
+
+  async function single(args: Record<string, unknown>) {
+    const res = await captureHandler("calculate_damage_single")({ attacker, ...args });
+    return JSON.parse(res.content[0].text);
+  }
+
+  it.each(CASES)(
+    "$defender.name への$moveName は、確定なしと乱数の回数を koChance と description に出す",
+    async ({ moveName, defender, koChance }) => {
+      const output = await single({ moveName, defender });
+
+      expect(output.koChance).toBe(koChance);
+      expect(output.description.endsWith(` ${koChance}`)).toBe(true);
+    },
+  );
+
+  it.each(CASES)(
+    "$defender.name への$moveName は、全技の計算とパーティ同士の計算でも同じ文になる",
+    async ({ moveName, defender, koChance }) => {
+      const attackerWithMove = { ...attacker, moves: [moveName] };
+      const allMovesRes = await captureHandler("calculate_damage_all_moves")({ attacker: attackerWithMove, defender });
+      const partyRes = await captureHandler("calculate_damage_party_matchup")({
+        myParty: [attackerWithMove],
+        opponentParty: [defender],
+      });
+
+      expect(JSON.parse(allMovesRes.content[0].text).results[0].koChance).toBe(koChance);
+      expect(JSON.parse(partyRes.content[0].text).matchups[0].results[0].koChance).toBe(koChance);
+    },
+  );
+
+  it("すなあらしのダメージで必ず倒れるなら、確定数を出す", async () => {
+    const output = await single({
+      moveName: "じしん",
+      defender: sylveon,
+      conditions: { weather: "Sand", includeResidualDamage: true },
+    });
+
+    expect(output.koChance).toBe("確定 3 発 / 乱数 2 発 (90.0%)");
+  });
+
+  it("効かない技なら、確定なしと書かずに空にする", async () => {
+    const output = await single({ moveName: "げきりん", defender: sylveon });
+
+    expect(output.hasNoEffect).toBe(true);
+    expect(output.koChance).toBe("");
+  });
+
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、確定で倒せる回数がないときの書き方を書く", (name) => {
+    expect(captureDescriptions().get(name)).toContain(
+      "100 回までに確定で倒せず、乱数なら倒せるときは「確定なし / 乱数 2 発 (90.0%)」の形で出す。",
     );
   });
 });

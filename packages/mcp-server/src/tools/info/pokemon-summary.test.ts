@@ -4,6 +4,7 @@ import {
   calculateDefensiveTypeMultiplier,
   getPokemonAbilities,
 } from "@nonz250/pokemon-damage-calculator";
+import { roundMultiplier } from "../../calc/defensive-matchups";
 import { championsPokemon, championsTypes, getAbilityEntry } from "../../data-store";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerPokemonSummaryTool, type PokemonSummaryOutput } from "./pokemon-summary";
@@ -24,6 +25,8 @@ const HALF = 0.5;
 const QUARTER = 0.25;
 const NEUTRAL = 1;
 const IMMUNE = 0;
+/** フェアリーオーラの補正 5448 / 4096 を小数第 3 位までに丸めた値 */
+const ROUNDED_FAIRY_AURA_MODIFIER = 1.33;
 
 function captureTool(): { handler: ToolHandler; description: string } {
   let handler: ToolHandler | undefined;
@@ -119,6 +122,14 @@ describe("get_pokemon_summary", () => {
   });
 
   describe("defenses への特性の反映", () => {
+    it("フェアリーオーラのメガフラエッテは、フェアリーの倍率を小数第 3 位までに丸めて返す", async () => {
+      const { defenses } = await getSummary("メガフラエッテ(えいえんのはな)");
+
+      expect(defenses.weaknesses.find(({ type }) => type === "Fairy")?.multiplier).toBe(
+        ROUNDED_FAIRY_AURA_MODIFIER,
+      );
+    });
+
     it("特性を省いたウォッシュロトムは、1 つしかないふゆうで判定し、注意書きを付けない", async () => {
       const { text, textsAfterResult } = await callTool({ name: "ウォッシュロトム" });
       const { defenses } = JSON.parse(text) as PokemonSummaryOutput;
@@ -157,7 +168,7 @@ describe("get_pokemon_summary", () => {
       expect(others).toEqual(othersWithoutAbility);
     });
 
-    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が計算機の倍率と一致する", async () => {
+    it("使えるすべてのポケモンについて、持っている特性を渡したときの倍率が、計算機の倍率を丸めた値と一致する", async () => {
       const cases = championsPokemon.flatMap(({ id, name }) =>
         (getPokemonAbilities(id) ?? []).map((abilityId) => ({ id, name, abilityId })),
       );
@@ -179,7 +190,9 @@ describe("get_pokemon_summary", () => {
           championsTypes.map((type) => actual.get(type.id) ?? NEUTRAL),
           label,
         ).toEqual(
-          championsTypes.map((type) => calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+          championsTypes.map((type) =>
+            roundMultiplier(calculateDefensiveTypeMultiplier(id, type.id, abilityId)),
+          ),
         );
       }
     });
