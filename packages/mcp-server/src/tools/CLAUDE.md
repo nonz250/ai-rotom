@@ -27,7 +27,7 @@
 
 - ダメ計は新しい計算機で行い、名前の解決を含めて入力を `calc/damage-input.ts` で変える。ツールごとに書くと、ツールによって受け付ける名前がずれる
 - 新しい計算機で 1 技のダメージと確定数を出すときは `calc/move-damage.ts` の `calculateMoveDamage` を使う。変化技や計算できない技のエラーと確定数の文面をツールごとに書くと、ツールによって結果がずれる
-- 攻撃するとフォルムが変わるポケモンは、`calculateMoveRolls` が計算機に渡す攻撃側だけを `attackingPokemonOf` で差し替える。`resolvePokemon` で差し替えると、受けるダメージと、結果に載せる名前や実数値まで変わる
+- 攻撃するとフォルムが変わるポケモンは、渡されたフォルムのまま計算機に渡す。攻撃するときの能力は計算機が選ぶ。ツールで差し替えると、受けるダメージと、結果に載せる名前や実数値まで変わる
 - 新しい計算機で全技を比べるときは `calc/all-moves-damage.ts` の `calculateAllMoveDamages` を使う。候補にする技と、結果から外す技をツールごとに決めると、ツールによって並ぶ技がずれる
 - 最大ダメージの技だけを返すツールは、`calc/all-moves-damage.ts` の `calculateMaxDamageMove` を使う。`calculateAllMoveDamages` を使うと、返さない技の確定数まで計算して CPU 時間が延びる。`calculateMaxDamageMove` は一撃必殺の技を比較から外すので、説明に `MAX_DAMAGE_MOVE_DESCRIPTION` を足す
 - 新しい計算機でタイプ相性を出すときは `calc/type-matchup.ts` を使う。ツールごとに計算機のタイプ表を引くと、複合タイプの倍率の掛け方やタイプのない技の扱いがツールによってずれる

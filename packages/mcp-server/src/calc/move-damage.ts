@@ -24,7 +24,7 @@ import type { DamageCalcInput, DamageCalcResult } from "@ai-rotom/shared";
 import type { MoveCategory } from "../data-store.js";
 import { getMoveEntry, type MoveEntry } from "../data-store.js";
 import { resolveMoveId } from "../name-resolvers.js";
-import { attackingPokemonOf, resolveConditions, resolvePokemon } from "./damage-input.js";
+import { resolveConditions, resolvePokemon } from "./damage-input.js";
 import type { ResolvedPokemon } from "./damage-input.js";
 
 const CERTAIN = 1;
@@ -288,7 +288,7 @@ export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
   const input: CalculateDamageInput = {
     ...conditions,
     moveId: move.id,
-    attacker: attackingPokemonOf(attacker),
+    attacker: attacker.pokemon,
     defender: defender.pokemon,
     isDefenderDisguiseBroken: defender.isDisguiseBroken,
     isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,
