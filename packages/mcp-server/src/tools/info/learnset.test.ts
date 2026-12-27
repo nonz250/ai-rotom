@@ -1,8 +1,13 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import { championsPokemon } from "../../data-store";
 import { registerLearnsetTool, type LearnsetOutput } from "./learnset";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Pidgeot"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -62,9 +67,9 @@ describe("get_learnset", () => {
     expect(await moveNamesOf("ロトム")).not.toContain("ハイドロポンプ");
   });
 
-  it("覚える技のデータが無いネイティオは、技を覚えないという意味ではないと添えてエラーにする", async () => {
-    await expect(getLearnsetOf("ネイティオ")).rejects.toThrow(
-      "ポケモン「ネイティオ」の覚える技のデータがありません。技を覚えないという意味ではありません。",
+  it("覚える技のデータが無いポケモンは、技を覚えないという意味ではないと添えてエラーにする", async () => {
+    await expect(getLearnsetOf("ピジョット")).rejects.toThrow(
+      "ポケモン「ピジョット」の覚える技のデータがありません。技を覚えないという意味ではありません。",
     );
   });
 

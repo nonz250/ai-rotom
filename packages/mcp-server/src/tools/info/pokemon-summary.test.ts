@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   calculateDefensiveTypeMultiplier,
@@ -7,6 +7,11 @@ import {
 import { championsPokemon, championsTypes, getAbilityEntry } from "../../data-store";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerPokemonSummaryTool, type PokemonSummaryOutput } from "./pokemon-summary";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -207,7 +212,7 @@ describe("get_pokemon_summary", () => {
     });
 
     it("覚える技のデータが無いポケモンは 0 件になる", async () => {
-      const { learnableMoves } = await getSummary("ネイティオ");
+      const { learnableMoves } = await getSummary("エーフィ");
 
       expect(learnableMoves).toEqual({
         count: 0,

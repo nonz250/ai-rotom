@@ -1,9 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { MAX_STAT_POINT_PER_STAT, MIN_CURRENT_HP } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { assumesRepeatedFirstUseDamage, getMoves } from "@nonz250/pokemon-damage-calculator";
 import { championsMoves } from "../../data-store";
 import { registerDamageCalculationTools } from "./damage-calculation";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -75,12 +80,12 @@ describe("calculate_damage_party_matchup の出力", () => {
 
   it("覚える技のデータがないポケモンの技を省略すると計算せず、同じパーティのほかのポケモンは計算する", async () => {
     const res = await captureHandler("calculate_damage_party_matchup")({
-      myParty: [{ name: "ネイティオ" }, { name: "ガブリアス" }],
+      myParty: [{ name: "エーフィ" }, { name: "ガブリアス" }],
       opponentParty: [{ name: "カビゴン" }],
     });
-    const [xatu, garchomp] = JSON.parse(res.content[0].text).matchups;
+    const [espeon, garchomp] = JSON.parse(res.content[0].text).matchups;
 
-    expect(xatu.results).toEqual([
+    expect(espeon.results).toEqual([
       {
         defender: "Snorlax",
         defenderNameJa: "カビゴン",
@@ -105,14 +110,14 @@ describe("calculate_damage_all_moves の、覚える技のデータがないポ�
   }
 
   it.each([
-    ["省略する", { name: "ネイティオ" }],
-    ["0 件で渡す", { name: "ネイティオ", moves: [] }],
+    ["省略する", { name: "エーフィ" }],
+    ["0 件で渡す", { name: "エーフィ", moves: [] }],
   ])("技を%sと、結果を空で返す", async (_label, attacker) => {
     expect(await moveNamesOf(attacker)).toEqual([]);
   });
 
   it("技を指定すると、指定した技だけを計算する", async () => {
-    expect(await moveNamesOf({ name: "ネイティオ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
+    expect(await moveNamesOf({ name: "エーフィ", moves: ["サイコキネシス"] })).toEqual(["Psychic"]);
   });
 });
 
@@ -266,6 +271,53 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.damage).toHaveLength(ROLL_COUNT);
     expect([output.min, output.max]).toEqual([min, max]);
     expect(output.koChance).toBe(koChance);
+  });
+
+  // こうげき 189 のドラパルトのドラゴンアロー 1 発は、HP 183・ぼうぎょ 115 の無振りのガブリアスに 96 - 114。
+  it.each([
+    { battleFormat: "doubles", label: "省略する", hits: undefined, damage: [96, 114], koChance: "確定 2 発" },
+    { battleFormat: "doubles", label: "1 にする", hits: 1, damage: [96, 114], koChance: "確定 2 発" },
+    { battleFormat: "doubles", label: "2 にする", hits: 2, damage: [192, 228], koChance: "確定 1 発" },
+    { battleFormat: "singles", label: "省略する", hits: undefined, damage: [192, 228], koChance: "確定 1 発" },
+  ])("$battleFormat のドラゴンアローは、hits を$label と $damage で $koChance になる", async ({ battleFormat, hits, damage, koChance }) => {
+    const { output } = await single({
+      attacker: { name: "ドラパルト", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンアロー",
+      hits,
+      conditions: { battleFormat },
+    });
+
+    expect([output.min, output.max]).toEqual(damage);
+    expect(output.koChance).toBe(koChance);
+  });
+
+  // 晴れのウェザーボールは威力 100 のほのお技で、ほのおタイプのポワルンにはタイプ一致が掛かる。
+  // 雨の水技の 1.5 倍は、みずタイプになったポワルンが半減する。
+  it.each([
+    {
+      attacker: "ポワルン",
+      moveName: "ウェザーボール",
+      defender: "ガブリアス",
+      weather: "Sun",
+      expected: { min: 36, max: 43, moveType: "Fire", isStab: true, typeMultiplier: 0.5 },
+    },
+    {
+      attacker: "ダイケンキ",
+      moveName: "ハイドロカノン",
+      defender: "ポワルン",
+      weather: "Rain",
+      expected: { min: 90, max: 106, moveType: "Water", isStab: true, typeMultiplier: 0.5 },
+    },
+  ])("$weather の$attacker の$moveName → $defender は、ポワルンを天候に合うタイプで計算する", async ({ attacker, moveName, defender, weather, expected }) => {
+    const { output } = await single({
+      attacker: { name: attacker },
+      defender: { name: defender },
+      moveName,
+      conditions: { weather },
+    });
+
+    expect(output).toMatchObject(expected);
   });
 
   it("おやこあいは 2 発を合わせた技 1 回のダメージで確定数を数える", async () => {

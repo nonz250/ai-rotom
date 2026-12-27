@@ -618,6 +618,25 @@ describe("analyze_damage_range の耐久調整", () => {
     },
   );
 
+  // こうげき 189 のドラパルトの 1 発は、無振りのガブリアス (HP 183・ぼうぎょ 115) に最大 114。
+  // ぼうぎょ 139 で 1 発が最大 92 に下がり、HP 185 なら 2 発を耐える。
+  it.each([
+    { label: "省略する", hits: undefined, max: 114, survival: { hpSp: 2, defenseSp: 24 } },
+    { label: "2 にする", hits: 2, max: 228, survival: { hpSp: 2, defenseSp: 24 } },
+    { label: "1 にする", hits: 1, max: 114, survival: { hpSp: 0, defenseSp: 0 } },
+  ])("ダブルのドラゴンアローは、hits を$label と、最大 $max のダメージと $survival の配分を返す", async ({ hits, max, survival }) => {
+    const { output } = await analyze({
+      attacker: { name: "ドラパルト", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+      defender: { name: "ガブリアス" },
+      moveName: "ドラゴンアロー",
+      hits,
+      conditions: { battleFormat: "doubles" },
+    });
+
+    expect(output.damage.max).toBe(max);
+    expect(output.survivalSpConfig).toMatchObject(survival);
+  });
+
   it("耐える配分を探す回数を、hits を省略したときと指定したときに分けて説明に書く", () => {
     expect(captureDescription()).toContain(
       "survivalSpConfig は、当たる回数が変わる連続技なら、hits を省略すると最大の回数が当たる前提で探し、指定するとその回数で探す。攻撃側がスキルリンクなら、どちらも最大の回数で探す。",

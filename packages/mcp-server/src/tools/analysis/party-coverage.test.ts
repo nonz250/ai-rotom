@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { ZodObject, ZodType } from "zod";
 import { getLearnset } from "@nonz250/pokemon-damage-calculator";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -11,6 +11,11 @@ import {
   registerPartyCoverageTool,
   type PartyCoverageOutput,
 } from "./party-coverage";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (args: unknown) => Promise<{
   content: { type: string; text: string }[];
@@ -743,7 +748,7 @@ describe("analyze_party_coverage logic", () => {
     });
 
     it("覚える技のデータが無いポケモンは、技未指定なら attackingTypes が空になる", () => {
-      expect(analyzePartyCoverage({ myParty: [{ name: "ネイティオ" }] }).attackingTypes).toEqual([]);
+      expect(analyzePartyCoverage({ myParty: [{ name: "エーフィ" }] }).attackingTypes).toEqual([]);
     });
 
     it("タイプのないわるあがきは、どのタイプにも等倍で、攻撃タイプには数えない", () => {
@@ -987,10 +992,10 @@ describe("analyze_party_coverage の、メンバーの技の指定", () => {
     expect(attackingTypesOf(output)).toEqual(["Dragon", "Ground"]);
   });
 
-  it("覚える技のデータがないネイティオは、技を指定しなければ moveSource が null になり、指定すれば調べる", async () => {
-    const xatu = { name: "ネイティオ", ability: "マジックミラー" };
-    const { output: unchecked } = await callCoverage({ myParty: [xatu] });
-    const { output: checked } = await callCoverage({ myParty: [{ ...xatu, moves: ["サイコキネシス"] }] });
+  it("覚える技のデータがないポケモンは、技を指定しなければ moveSource が null になり、指定すれば調べる", async () => {
+    const espeon = { name: "エーフィ", ability: "マジックミラー" };
+    const { output: unchecked } = await callCoverage({ myParty: [espeon] });
+    const { output: checked } = await callCoverage({ myParty: [{ ...espeon, moves: ["サイコキネシス"] }] });
 
     expect(unchecked.members[0].moveSource).toBeNull();
     expect(unchecked.attackingTypes).toEqual([]);
@@ -1014,7 +1019,7 @@ describe("analyze_party_coverage の、メガシンカ前の姿で調べたこ�
   const ABILITY_NOTICE =
     "リザードンは特性が 2 つ以上あり、指定がないため、攻撃範囲に特性の補正を入れていません。ability を指定すると反映します。";
   const LEARNSET_NOTICE =
-    "ネイティオは覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。moves にネイティオの技を指定すると、攻撃範囲に含められます。";
+    "エーフィは覚える技のデータがないため、攻撃範囲に含めていません。技を覚えないという意味ではありません。moves にエーフィの技を指定すると、攻撃範囲に含められます。";
 
   it("メガストーンを持つリザードンは、結果を変えずに、メガシンカ後の名前と特性を案内する", async () => {
     const withStone = await coverageTool.handler({ myParty: [CHARIZARD_WITH_STONE_X] });
@@ -1036,7 +1041,7 @@ describe("analyze_party_coverage の、メガシンカ前の姿で調べたこ�
   it("メガシンカ、特性、覚える技のデータの順に知らせる", async () => {
     const { textsAfterResult } = await callCoverage({
       myParty: [
-        { name: "ネイティオ", ability: "マジックミラー" },
+        { name: "エーフィ", ability: "マジックミラー" },
         { name: "リザードン", item: "リザードナイトＸ" },
       ],
     });

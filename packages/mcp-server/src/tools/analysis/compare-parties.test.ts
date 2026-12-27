@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
@@ -7,6 +7,11 @@ import {
   registerComparePartiesTool,
   type PartyComparisonOutput,
 } from "./compare-parties";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 /**
  * compare_parties のテスト。
@@ -347,7 +352,7 @@ describe("comparePartiesAnalysis", () => {
     const ABILITY_NOTICE =
       "partyA のリザードンは特性が 2 つ以上あり、指定がないため、弱点・耐性・カバレッジに特性の補正を入れていません。ability を指定すると反映します。";
     const LEARNSET_NOTICE =
-      "partyB のネイティオは覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。partyB のネイティオの moves に技を指定すると、カバレッジに含められます。";
+      "partyB のエーフィは覚える技のデータがないため、カバレッジに含めていません。技を覚えないという意味ではありません。partyB のエーフィの moves に技を指定すると、カバレッジに含められます。";
 
     it.each([
       {
@@ -408,7 +413,7 @@ describe("comparePartiesAnalysis", () => {
     it("メガシンカ、特性、覚える技のデータの順に知らせる", async () => {
       const { textsAfterResult } = await callTool({
         partyA: [{ ...CHARIZARD, item: "リザードナイトＸ" }],
-        partyB: [{ name: "ネイティオ", ability: "マジックミラー" }],
+        partyB: [{ name: "エーフィ", ability: "マジックミラー" }],
       });
 
       expect(textsAfterResult).toEqual([

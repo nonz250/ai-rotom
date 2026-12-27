@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   calculateDefensiveTypeMultiplier,
@@ -7,6 +7,11 @@ import {
 import { TOOL_RESPONSE_HINT_TEXT } from "../../tool-response-hint";
 import { registerDamageCalculationTools } from "../calc/damage-calculation";
 import { registerMatchupTool } from "./matchup";
+
+vi.mock("@nonz250/pokemon-damage-calculator", async (importOriginal) => {
+  const { hideLearnsets } = await import("../../learnset.fixture");
+  return hideLearnsets(await importOriginal(), ["Espeon"]);
+});
 
 type ToolHandler = (
   args: unknown,
@@ -243,7 +248,7 @@ describe("analyze_matchup のダメージ", () => {
   it("覚える技のデータがないポケモンの技を省略すると、そのポケモンの攻撃だけを計算しない", async () => {
     const output = await analyzeMatchupOutput({
       pokemon1: { name: "ガブリアス", moves: ["ストーンエッジ"] },
-      pokemon2: { name: "ネイティオ" },
+      pokemon2: { name: "エーフィ" },
     });
 
     expect(moveNames(output.pokemon1Attacks)).toEqual(["Stone Edge"]);

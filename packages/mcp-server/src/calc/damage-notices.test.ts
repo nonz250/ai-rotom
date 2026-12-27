@@ -348,7 +348,7 @@ describe("damageNotices の攻撃するとフォルムが変わるポケモン�
 describe("damageNotices の省略された特性の注意書き", () => {
   it.each([
     { name: "ガブリアス", usedAbility: "すながくれ", abilityCount: 2 },
-    { name: "ネイティオ", usedAbility: "シンクロ", abilityCount: 3 },
+    { name: "ピジョット", usedAbility: "するどいめ", abilityCount: 3 },
   ])(
     "特性が $abilityCount つある $name の特性を省略すると、計算に使った $usedAbility を知らせる",
     ({ name, usedAbility, abilityCount }) => {
