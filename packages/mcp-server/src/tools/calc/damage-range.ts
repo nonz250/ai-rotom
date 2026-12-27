@@ -83,7 +83,7 @@ interface SurvivalSpConfig {
 export interface DamageRangeOutput {
   damage: DamageInfo;
   ohkoChance: number;
-  /** 乱数でしか倒せなければ null。倒しきれないときの 0 と区別する。 */
+  /** 乱数でしか倒せなければ null。倒しきれないときと、確定数を数えない技で 1 発で確実に倒せないときは 0。 */
   nHitKo: number | null;
   survivalSpConfig: SurvivalSpConfig | null;
   moveCategory: Exclude<MoveCategory, "Status">;
