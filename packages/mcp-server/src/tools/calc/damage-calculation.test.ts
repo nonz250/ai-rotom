@@ -368,7 +368,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、続けて使うと失敗するのに成功し続けるものとして数える技を、過不足なく挙げる", (name) => {
     // なげつけるは 1 発で倒せないときに確定数を出さず、はきだすは計算しないので、挙げない。
     const MOVES_WITHOUT_REPEATED_COUNT = ["なげつける", "はきだす"];
-    const [, listedMoves] = /。([^。]+)のように続けて使うと失敗する技は、2 回目以降も成功するものとして数える。/.exec(
+    const [, listedMoves] = /。([^。]+)のように続けて使うと失敗する技は、成功し続けるとみなす。/.exec(
       captureDescriptions().get(name)!,
     )!;
 
@@ -395,8 +395,31 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
     expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
     expect(captureDescriptions().get("calculate_damage_single")).toContain(
-      "はたきおとすのように技の効果で次から補正が変わる攻撃も同様に数える。",
+      "はたきおとすなどの技、とびだすハバネロ、ノーマルジュエルで補正が変わっても同様に数える。",
     );
+  });
+
+  it.each([
+    {
+      // こうげき 150 の威力 100 が、ぼうぎょ 105 に 81 - 96。やけどになると 40 - 48 に下がり、2 回の合計の最小 121 は HP 140 に届かない。
+      label: "とびだすハバネロの相手への物理技は、やけどになる 2 回目以降",
+      attacker: { name: "ガブリアス", ability: "さめはだ" },
+      defender: { name: "メガスコヴィラン" },
+      moveName: "じしん",
+      expected: { min: 81, max: 96, koChance: "確定 2 発" },
+    },
+    {
+      // こうげき 130 の威力 85 が、ぼうぎょ 130 に 63 - 75。ジュエルがなくなると 49 - 58 に下がり、3 回の合計の最小 161 は HP 170 に届かない。
+      label: "ノーマルジュエルを持つノーマル技は、ジュエルがなくなる 2 回目以降",
+      attacker: { name: "カビゴン", ability: "めんえき", item: "ノーマルジュエル" },
+      defender: { name: "ヤドラン", ability: "マイペース" },
+      moveName: "のしかかり",
+      expected: { min: 63, max: 75, koChance: "確定 3 発" },
+    },
+  ])("$labelも 1 回目のダメージが続くものとして確定数を数える", async ({ attacker, defender, moveName, expected }) => {
+    const { output } = await single({ attacker, defender, moveName });
+
+    expect(output).toMatchObject(expected);
   });
 
   describe("ためるときに特攻が上がる技", () => {
