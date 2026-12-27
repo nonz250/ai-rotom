@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PokemonId } from "@nonz250/pokemon-damage-calculator";
 import {
   defensiveMatchups,
   describeDefensiveMatchups,
   matchAbilities,
   maxDefensiveTypeMultiplier,
+  roundMultiplier,
 } from "./defensive-matchups";
 
 const IMMUNE = 0;
@@ -17,11 +18,22 @@ const SOLID_ROCK_MODIFIER = 0.75;
 const DRY_SKIN_FIRE_MODIFIER = 1.25;
 /** フェアリーオーラがフェアリー技の威力に掛ける補正 */
 const FAIRY_AURA_MODIFIER = 5448 / 4096;
+const ROUNDED_FAIRY_AURA_MODIFIER = 1.33;
 
 function weaknessesOf(pokemonId: PokemonId, ability?: string): Record<string, number> {
   const { weaknesses } = defensiveMatchups(pokemonId, ability);
   return Object.fromEntries(weaknesses.map(({ type, multiplier }) => [type, multiplier]));
 }
+
+describe("roundMultiplier", () => {
+  it("フェアリーオーラの補正を、小数第 3 位までに丸める", () => {
+    expect(roundMultiplier(FAIRY_AURA_MODIFIER)).toBe(ROUNDED_FAIRY_AURA_MODIFIER);
+  });
+
+  it.each([0, 0.125, 0.25, 0.5, 1, 1.25, 1.5, 2, 3, 4, 8])("小数第 3 位までで表せる %s 倍は変えない", (multiplier) => {
+    expect(roundMultiplier(multiplier)).toBe(multiplier);
+  });
+});
 
 describe("defensiveMatchups", () => {
   it("かんそうはだのドクロッグは、みずを無効にし、ほのおが 1.25 倍の弱点になる", () => {
@@ -66,12 +78,12 @@ describe("defensiveMatchups", () => {
     expect(weaknessesOf("Dragonite", "マルチスケイル").Ice).toBe(QUADRUPLE);
   });
 
-  it("フェアリーオーラのメガフラエッテは、等倍のフェアリーが補正の分だけ弱点になる", () => {
+  it("フェアリーオーラのメガフラエッテは、等倍のフェアリーが補正の分だけ弱点になり、倍率を丸めて返す", () => {
     expect(defensiveMatchups("Mega-Floette", undefined).ability?.nameJa).toBe("フェアリーオーラ");
     expect(weaknessesOf("Mega-Floette")).toEqual({
       Poison: DOUBLE,
       Steel: DOUBLE,
-      Fairy: FAIRY_AURA_MODIFIER,
+      Fairy: ROUNDED_FAIRY_AURA_MODIFIER,
     });
   });
 
@@ -91,6 +103,12 @@ describe("defensiveMatchups", () => {
 });
 
 describe("maxDefensiveTypeMultiplier", () => {
+  it("フェアリーオーラのメガフラエッテが受けるフェアリーは、丸めた倍率を返す", () => {
+    expect(maxDefensiveTypeMultiplier(["Fairy"], "Mega-Floette", "Fairy-Aura")).toBe(
+      ROUNDED_FAIRY_AURA_MODIFIER,
+    );
+  });
+
   it.each([[["Water", "Ground"]], [["Ground", "Water"]]] as const)(
     "攻撃側のタイプが %s の順でも、バクーダが受ける大きいほうの 4 倍を返す",
     (attackerTypes) => {
@@ -118,6 +136,15 @@ describe("maxDefensiveTypeMultiplier", () => {
 });
 
 describe("matchAbilities", () => {
+  it("条件は丸める前の倍率で判定し、返す倍率だけを丸める", () => {
+    const matches = vi.fn((multiplier: number) => multiplier >= FAIRY_AURA_MODIFIER);
+
+    expect(matchAbilities("Mega-Floette", [{ name: "fairy", attackType: "Fairy", matches }])).toEqual([
+      { name: "Fairy Aura", nameJa: "フェアリーオーラ", multipliers: { fairy: ROUNDED_FAIRY_AURA_MODIFIER } },
+    ]);
+    expect(matches.mock.calls).toEqual([[FAIRY_AURA_MODIFIER]]);
+  });
+
   const isDoubleOrMore = (multiplier: number): boolean => multiplier >= DOUBLE;
   const isHalfOrLess = (multiplier: number): boolean => multiplier <= HALF;
 

@@ -311,6 +311,8 @@ describe("analyze_selection のタイプ相性の倍率", () => {
   const HALF_EFFECTIVE = 0.5;
   const NEUTRAL = 1;
   const SUPER_EFFECTIVE = 2;
+  /** フェアリーオーラの補正 5448 / 4096 を小数第 3 位までに丸めた値 */
+  const ROUNDED_FAIRY_AURA_MODIFIER = 1.33;
 
   it.each([
     ["カバルドンのじめんは、特性を省いたウォッシュロトムに無効", "カバルドン", { name: "ウォッシュロトム" }, IMMUNE],
@@ -326,6 +328,18 @@ describe("analyze_selection のタイプ相性の倍率", () => {
 
     expect(forward.matchupMatrix[0].typeAdvantage.myToOpp).toBe(expected);
     expect(backward.matchupMatrix[0].typeAdvantage.oppToMy).toBe(expected);
+  });
+
+  it("メガフラエッテが受けるフェアリーの倍率を、小数第 3 位までに丸めて返す", async () => {
+    const output = await analyzeSelection({
+      myParty: [{ name: "ニンフィア" }],
+      opponentParty: [{ name: "メガフラエッテ(えいえんのはな)" }],
+    });
+
+    expect(output.matchupMatrix[0].typeAdvantage).toEqual({
+      myToOpp: ROUNDED_FAIRY_AURA_MODIFIER,
+      oppToMy: NEUTRAL,
+    });
   });
 
   it("どしょくのミミズズが myParty にいるなら、カバルドンからの倍率だけを無効にする", async () => {
