@@ -206,6 +206,19 @@ describe("party CRUD tools", () => {
       expect(party.memo).toBe("テスト");
     });
 
+    it("持ち物を省略したメガシンカ後のポケモンに、メガストーンを書き足さずに保存し、そのまま返す", async () => {
+      const members = [{ name: "メガリザードンX" }];
+
+      const saved = parseResult(await handlers.get("save_party")!({ name: "メガパ", members }));
+      const loaded = parseResult(await handlers.get("load_party")!({ name: "メガパ" }));
+
+      expect(saved.isError).toBe(false);
+      expect((saved.data.party as { members: unknown[] }).members).toEqual(members);
+      expect(store.current().parties[0]!.members).toEqual(members);
+      expect(loaded.isError).toBe(false);
+      expect((loaded.data.party as { members: unknown[] }).members).toEqual(members);
+    });
+
     it("存在しない name ならエラー応答", async () => {
       const result = await handlers.get("load_party")!({ name: "無い" });
       const { data, isError } = parseResult(result);

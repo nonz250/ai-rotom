@@ -456,6 +456,36 @@ describe("analyze_damage_range の耐久調整", () => {
     });
   });
 
+  it.each([
+    {
+      label: "攻撃側のメガリザードンX",
+      moveName: "アクロバット",
+      argsOf: (item?: string) => ({
+        attacker: { name: "メガリザードンX", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT }, item },
+        defender: { name: "ブリガロン" },
+      }),
+      megaStone: "リザードナイトX",
+    },
+    {
+      label: "防御側のメガフーディン",
+      moveName: "ポルターガイスト",
+      argsOf: (item?: string) => ({
+        attacker: { name: "ミミッキュ" },
+        defender: { name: "メガフーディン", item },
+      }),
+      megaStone: "フーディナイト",
+    },
+  ])(
+    "$label の持ち物を省略すると、$moveName を耐える配分は、$megaStone を指定したときと一致する",
+    async ({ moveName, argsOf, megaStone }) => {
+      const omitted = await analyze({ ...argsOf(), moveName });
+      const specified = await analyze({ ...argsOf(megaStone), moveName });
+
+      expect(omitted.output.survivalSpConfig).not.toBeNull();
+      expect(omitted.output.survivalSpConfig).toEqual(specified.output.survivalSpConfig);
+    },
+  );
+
   it("defenseSp をどちらの能力に振るかの読み方を、ツールの説明で案内する", () => {
     expect(captureDescription()).toContain(
       "survivalSpConfig の defenseSp は、defenseStat が def ならぼうぎょ、spd ならとくぼうに振る SP である。"

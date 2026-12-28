@@ -610,6 +610,78 @@ describe("createCoreServer の倒せる確率がほぼ 100% の回数", () => {
   );
 });
 
+const MEGA_CHARIZARD_X = { name: "メガリザードンX", moves: ["アクロバット"] };
+const VENUSAUR = { name: "フシギバナ", ability: "しんりょく" };
+const MIMIKYU = { name: "ミミッキュ", moves: ["ポルターガイスト"] };
+const MEGA_ALAKAZAM = { name: "メガフーディン" };
+
+const OMITTED_MEGA_STONE_MATCHUPS = [
+  {
+    label: "攻撃側のメガリザードンX のアクロバット",
+    attacker: MEGA_CHARIZARD_X,
+    defender: VENUSAUR,
+    moveName: "アクロバット",
+    koChance: "確定 2 発",
+  },
+  {
+    label: "防御側のメガフーディンへのポルターガイスト",
+    attacker: MIMIKYU,
+    defender: MEGA_ALAKAZAM,
+    moveName: "ポルターガイスト",
+    koChance: "確定 1 発",
+  },
+];
+
+type Matchup = (typeof OMITTED_MEGA_STONE_MATCHUPS)[number];
+
+const OMITTED_MEGA_STONE_TOOL_ARGUMENTS: [string, (matchup: Matchup) => Record<string, unknown>, KoChanceOf][] = [
+  [
+    "calculate_damage_single",
+    ({ attacker, defender, moveName }) => ({ attacker, defender, moveName }),
+    (output) => output.koChance,
+  ],
+  [
+    "analyze_damage_range",
+    ({ attacker, defender, moveName }) => ({ attacker, defender, moveName }),
+    (output) => output.baseResult.koChance,
+  ],
+  [
+    "calculate_damage_all_moves",
+    ({ attacker, defender }) => ({ attacker, defender }),
+    (output) => output.results[0].koChance,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    ({ attacker, defender }) => ({ myParty: [attacker], opponentParty: [defender] }),
+    (output) => output.matchups[0].results[0].koChance,
+  ],
+  [
+    "analyze_matchup",
+    ({ attacker, defender }) => ({ pokemon1: attacker, pokemon2: defender }),
+    (output) => output.pokemon1Attacks[0].koChance,
+  ],
+  [
+    "analyze_selection",
+    ({ attacker, defender }) => ({ myParty: [attacker], opponentParty: [defender], battleFormat: "singles" }),
+    (output) => output.matchupMatrix[0].damageEstimate.ohkoChance,
+  ],
+];
+
+describe("createCoreServer のメガシンカ後の名前で省略した持ち物", () => {
+  it.each(
+    OMITTED_MEGA_STONE_TOOL_ARGUMENTS.flatMap(([tool, argsOf, koChanceOf]) =>
+      OMITTED_MEGA_STONE_MATCHUPS.map((matchup) => ({ tool, argsOf, koChanceOf, matchup, ...matchup })),
+    ),
+  )(
+    "$tool は、$label を、メガストーンを持つものとして「$koChance」で返す",
+    async ({ tool, argsOf, koChanceOf, matchup, koChance }) => {
+      const { text } = await callTool(tool, argsOf(matchup));
+
+      expect(koChanceOf(JSON.parse(text))).toBe(koChance);
+    },
+  );
+});
+
 const PAYBACK_ATTACKER = { name: "ガブリアス", moves: ["しっぺがえし"] };
 const PAYBACK_DEFENDER = { name: "カビゴン" };
 const MOVING_AFTER = { isAttackerMovingAfterDefender: true };

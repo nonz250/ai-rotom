@@ -15,6 +15,9 @@ const PARTY_STORAGE_TOOLS = [
   "import_party_from_text",
 ];
 
+/** ツールの説明をこの文字数で切り詰めるクライアントがある。 */
+const MAX_TOOL_DESCRIPTION_LENGTH = 4096;
+
 const REMOVED_INFO_TOOLS = ["get_ability_info", "get_item_info", "get_condition_info"];
 
 /** ツール名は snake_case で、入力の項目名は camelCase なので、案内の文からツール名だけを取り出せる。 */
@@ -73,6 +76,14 @@ describe.each([
   ["createCoreServer", () => createCoreServer(CORE_INSTRUCTIONS)],
   ["createServer", () => createServer()],
 ])("%s のツールと案内", (_name, create) => {
+  it("すべてのツールの説明が 4,096 文字に収まる", async () => {
+    const { tools } = await withClient(create(), (client) => client.listTools());
+    const lengths = tools.map(({ name, description }) => ({ name, length: description!.length }));
+
+    expect(lengths).not.toEqual([]);
+    expect(lengths.filter(({ length }) => length > MAX_TOOL_DESCRIPTION_LENGTH)).toEqual([]);
+  });
+
   it("効果の説明を返していたツールを登録しない", async () => {
     const names = await listToolNames(create());
 

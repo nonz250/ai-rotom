@@ -574,9 +574,8 @@ describe("ダメージを計算するツールの注意書き", () => {
       const { tools } = await client.listTools();
       const description = tools.find(({ name }) => name === toolName)?.description;
 
-      expect(description).toContain("省略時は 1 つ目の特性・持ち物なし扱い");
       expect(description).toContain(
-        "特性が 2 つ以上あるポケモンの ability を省略すると、計算に使った特性を注意書きで知らせる。",
+        "ability を省略すると 1 つ目の特性で出し、特性が 2 つ以上あるポケモンなら、使った特性を注意書きで知らせる。",
       );
       expect(description).not.toContain("通常特性");
     },

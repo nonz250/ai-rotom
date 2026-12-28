@@ -288,6 +288,20 @@ describe("import_party_from_text tool", () => {
     expect(party.members[0]!.item).toBeUndefined();
   });
 
+  it("持ち物を省略したメガシンカ後のポケモンに、メガストーンを書き足さない", async () => {
+    const text = `メガリザードンX
+特性: かたいツメ
+能力補正: いじっぱり`;
+    const result = await handlers.get("import_party_from_text")!({ text, name: "メガパ" });
+    const { data, isError } = parseResult(result);
+    const [member] = (data.party as { members: object[] }).members;
+
+    expect(isError).toBe(false);
+    expect(member).toMatchObject({ name: "メガリザードンX" });
+    expect(member).not.toHaveProperty("item");
+    expect(store.current().parties[0]!.members[0]).not.toHaveProperty("item");
+  });
+
   it("SP 合計超過はエラー応答 (partySchema 経由)", async () => {
     // 各ステ 32、合計 32*3 = 96 > 66 なのでエラー。
     const text = `ガブリアス
