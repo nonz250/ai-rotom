@@ -5,6 +5,7 @@ import {
   calculateKnockOutProbability,
 } from "@nonz250/pokemon-damage-calculator";
 import type { DamageCalcInput } from "@ai-rotom/shared";
+import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
 import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT, toPercent } from "./move-damage";
 
@@ -19,11 +20,18 @@ const POPULATION_BOMB: DamageCalcInput = {
 const SCALE_SHOT: DamageCalcInput = { attacker: GARCHOMP, defender: DRAGAPULT, moveName: "スケイルショット" };
 const EARTHQUAKE: DamageCalcInput = { attacker: GARCHOMP, defender: DRAGAPULT, moveName: "じしん" };
 
+const TRIPLE_AXEL: DamageCalcInput = {
+  attacker: { name: "マニューラ", nature: "いじっぱり", evs: { atk: MAX_STAT_POINT_PER_STAT } },
+  defender: { name: "ニンフィア" },
+  moveName: "トリプルアクセル",
+};
+
 const SINGLE_HIT = 1;
 const VARIABLE_HITS_MIN = 2;
 const VARIABLE_HITS_MAX = 5;
 const VARIABLE_HITS_LIST = "2、3、4、5";
-const TRIPLE_AXEL_HITS = 3;
+const TRIPLE_AXEL_MAX_HITS = 3;
+const TRIPLE_AXEL_HITS_LIST = "1、2、3";
 const DRAGON_DARTS_HITS = 2;
 const NO_HIT = 0;
 const NEGATIVE_HITS = -1;
@@ -43,6 +51,15 @@ describe("連続技の当たる回数の指定", () => {
       POPULATION_BOMB_HIT_MIN * POPULATION_BOMB_MAX_HITS,
       POPULATION_BOMB_HIT_MAX * POPULATION_BOMB_MAX_HITS,
     ]);
+  });
+
+  it.each([
+    { label: "1 回を指定する", hits: SINGLE_HIT, min: 25, max: 31 },
+    { label: "2 回を指定する", hits: SINGLE_HIT + 1, min: 76, max: 92 },
+    { label: "3 回を指定する", hits: TRIPLE_AXEL_MAX_HITS, min: 152, max: 182 },
+    { label: "回数を省略する", hits: undefined, min: 152, max: 182 },
+  ])("トリプルアクセルに $label と、$min - $max のダメージになる", ({ hits, min, max }) => {
+    expect(calculateMoveDamage({ ...TRIPLE_AXEL, hits }).result).toMatchObject({ min, max });
   });
 
   it("連続技でない技に 1 回を指定すると、省略したときと同じ結果になる", () => {
@@ -92,12 +109,8 @@ describe("連続技の当たる回数の指定", () => {
       hits: POPULATION_BOMB_MAX_HITS + 1,
       accepted: "1、2、3、4、5、6、7、8、9、10",
     },
-    {
-      label: "必ず 3 回当たる技",
-      input: { ...SCALE_SHOT, moveName: "トリプルアクセル" },
-      hits: TRIPLE_AXEL_HITS - 1,
-      accepted: String(TRIPLE_AXEL_HITS),
-    },
+    { label: "1 - 3 回の技", input: TRIPLE_AXEL, hits: NO_HIT, accepted: TRIPLE_AXEL_HITS_LIST },
+    { label: "1 - 3 回の技", input: TRIPLE_AXEL, hits: TRIPLE_AXEL_MAX_HITS + 1, accepted: TRIPLE_AXEL_HITS_LIST },
     {
       label: "ダブルのドラゴンアロー",
       input: { ...SCALE_SHOT, moveName: "ドラゴンアロー", conditions: { battleFormat: "doubles" as const } },
@@ -137,6 +150,65 @@ describe("連続技の当たる回数の指定", () => {
     ["カウンター", "技「カウンター」は受けたダメージやたくわえた回数で決まるため"],
   ])("計算できない技の %s は、回数を指定しても、計算できない理由を伝える", (moveName, message) => {
     expect(() => calculateMoveDamage({ ...SCALE_SHOT, moveName, hits: VARIABLE_HITS_MIN })).toThrow(message);
+  });
+});
+
+describe("技の失敗と特性の補正", () => {
+  const SNORE: DamageCalcInput = {
+    attacker: { name: "カビゴン" },
+    defender: { name: "ピクシー" },
+    moveName: "いびき",
+  };
+  const NO_DAMAGE = 0;
+  const NO_EFFECT_MULTIPLIER = 0;
+
+  it("ねむり状態のポケモンのいびきは、24 - 28 のダメージになる", () => {
+    const { result } = calculateMoveDamage({ ...SNORE, attacker: { ...SNORE.attacker, status: "slp" } });
+
+    expect(result).toMatchObject({ min: 24, max: 28, hasNoEffect: false });
+  });
+
+  it.each([
+    { label: "状態異常を省略した", status: undefined },
+    { label: "まひ状態の", status: "par" as const },
+  ])("$label ポケモンのいびきは失敗し、ダメージも相性の倍率も 0 になる", ({ status }) => {
+    const { result } = calculateMoveDamage({ ...SNORE, attacker: { ...SNORE.attacker, status } });
+
+    expect(result).toMatchObject({
+      min: NO_DAMAGE,
+      max: NO_DAMAGE,
+      hasNoEffect: true,
+      typeMultiplier: NO_EFFECT_MULTIPLIER,
+    });
+  });
+
+  it.each<{ label: string; input: DamageCalcInput; min: number; max: number }>([
+    {
+      label: "おやこあいのはたきおとすは、たべのこしを持つ相手に",
+      input: {
+        attacker: { name: "サーナイト", ability: "おやこあい" },
+        defender: { name: "メタグロス", item: "たべのこし" },
+        moveName: "はたきおとす",
+      },
+      min: 54,
+      max: 64,
+    },
+    {
+      label: "ほのおのたてがみのだいもんじは、ほのおが等倍の相手に",
+      input: {
+        attacker: {
+          name: "メガカエンジシ",
+          nature: "ひかえめ",
+          evs: { spa: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT },
+        },
+        defender: { name: "ガラルヤドキング" },
+        moveName: "だいもんじ",
+      },
+      min: 142,
+      max: 168,
+    },
+  ])("$label $min - $max のダメージになる", ({ input, min, max }) => {
+    expect(calculateMoveDamage(input).result).toMatchObject({ min, max });
   });
 });
 

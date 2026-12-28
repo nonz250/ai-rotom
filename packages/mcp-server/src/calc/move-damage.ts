@@ -392,7 +392,7 @@ export function completeMoveDamage({
 
 /**
  * 1 つの技のダメージと確定数を新しい計算機で計算する。
- * 当たる回数が変わる連続技は、回数の指定がなければ最小の回数が当たる前提で出す。
+ * 当たる回数が変わる連続技は、回数の指定がなければ計算機の省略時の回数で出す。
  */
 export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
   return completeMoveDamage(calculateMoveRolls(args));

@@ -113,7 +113,7 @@ function findMinimalSurvivalSp(
   if (move?.usesStrongerCategory === true) return null;
   // 計算エンジンの耐久調整は満タンから探し、残り HP を渡すと例外にする。
   const { currentHp: _currentHp, ...fullHpDefender } = defender.pokemon;
-  // 計算エンジンは回数を省くと最小の回数で計算する。確定で耐えるかは最も多く当たったときで決まる。
+  // 計算エンジンが回数を省いたときに使う回数は、最大とは限らない。確定で耐えるかは最も多く当たったときで決まる。
   const hits = input.hits ?? move?.hits?.max;
   const result = calculateSurvivalStatPoints(
     { ...input, defender: fullHpDefender, hits },
