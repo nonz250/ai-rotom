@@ -127,7 +127,7 @@ describe("SERVER_INSTRUCTIONS", () => {
     "マイナス",
     "攻撃側と防御側以外のポケモンのフェアリーオーラ",
     "防御側のちいさくなる・まもる・こらえる・みがわり・きょけんとつげきを使った直後の状態",
-    "持ち物のメトロノームで同じ技を続けて使った回数",
+    "持ち物のメトロノームで計算の前に同じ技を続けて使った回数",
     "ダブルで技の対象になるポケモンが場に 1 匹しかいない状況",
     "item を省略したポケモンのかるわざの発動",
     "急所ランク",
@@ -142,6 +142,16 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("次の条件を受け取らず、ないものとして計算します");
     expect(line).toContain(condition);
     expect(line).toContain("結果に入っていないことをユーザーに伝えてください");
+  });
+
+  it("メトロノームの倍率を、確定数でだけ使うたびに上げると案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain("メトロノームの倍率は、確定数でだけ 1 回目から使うたびに上げます。");
+  });
+
+  it("雨のうるおいボディでは、includeResidualDamage に状態異常のダメージを含めないと案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("includeResidualDamage を true にすると"));
+
+    expect(line).toContain("雨のうるおいボディでは、状態異常のダメージを含めません。");
   });
 
   it.each(["計算エンジンが未対応", "未整備", "pokemon.json", "元のポケモン", "ベースフォーム"])(

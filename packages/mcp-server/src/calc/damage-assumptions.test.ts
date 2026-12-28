@@ -312,7 +312,7 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
       withState: { min: 136, max: 160 },
     },
     {
-      label: "持ち物のメトロノームで同じ技を続けて使った回数",
+      label: "持ち物のメトロノームで計算の前に同じ技を続けて使った回数",
       attack: { ...SNORLAX_EARTHQUAKE, attacker: { ...GARCHOMP, item: "メトロノーム" } },
       state: { consecutiveUses: THIRD_USE },
       without: { min: 116, max: 138 },
@@ -493,6 +493,40 @@ describe("へんげんじざいとリベロ", () => {
       );
     },
   );
+});
+
+describe("使うとタイプを失う技", () => {
+  it.each([
+    { name: "ゲッコウガ", ability: "へんげんじざい", moveName: "もえつきる", hasNoEffect: true },
+    { name: "エースバーン", ability: "リベロ", moveName: "でんこうそうげき", hasNoEffect: true },
+    { name: "エースバーン", ability: "リベロ", moveName: "もえつきる", hasNoEffect: false },
+  ])(
+    "$ability の$name の$moveName は、元のタイプに技のタイプがなければ失敗し、その前提を説明に書く",
+    ({ name, ability, moveName, hasNoEffect }) => {
+      const { result } = calculateMoveDamage({ attacker: { name, ability }, defender: SNORLAX, moveName });
+
+      expect(result.hasNoEffect).toBe(hasNoEffect);
+      expect(assumptions).toContain(
+        "もえつきる・でんこうそうげきは、元のタイプに技のタイプがなければ失敗して 0 ダメージになる。",
+      );
+    },
+  );
+});
+
+describe("メトロノームの倍率", () => {
+  it("1 回のダメージは変わらず、確定数でだけ使うたびに上がり、その前提を説明に書く", () => {
+    const earthquake = (item?: string) =>
+      calculateMoveDamage({
+        attacker: { ...GARCHOMP, item },
+        defender: { ...SNORLAX, evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT } },
+        moveName: "じしん",
+      }).result;
+
+    expect(earthquake("メトロノーム").damage).toEqual(earthquake().damage);
+    expect(earthquake().koChance).toBe("確定 4 発");
+    expect(earthquake("メトロノーム").koChance).toBe("確定 4 発 / 乱数 3 発 (99.1%)");
+    expect(assumptions).toContain("持ち物のメトロノームの倍率は、確定数でだけ、どの技でも使うたびに上げる。");
+  });
 });
 
 describe("アクロバットの持ち物", () => {
