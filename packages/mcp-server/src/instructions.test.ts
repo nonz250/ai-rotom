@@ -134,7 +134,7 @@ describe("SERVER_INSTRUCTIONS", () => {
     "タイプの変化",
     "急所に当たる確率",
   ])("ダメージを計算するツールが、%sを計算に入れないと案内する", (condition) => {
-    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- ダメージを計算するツール ("));
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- ダメージを計算するツールは、"));
 
     expect(line).toContain("次の条件を受け取らず、ないものとして計算します");
     expect(line).toContain(condition);
