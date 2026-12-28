@@ -75,6 +75,14 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候やフィールドの注意書きも出ません");
   });
 
+  it("メガシンカ後の姿と違う特性や持ち物の指定を、ダメージを計算するツールが注意書きで知らせると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
+
+    expect(line).toContain(
+      "ダメージを計算するツールは、メガシンカ後の特性や対応するメガストーンと違う指定を、注意書きで知らせます。",
+    );
+  });
+
   it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {
     expect(CORE_INSTRUCTIONS).toContain("ツールの注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
     expect(CORE_INSTRUCTIONS).not.toContain("ダメージ計算の注意書き");

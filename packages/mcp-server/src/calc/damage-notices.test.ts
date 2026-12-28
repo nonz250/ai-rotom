@@ -11,7 +11,13 @@ import {
 } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput } from "@ai-rotom/shared";
 import { createCoreServer } from "../core-server";
-import { championsPokemon } from "../data-store";
+import {
+  championsPokemon,
+  getItemEntry,
+  getPokemonEntry,
+  megaPokemonIds,
+  megaStoneIdByPokemonId,
+} from "../data-store";
 import { CORE_INSTRUCTIONS } from "../instructions";
 import { TOOL_RESPONSE_HINT_TEXT } from "../tool-response-hint";
 import { describeDamageAssumptions, MAX_DAMAGE_MOVE_DESCRIPTION } from "./damage-assumptions";
@@ -36,6 +42,13 @@ const TORKOAL_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、結果に入っていません。conditions.weather に Sun を指定すると計算に入ります。conditions.weather は、1 回の呼び出しで計算するすべての対面に掛かります。";
 const TORKOAL_UNSUPPORTED_NOTICE =
   "コータスの特性「ひでり」で変わる天候は、このツールでは反映できません。calculate_damage_all_moves などで conditions.weather に Sun を指定すると、天候を入れたダメージを計算できます。ダブルでは conditions.battleFormat に doubles も指定します。";
+
+const MEGA_SALAMENCE: PokemonInput = { name: "メガボーマンダ", ability: "いかく" };
+const MEGA_SALAMENCE_ABILITY_NOTICE =
+  "メガボーマンダの特性に「いかく」が指定されていますが、メガシンカ後の特性は「スカイスキン」です。ダメージの計算には、指定された「いかく」を使います。ability を省略すると、「スカイスキン」で計算します。";
+const MEGA_SCIZOR: PokemonInput = { name: "メガハッサム", item: "いのちのたま" };
+const MEGA_SCIZOR_ITEM_NOTICE =
+  "メガハッサムの持ち物に「いのちのたま」が指定されていますが、対応するメガストーンは「ハッサムナイト」です。ダメージの計算には、指定された「いのちのたま」を使います。item を省略すると、「ハッサムナイト」を持つものとして計算します。";
 
 function noticesOf(inputs: readonly PokemonInput[], conditions?: ConditionsInput): string[] {
   return damageNotices(inputs, { attackers: [], conditions, acceptsFieldConditions: true });
@@ -131,6 +144,77 @@ describe("damageNotices のメガシンカの注意書き", () => {
     const notices = noticesOf([input]);
 
     expect(notices.filter((notice) => notice.includes("メガシンカ"))).toEqual([]);
+  });
+});
+
+describe("damageNotices のメガシンカ後の姿と違う特性と持ち物の注意書き", () => {
+  function mismatchNoticesOf(input: PokemonInput): string[] {
+    return noticesOf([input]).filter((notice) => notice.includes("が指定されていますが"));
+  }
+
+  it.each<[string, PokemonInput, string[]]>([
+    ["特性だけが違えば、特性", MEGA_SALAMENCE, [MEGA_SALAMENCE_ABILITY_NOTICE]],
+    ["持ち物だけが違えば、持ち物", MEGA_SCIZOR, [MEGA_SCIZOR_ITEM_NOTICE]],
+    [
+      "英語名でも、日本語名と同じ文で特性",
+      { name: "Mega Salamence", ability: "Intimidate" },
+      [MEGA_SALAMENCE_ABILITY_NOTICE],
+    ],
+    [
+      "英語名でも、日本語名と同じ文で持ち物",
+      { name: "Mega Scizor", item: "Life Orb" },
+      [MEGA_SCIZOR_ITEM_NOTICE],
+    ],
+    [
+      "両方が違えば、特性と持ち物",
+      { ...MEGA_SCIZOR, ability: "むしのしらせ" },
+      [
+        "メガハッサムの特性に「むしのしらせ」が指定されていますが、メガシンカ後の特性は「テクニシャン」です。ダメージの計算には、指定された「むしのしらせ」を使います。ability を省略すると、「テクニシャン」で計算します。",
+        MEGA_SCIZOR_ITEM_NOTICE,
+      ],
+    ],
+  ])("%sが違うことと、省略したときの計算を知らせる", (_label, input, expected) => {
+    expect(noticesOf([input])).toEqual(expected);
+  });
+
+  it.each([
+    { name: "メガリザードンX", item: "リザードナイトＹ", megaStone: "リザードナイトX" },
+    { name: "メガリザードンY", item: "リザードナイトＸ", megaStone: "リザードナイトY" },
+  ])("$name に $item を渡すと、$megaStone が対応すると知らせる", ({ name, item, megaStone }) => {
+    expect(mismatchNoticesOf({ name, item })).toEqual([
+      expect.stringContaining(`対応するメガストーンは「${megaStone}」です`),
+    ]);
+  });
+
+  it("どのメガシンカ後のポケモンも、メガシンカ後の特性と対応するメガストーンを渡すか、省略すると知らせない", () => {
+    expect([...megaPokemonIds]).not.toEqual([]);
+    for (const id of megaPokemonIds) {
+      const { nameJa: name, abilitiesJa } = getPokemonEntry(id);
+      const ability = abilitiesJa[0]!;
+      const item = getItemEntry(megaStoneIdByPokemonId.get(id)!).nameJa;
+
+      for (const input of [{ name }, { name, ability }, { name, item }, { name, ability, item }]) {
+        expect(mismatchNoticesOf(input), JSON.stringify(input)).toEqual([]);
+      }
+    }
+  });
+
+  it.each<[string, PokemonInput]>([
+    ["メガシンカ前の名前にメガシンカ後の特性を渡した", { name: "ボーマンダ", ability: "スカイスキン" }],
+    ["メガシンカ前の名前にメガストーンでない持ち物を渡した", { name: "ハッサム", item: "いのちのたま" }],
+    ["名前が「メガ」で始まる、メガシンカ前のポケモンを渡した", { name: "メガニウム", item: "いのちのたま" }],
+    ["メガシンカしないポケモンを渡した", { name: "カバルドン", ability: "いかく", item: "いのちのたま" }],
+  ])("%sときは知らせない", (_label, input) => {
+    expect(mismatchNoticesOf(input)).toEqual([]);
+  });
+
+  it.each<[string, Partial<PokemonInput>]>([
+    ["空文字の特性", { ability: "" }],
+    ["存在しない特性", { ability: "存在しない特性" }],
+    ["空文字の持ち物", { item: "" }],
+    ["存在しない持ち物", { item: "存在しない持ち物" }],
+  ])("%sは、注意書きにせずエラーにする", (_label, invalid) => {
+    expect(() => noticesOf([{ name: "メガハッサム", ...invalid }])).toThrow("見つかりません");
   });
 });
 
@@ -277,8 +361,10 @@ describe("damageNotices の天候とフィールドの注意書き", () => {
   it.each([
     { name: "メガリザードンY", ability: "もうか" },
     { name: "メガライチュウX", ability: "せいでんき" },
-  ])("$nameにメガシンカ前の特性の$abilityを渡すと、渡された特性で判定して知らせない", ({ name, ability }) => {
-    expect(noticesOf([{ name, ability }])).toEqual([]);
+  ])("$name にメガシンカ前の特性の $ability を渡すと、天候やフィールドではなく、特性が違うことだけを知らせる", ({ name, ability }) => {
+    expect(noticesOf([{ name, ability }])).toEqual([
+      expect.stringContaining(`${name}の特性に「${ability}」が指定されています`),
+    ]);
   });
 
   it("メガシンカ後のポケモンはどれも特性が 1 つで、省略するとメガシンカ後の特性になる", () => {
@@ -613,6 +699,58 @@ describe("ダメージを計算するツールの注意書き", () => {
     },
   );
 
+  it.each(
+    TOOL_SIDES.flatMap((toolSide) => [
+      { ...toolSide, label: "特性", input: MEGA_SALAMENCE, notice: MEGA_SALAMENCE_ABILITY_NOTICE },
+      { ...toolSide, label: "持ち物", input: MEGA_SCIZOR, notice: MEGA_SCIZOR_ITEM_NOTICE },
+    ]),
+  )(
+    "$toolName は $side のメガシンカ後のポケモンの $label が違うことを知らせる",
+    async ({ tool, side, input, notice }) => {
+      const { isError, texts } = await callTool(tool.name, argumentsWith(tool, side, input));
+
+      expect(isError).toBe(false);
+      expect(texts.slice(1)).toEqual([`注意\n- ${notice}`, TOOL_RESPONSE_HINT_TEXT]);
+    },
+  );
+
+  it.each(TOOL_SIDES)(
+    "$toolName は $side のメガシンカ後のポケモンに、メガシンカ後の特性と対応するメガストーンを渡すか、両方を省略すると知らせない",
+    async ({ tool, side }) => {
+      const name = "メガハッサム";
+      const matching = { name, ability: "テクニシャン", item: "ハッサムナイト" };
+
+      for (const input of [matching, { name }]) {
+        const { isError, texts } = await callTool(tool.name, argumentsWith(tool, side, input));
+
+        expect(isError).toBe(false);
+        expect(texts.slice(1)).toEqual([TOOL_RESPONSE_HINT_TEXT]);
+      }
+    },
+  );
+
+  it.each([
+    {
+      attacker: MEGA_SALAMENCE,
+      defender: { name: "カバルドン", ability: "すなのちから" },
+      moveName: "すてみタックル",
+      expected: { min: 55, max: 65, koChance: "確定 4 発 / 乱数 3 発 (27.1%)" },
+    },
+    {
+      attacker: MEGA_SCIZOR,
+      defender: { name: "サーナイト", ability: "シンクロ" },
+      moveName: "バレットパンチ",
+      expected: { min: 174, max: 211, koChance: "確定 1 発" },
+    },
+  ])(
+    "$attacker.name の $moveName は、注意書きを出しても、指定された特性と持ち物で計算する",
+    async ({ expected, ...args }) => {
+      const { texts } = await callTool("calculate_damage_single", args);
+
+      expect(JSON.parse(texts[0]!)).toMatchObject(expected);
+    },
+  );
+
   it.each(TOOL_SIDES)(
     "$toolName は $side の特性で変わる天候が、結果に入っていないことを知らせる",
     async ({ tool, side }) => {
@@ -773,17 +911,19 @@ describe("ダメージを計算するツールの注意書き", () => {
     },
   );
 
-  it.each(["calculate_damage_party_matchup", SELECTION_TOOL_NAME])(
-    "%s は両方のパーティに同じポケモンがいても、同じ注意書きを 1 回だけ出す",
-    async (toolName) => {
+  it.each(
+    ["calculate_damage_party_matchup", SELECTION_TOOL_NAME].flatMap((toolName) => [
+      { toolName, name: "リザードン", input: CHARIZARD_WITH_STONE_Y, notice: CHARIZARD_Y_NOTICE },
+      { toolName, name: "メガハッサム", input: MEGA_SCIZOR, notice: MEGA_SCIZOR_ITEM_NOTICE },
+    ]),
+  )(
+    "$toolName は両方のパーティに同じ $name がいても、同じ注意書きを 1 回だけ出す",
+    async ({ toolName, input, notice }) => {
       const tool = DAMAGE_TOOLS.find(({ name }) => name === toolName)!;
 
-      const { texts } = await callTool(
-        toolName,
-        tool.argumentsOf(CHARIZARD_WITH_STONE_Y, CHARIZARD_WITH_STONE_Y),
-      );
+      const { texts } = await callTool(toolName, tool.argumentsOf(input, input));
 
-      expect(texts[1]).toBe(`注意\n- ${CHARIZARD_Y_NOTICE}`);
+      expect(texts[1]).toBe(`注意\n- ${notice}`);
     },
   );
 

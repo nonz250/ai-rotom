@@ -7,7 +7,13 @@ import type {
   WeatherId,
 } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, DamageCalcResult, PokemonInput } from "@ai-rotom/shared";
-import { getAbilityEntry, getItemEntry, getMoveEntry, getPokemonEntry } from "../data-store.js";
+import {
+  getAbilityEntry,
+  getItemEntry,
+  getMoveEntry,
+  getPokemonEntry,
+  megaStoneIdByPokemonId,
+} from "../data-store.js";
 import { findItemId, resolveMoveId, resolvePokemonId } from "../name-resolvers.js";
 import { assumedAbility } from "./assumed-ability.js";
 import { resolveConditions, resolvePokemon } from "./damage-input.js";
@@ -75,6 +81,33 @@ export function preMegaAnalysisNotices(
       closing: "調べられます",
     });
   });
+}
+
+function mismatchedMegaBuildNotices({ entry, build }: ResolvedPokemon): string[] {
+  const megaStoneId = megaStoneIdByPokemonId.get(build.pokemonId);
+  if (megaStoneId === undefined) return [];
+  const mega = getMega(megaStoneId)?.find(
+    (candidate) => candidate.megaPokemonId === build.pokemonId,
+  );
+  if (mega === undefined) return [];
+  const notices: string[] = [];
+  if (build.abilityId !== mega.abilityId) {
+    const specified = getAbilityEntry(build.abilityId).nameJa;
+    const expected = getAbilityEntry(mega.abilityId).nameJa;
+    notices.push(
+      `${entry.nameJa}の特性に「${specified}」が指定されていますが、メガシンカ後の特性は「${expected}」です。`
+        + `ダメージの計算には、指定された「${specified}」を使います。ability を省略すると、「${expected}」で計算します。`,
+    );
+  }
+  if (build.itemId !== undefined && build.itemId !== megaStoneId) {
+    const specified = getItemEntry(build.itemId).nameJa;
+    const expected = getItemEntry(megaStoneId).nameJa;
+    notices.push(
+      `${entry.nameJa}の持ち物に「${specified}」が指定されていますが、対応するメガストーンは「${expected}」です。`
+        + `ダメージの計算には、指定された「${specified}」を使います。item を省略すると、「${expected}」を持つものとして計算します。`,
+    );
+  }
+  return notices;
 }
 
 function fieldChangeNotices(
@@ -174,6 +207,7 @@ export function damageNotices(
           premise: "能力で計算しています",
           closing: "計算できます",
         }),
+        ...mismatchedMegaBuildNotices(resolved),
         ...fieldChangeNotices(resolved, context),
         ...mismatchedWeatherFormNotices(resolved, context),
       ];
