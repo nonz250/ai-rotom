@@ -7,6 +7,7 @@ import {
   conditionsSchema,
   damagePokemonSchema,
   hitsSchema,
+  isPowerDoubledSchema,
   pokemonWithMovesSchema,
   summarizeMoveDamages,
   turnOrderSchema,
@@ -37,6 +38,7 @@ const damageCalcInputSchema = toolInput({
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   hits: hitsSchema,
+  isPowerDoubled: isPowerDoubledSchema,
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 });

@@ -5,7 +5,7 @@ import {
   calculateKnockOutProbability,
 } from "@nonz250/pokemon-damage-calculator";
 import type { DamageCalcInput } from "@ai-rotom/shared";
-import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
+import { MAX_STAT_POINT_PER_STAT, MAX_STAT_POINT_TOTAL } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
 import { getItemEntry, getPokemonEntry, megaStoneIdByPokemonId } from "../data-store";
 import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT, toPercent } from "./move-damage";
@@ -210,6 +210,198 @@ describe("技の失敗と特性の補正", () => {
     },
   ])("$label $min - $max のダメージになる", ({ input, min, max }) => {
     expect(calculateMoveDamage(input).result).toMatchObject({ min, max });
+  });
+});
+
+describe("使うたびに変わる倍率、技の失敗、体重の反映", () => {
+  const REMAINING_STAT_POINT = MAX_STAT_POINT_TOTAL - MAX_STAT_POINT_PER_STAT * 2;
+
+  it.each<{ label: string; input: DamageCalcInput; min: number; max: number; koChance: string; hasNoEffect: boolean }>([
+    {
+      label: "メトロノームを持つガブリアスのじしんは、カビゴンに",
+      input: {
+        attacker: { ...GARCHOMP, ability: "さめはだ", item: "メトロノーム" },
+        defender: {
+          name: "カビゴン",
+          ability: "めんえき",
+          evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT },
+        },
+        moveName: "じしん",
+      },
+      min: 73,
+      max: 87,
+      koChance: "確定 4 発 / 乱数 3 発 (99.1%)",
+      hasNoEffect: false,
+    },
+    {
+      label: "メトロノームを持つミミロップのトリプルアクセルは、デスカーンに",
+      input: {
+        attacker: {
+          name: "ミミロップ",
+          ability: "ぶきよう",
+          item: "メトロノーム",
+          evs: { atk: MAX_STAT_POINT_PER_STAT },
+        },
+        defender: {
+          name: "デスカーン",
+          ability: "ミイラ",
+          evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT },
+        },
+        moveName: "トリプルアクセル",
+      },
+      min: 32,
+      max: 39,
+      koChance: "確定 5 発 / 乱数 4 発 (99.9%)",
+      hasNoEffect: false,
+    },
+    {
+      label: "ほのおタイプを持たないへんげんじざいのゲッコウガのもえつきるは失敗し、メタグロスに",
+      input: {
+        attacker: {
+          name: "ゲッコウガ",
+          ability: "へんげんじざい",
+          nature: "がんばりや",
+          evs: { spa: MAX_STAT_POINT_PER_STAT },
+        },
+        defender: { name: "メタグロス" },
+        moveName: "もえつきる",
+      },
+      min: 0,
+      max: 0,
+      koChance: "",
+      hasNoEffect: true,
+    },
+    {
+      label: "オオニューラのけたぐりは、ぼうぎょに SP 2 を振った重いメガジジーロンに",
+      input: {
+        attacker: {
+          name: "オオニューラ",
+          nature: "ようき",
+          evs: { atk: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT },
+        },
+        defender: {
+          name: "メガジジーロン",
+          nature: "ひかえめ",
+          evs: { hp: MAX_STAT_POINT_PER_STAT, def: REMAINING_STAT_POINT, spa: MAX_STAT_POINT_PER_STAT },
+        },
+        moveName: "けたぐり",
+      },
+      min: 186,
+      max: 222,
+      koChance: "確定 1 発",
+      hasNoEffect: false,
+    },
+  ])("$label $min - $max のダメージで、確定数は「$koChance」になる", ({ input, min, max, koChance, hasNoEffect }) => {
+    expect(calculateMoveDamage(input).result).toMatchObject({ min, max, koChance, hasNoEffect });
+  });
+
+  it.each([
+    { label: "持ち物がなければ、確定 4 発", item: undefined, koChance: "確定 4 発" },
+    { label: "メトロノームを持てば、乱数 3 発を添えた確定数", item: "メトロノーム", koChance: "確定 4 発 / 乱数 3 発 (25.1%)" },
+  ])("特攻が下がるりゅうせいぐんの 1 回のダメージは変わらず、$label になる", ({ item, koChance }) => {
+    const { result } = calculateMoveDamage({
+      attacker: { name: "ブリジュラス", item },
+      defender: { name: "カビゴン", evs: { hp: MAX_STAT_POINT_PER_STAT, spd: MAX_STAT_POINT_PER_STAT } },
+      moveName: "りゅうせいぐん",
+    });
+
+    expect(result).toMatchObject({ min: 67, max: 79, koChance });
+  });
+});
+
+describe("うるおいボディの相手の状態異常のダメージ", () => {
+  // じしんは最大 HP 237 のシャワーズに 76 - 90。3 回の最小の合計は 228 で 9 足りず、状態異常のダメージが入ると必ず 3 回で倒せる。
+  const KO_CHANCE_WITHOUT_RESIDUAL_DAMAGE = "確定 4 発 / 乱数 3 発 (92.6%)";
+  const KO_CHANCE_WITH_RESIDUAL_DAMAGE = "確定 3 発";
+  const koChanceAgainst = (
+    ability: string,
+    status: "psn" | "tox" | "brn",
+    conditions: DamageCalcInput["conditions"],
+  ) =>
+    calculateMoveDamage({
+      attacker: { ...GARCHOMP, ability: "さめはだ" },
+      defender: {
+        name: "シャワーズ",
+        ability,
+        status,
+        evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT },
+      },
+      moveName: "じしん",
+      conditions,
+    }).result.koChance;
+
+  it.each(["psn", "tox", "brn"] as const)(
+    "雨のうるおいボディの相手が %s でも、includeResidualDamage を true にした確定数は省略したときと変わらない",
+    (status) => {
+      expect(koChanceAgainst("うるおいボディ", status, { weather: "Rain", includeResidualDamage: true })).toBe(
+        KO_CHANCE_WITHOUT_RESIDUAL_DAMAGE,
+      );
+      expect(koChanceAgainst("うるおいボディ", status, { weather: "Rain" })).toBe(KO_CHANCE_WITHOUT_RESIDUAL_DAMAGE);
+    },
+  );
+
+  it.each([
+    { label: "雨でもちょすい", ability: "ちょすい", weather: "Rain" },
+    { label: "雨でないうるおいボディ", ability: "うるおいボディ", weather: undefined },
+  ])("$label の相手なら、どく・もうどく・やけどを確定数に含める", ({ ability, weather }) => {
+    for (const status of ["psn", "tox", "brn"] as const) {
+      expect(koChanceAgainst(ability, status, { weather, includeResidualDamage: true })).toBe(
+        KO_CHANCE_WITH_RESIDUAL_DAMAGE,
+      );
+    }
+  });
+});
+
+describe("確率で威力が 2 倍になる技の指定", () => {
+  const FICKLE_BEAM: DamageCalcInput = {
+    attacker: {
+      name: "カミツオロチ",
+      nature: "ひかえめ",
+      evs: { hp: MAX_STAT_POINT_PER_STAT, spa: MAX_STAT_POINT_PER_STAT },
+    },
+    defender: { ...GARCHOMP, evs: { atk: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT } },
+    moveName: "きまぐレーザー",
+  };
+
+  it.each([
+    { label: "省略すると威力 80", isPowerDoubled: undefined, min: 164, max: 194, koChance: "確定 2 発 / 乱数 1 発 (31.3%)" },
+    { label: "false にすると威力 80", isPowerDoubled: false, min: 164, max: 194, koChance: "確定 2 発 / 乱数 1 発 (31.3%)" },
+    { label: "true にすると 2 倍の威力", isPowerDoubled: true, min: 324, max: 384, koChance: "確定 1 発" },
+  ])("きまぐレーザーの isPowerDoubled を$label で計算し、「$koChance」になる", ({ isPowerDoubled, min, max, koChance }) => {
+    expect(calculateMoveDamage({ ...FICKLE_BEAM, isPowerDoubled }).result).toMatchObject({ min, max, koChance });
+  });
+
+  it("true にした確定数は、2 回目以降の使用も 2 倍の威力で数える", () => {
+    // HP 235 のカビゴンには、2 倍で 97 - 115、威力 80 で 49 - 58。2 回目以降が威力 80 に戻るなら、3 回の合計は最大 231 で倒せない。
+    const { result } = calculateMoveDamage({
+      attacker: { name: "カミツオロチ" },
+      defender: { name: "カビゴン" },
+      moveName: "きまぐレーザー",
+      isPowerDoubled: true,
+    });
+
+    expect(result).toMatchObject({ min: 97, max: 115, koChance: "確定 3 発" });
+  });
+
+  it.each(["じしん", "しっぺがえし"])(
+    "確率で威力が 2 倍になる技でない %s に true を指定すると、省略して呼び直すよう伝えるエラーにする",
+    (moveName) => {
+      expect(() => calculateMoveDamage({ ...EARTHQUAKE, moveName, isPowerDoubled: true })).toThrow(
+        `技「${moveName}」は、確率で威力が 2 倍になる技ではないので、isPowerDoubled に true を指定できません。isPowerDoubled を省略して呼び直してください。`,
+      );
+    },
+  );
+
+  it("変化技に true を指定すると、変化技のため計算できないことを伝える", () => {
+    expect(() => calculateMoveDamage({ ...EARTHQUAKE, moveName: "つるぎのまい", isPowerDoubled: true })).toThrow(
+      "技「つるぎのまい」は変化技のためダメージを計算できません。",
+    );
+  });
+
+  it("じしんに false を指定すると、省略したときと同じ結果になる", () => {
+    expect(calculateMoveDamage({ ...EARTHQUAKE, isPowerDoubled: false }).result).toEqual(
+      calculateMoveDamage(EARTHQUAKE).result,
+    );
   });
 });
 

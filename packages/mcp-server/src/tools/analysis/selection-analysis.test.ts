@@ -230,10 +230,10 @@ describe("analyze_selection のマトリクス", () => {
 
     expect(description).toContain("先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。");
     expect(description).toContain(
-      "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので確認には使えない。",
+      "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけで、フィールドも含まないので確認には使えない。",
     );
     expect(description).toContain(
-      "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。",
+      "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は防がれない。",
     );
   });
 
@@ -259,17 +259,16 @@ describe("analyze_selection のマトリクス", () => {
     const { description } = captureTool();
 
     expect(description).toContain("当たる回数が変わる連続技は、damageEstimate の min・max と koChance を最小の回数が当たる前提で出し");
-    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("行動順は素早さから決めず、turnOrder を省略すると、攻撃側が先に動く前提で威力を上げずに出す。");
     expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
     expect(description).toContain("技は確定数ではなく 1 回のダメージで選ぶ。");
     expect(description).toContain("以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。");
     expect(description).toContain("includeResidualDamage を true にすると、天候・グラスフィールド・状態異常・持ち物・特性によるターンの経過での HP の増減を koChance に含め、回復で倒しきれないときは koChance を空にする。");
   });
 
-  it("ツールの説明に、相手の技の書き方と、省いたときの扱いと、相手からのダメージを計算しないことを書く", () => {
+  it("ツールの説明に、相手の技を省いたときの扱いと、相手からのダメージを計算しないことを書く", () => {
     const { description } = captureTool();
 
-    expect(description).toContain("相手の技は opponentParty の各メンバーの moves に書く。");
     expect(description).toContain("moves を省略した相手には、覚える先制技をすべて載せる。");
     expect(description).toContain("相手から自分へのダメージは計算しない。");
   });
@@ -289,11 +288,11 @@ describe("analyze_selection のマトリクス", () => {
     );
   });
 
-  it("ツールの説明に、includeResidualDamage を conditions ではなく battleFormat と同じ直下で受けると書く", () => {
+  it("ツールの説明に、includeResidualDamage を conditions ではなく引数の直下で受けると書く", () => {
     const { description } = captureTool();
 
     expect(description).toContain(
-      "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。",
+      "conditions は受けず、includeResidualDamage は引数の直下で受ける。",
     );
   });
 

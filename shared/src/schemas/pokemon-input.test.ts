@@ -140,7 +140,7 @@ describe("conditionsSchema.includeResidualDamage", () => {
 
   it("説明に、防御側が攻撃したときの増減は確定数に含めないと書く", () => {
     expect(includeResidualDamageSchema.description).toContain(
-      "いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。",
+      "いのちのたまの反動やゴツゴツメットのように、防御側が攻撃したときの増減は含めない。雨のうるおいボディの相手のどく・もうどく・やけども含めない。",
     );
   });
 });

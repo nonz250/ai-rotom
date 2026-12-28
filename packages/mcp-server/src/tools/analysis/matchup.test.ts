@@ -158,7 +158,7 @@ describe("analyze_matchup の素早さ", () => {
 
   it("ツールの説明に、同速の見分け方を書く", () => {
     expect(captureDescription()).toContain(
-      "pokemon1Faster は pokemon1 のほうが速いときだけ true で、同速でも false になる。同速かどうかは、pokemon1 と pokemon2 の speed が同じ値かで確かめる。",
+      "pokemon1Faster は pokemon1 のほうが速いときだけ true で、同速でも false になる。同速かは speed が同じ値かで確かめる。",
     );
   });
 
@@ -284,7 +284,7 @@ describe("analyze_matchup のダメージ", () => {
     const description = captureDescription();
 
     expect(description).toContain("当たる回数が変わる連続技は、ダメージ割合と koChance を最小の回数が当たる前提で出し");
-    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("行動順は素早さから決めず、turnOrder を省略すると、攻撃側が先に動く前提で威力を上げずに出す。");
     expect(description).toContain("moves を省略すると覚える攻撃技すべてを計算し");
   });
 });
@@ -616,7 +616,7 @@ describe("analyze_matchup の先制技", () => {
 
     expect(description).toContain("先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。");
     expect(description).toContain("PriorityMoves にある攻撃技が相手に効くかどうかは、同じポケモンの Attacks に同じ技があるかで確かめる。");
-    expect(description).toContain("変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。");
+    expect(description).toContain("変化技は防がれなくても Attacks に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は防がれない。");
   });
 });
 

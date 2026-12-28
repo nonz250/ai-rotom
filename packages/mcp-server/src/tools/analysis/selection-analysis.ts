@@ -53,11 +53,11 @@ const TOOL_DESCRIPTION =
   "6v6 の全対面のタイプ相性・素早さ比較・最大ダメージ見積もりを返す。推奨やスコアリングは行わない。各ポケモンの ability / item の指定を推奨。"
   + "damageEstimate は、自分の候補技のうち最大ダメージの技の min・max・ohkoChance で、技は確定数ではなく 1 回のダメージで選ぶ。ohkoChance は 1 発に限らず確定数を返す。ダメージを与えられる技がない対面は null にする。以下の前提で koChance と書くものは、damageEstimate の ohkoChance を指す。"
   + "actualStats と speedCompare は、持ち物・ランク・まひ・特性などの補正を掛ける前の実数値で比べる。ダメージの計算で掛けるスロースタートの半減と slowStartEnded の指定も、素早さには含めない。"
-  + "priorityMoves は、候補の技から技データの優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
-  + "相手の技は opponentParty の各メンバーの moves に書く。moves を省略した相手には、覚える先制技をすべて載せる。moves に書いた先制技は、変化技でも priorityMoves に載せる。相手から自分へのダメージは計算しない。"
-  + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけを返し、フィールドも計算に入れないので確認には使えない。"
-  + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は、先制技を防ぐ特性にもサイコフィールドにも防がれない。"
-  + "このツールは conditions を受けず、includeResidualDamage は battleFormat と同じく引数の直下で受ける。"
+  + "priorityMoves は、候補の技から優先度だけで先制技を選んだ一覧で、じょおうのいげんのように先制技を防ぐ特性、サイコフィールド、タイプ相性で効かない技も含む。"
+  + "moves を省略した相手には、覚える先制技をすべて載せる。moves に書いた先制技は、変化技でも priorityMoves に載せる。相手から自分へのダメージは計算しない。"
+  + "priorityMoves にある攻撃技が相手に効くかどうかは、対面ごとに calculate_damage_all_moves に相手の特性とフィールドを指定し、結果に同じ技があるかで確かめる。damageEstimate は最大ダメージの技だけで、フィールドも含まないので確認には使えない。"
+  + "変化技は防がれなくても calculate_damage_all_moves の結果に載らないので、防がれるかどうかは相手の特性とフィールドから判断する。まもるのように相手を対象にしない変化技は防がれない。"
+  + "conditions は受けず、includeResidualDamage は引数の直下で受ける。"
   + describeMaxDefensiveTypeMultiplier("typeAdvantage")
   + MAX_DAMAGE_MOVE_DESCRIPTION
   + CANDIDATE_MOVES_DESCRIPTION

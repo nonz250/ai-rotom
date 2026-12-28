@@ -312,7 +312,7 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
       withState: { min: 136, max: 160 },
     },
     {
-      label: "持ち物のメトロノームで同じ技を続けて使った回数",
+      label: "持ち物のメトロノームで計算の前に同じ技を続けて使った回数",
       attack: { ...SNORLAX_EARTHQUAKE, attacker: { ...GARCHOMP, item: "メトロノーム" } },
       state: { consecutiveUses: THIRD_USE },
       without: { min: 116, max: 138 },
@@ -439,13 +439,17 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
   });
 });
 
-describe("受けるたびに能力が変わる特性の相手への確定数", () => {
+describe("技を受けると次のダメージが変わる特性の相手への確定数", () => {
+  /** おやこあいが 2 回目も続くときだけ、メガガルーラのかみくだくが HP 165 の相手を 2 回で倒せる SP。 */
+  const ATK_SP_TO_KNOCK_OUT_IN_TWO = 16;
+
   it.each([
     {
       label: "ぼうぎょが上がるじきゅうりょく",
       attacker: { ...GARCHOMP, evs: { atk: MAX_STAT_POINT_PER_STAT } },
       defender: { name: "バンバドロ", ability: "じきゅうりょく" },
       moveName: "じしん",
+      damage: { min: 85, max: 102 },
       koChance: "確定 3 発",
     },
     {
@@ -453,23 +457,67 @@ describe("受けるたびに能力が変わる特性の相手への確定数", (
       attacker: GARCHOMP,
       defender: { name: "エアームド", ability: "くだけるよろい" },
       moveName: "げきりん",
+      damage: { min: 32, max: 38 },
       koChance: "確定 6 発 / 乱数 5 発 (62.2%)",
     },
+    {
+      label: "技のタイプに変わるへんしょく",
+      attacker: GARCHOMP,
+      defender: { name: "カクレオン", ability: "へんしょく" },
+      moveName: "ドラゴンクロー",
+      damage: { min: 76, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (37.9%)",
+    },
+    {
+      label: "攻撃側のおやこあいをなくすミイラ",
+      attacker: { name: "メガガルーラ", evs: { atk: ATK_SP_TO_KNOCK_OUT_IN_TWO } },
+      defender: { name: "デスカーン", ability: "ミイラ" },
+      moveName: "かみくだく",
+      damage: { min: 74, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (32.1%)",
+    },
+    {
+      label: "攻撃側のおやこあいと入れ替わるさまようたましい",
+      attacker: { name: "メガガルーラ", evs: { atk: ATK_SP_TO_KNOCK_OUT_IN_TWO } },
+      defender: { name: "デスバーン", ability: "さまようたましい" },
+      moveName: "かみくだく",
+      damage: { min: 74, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (32.1%)",
+    },
+    {
+      label: "グラスフィールドにするこぼれダネ",
+      attacker: GARCHOMP,
+      defender: { name: "オリーヴァ", ability: "こぼれダネ" },
+      moveName: "じしん",
+      damage: { min: 39, max: 46 },
+      koChance: "確定 5 発",
+    },
+    {
+      label: "砂嵐にするすなはき",
+      attacker: { name: "ポワルン" },
+      defender: { name: "サダイジャ", ability: "すなはき" },
+      moveName: "ウェザーボール",
+      damage: { min: 30, max: 36 },
+      koChance: "確定 6 発 / 乱数 5 発 (0.1% 未満)",
+    },
   ])(
-    "$label の相手も、1 回目の能力が続くものとして数え、その前提を説明に書く",
-    ({ attacker, defender, moveName, koChance }) => {
+    "$label の相手も、1 回目のダメージが続くものとして「$koChance」と数える",
+    ({ attacker, defender, moveName, damage, koChance }) => {
       const { result } = calculateMoveDamage({
         attacker,
         defender: { ...defender, evs: { hp: MAX_STAT_POINT_PER_STAT } },
         moveName,
       });
 
-      expect(result.koChance).toBe(koChance);
-      expect(assumptions).toContain(
-        "じきゅうりょく・くだけるよろいのように受けるたびに能力が変わる特性の相手も、1 回目の能力が続くものとして数える。",
-      );
+      expect(result).toMatchObject({ ...damage, koChance });
     },
   );
+
+  it("1 回目のダメージが続くものとして数える技、持ち物、特性を説明に書く", () => {
+    expect(assumptions).toContain(
+      "確定数は、1 回目のダメージが 2 回目以降も続くものとして数える。はたきおとすなどの技、ノーマルジュエル、相手が技を受けたあとに発動するとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきなどでダメージが変わる場合も、同様に数える。持ち物のメトロノームの倍率は、固定ダメージの技を除き、確定数でだけ使うたびに上げる。",
+    );
+  });
 });
 
 describe("へんげんじざいとリベロ", () => {
@@ -493,6 +541,63 @@ describe("へんげんじざいとリベロ", () => {
       );
     },
   );
+});
+
+describe("2 回目のダメージが変わる技の確定数", () => {
+  it("確定 1 発でも乱数 1 発でもなければ koChance を空にすることを説明に書く", () => {
+    expect(assumptions).toContain(
+      "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレスは 2 回目のダメージが変わり、なげつけるは持ち物がなくなるので、確定 1 発か乱数 1 発以外では koChance を空にする。",
+    );
+  });
+});
+
+describe("使うとタイプを失う技", () => {
+  it.each([
+    { name: "ゲッコウガ", ability: "へんげんじざい", moveName: "もえつきる", hasNoEffect: true },
+    { name: "エースバーン", ability: "リベロ", moveName: "でんこうそうげき", hasNoEffect: true },
+    { name: "エースバーン", ability: "リベロ", moveName: "もえつきる", hasNoEffect: false },
+  ])(
+    "$ability の$name の$moveName は、元のタイプに技のタイプがなければ失敗し、その前提を説明に書く",
+    ({ name, ability, moveName, hasNoEffect }) => {
+      const { result } = calculateMoveDamage({ attacker: { name, ability }, defender: SNORLAX, moveName });
+
+      expect(result.hasNoEffect).toBe(hasNoEffect);
+      expect(assumptions).toContain(
+        "もえつきる・でんこうそうげきは、元のタイプに技のタイプがなければ失敗して 0 ダメージになる。",
+      );
+    },
+  );
+});
+
+describe("メトロノームの倍率", () => {
+  it("1 回のダメージは変わらず、確定数でだけ使うたびに上がり、その前提を説明に書く", () => {
+    const earthquake = (item?: string) =>
+      calculateMoveDamage({
+        attacker: { ...GARCHOMP, item },
+        defender: { ...SNORLAX, evs: { hp: MAX_STAT_POINT_PER_STAT, def: MAX_STAT_POINT_PER_STAT } },
+        moveName: "じしん",
+      }).result;
+
+    expect(earthquake("メトロノーム").damage).toEqual(earthquake().damage);
+    expect(earthquake().koChance).toBe("確定 4 発");
+    expect(earthquake("メトロノーム").koChance).toBe("確定 4 発 / 乱数 3 発 (99.1%)");
+    expect(assumptions).toContain("持ち物のメトロノームの倍率は、固定ダメージの技を除き、確定数でだけ使うたびに上げる。");
+  });
+});
+
+describe("固定ダメージの技とメトロノーム", () => {
+  it.each([
+    { name: "ゲンガー", moveName: "ナイトヘッド" },
+    { name: "カイリキー", moveName: "ちきゅうなげ" },
+  ])("$name の$moveName は、倍率が掛かれば 3 回で倒せる相手にも、メトロノームの有無によらず確定 4 発になる", ({ name, moveName }) => {
+    // HP 155 のメタグロスには、50 ダメージが続けば 4 回、1.2 倍と 1.4 倍に上がれば 50 + 60 + 70 で 3 回かかる。
+    const fixedDamage = (item?: string) =>
+      calculateMoveDamage({ attacker: { name, item }, defender: { name: "メタグロス" }, moveName }).result;
+    const expected = { min: 50, max: 50, koChance: "確定 4 発" };
+
+    expect(fixedDamage()).toMatchObject(expected);
+    expect(fixedDamage("メトロノーム")).toMatchObject(expected);
+  });
 });
 
 describe("アクロバットの持ち物", () => {
@@ -553,12 +658,12 @@ describe("フィールドで能力が上がるシード", () => {
       });
 
     expect(damageTo({ item: "エレキシード" })).toEqual(damageTo({ boosts: { def: ONE_RANK_DOWN } }));
-    expect(assumptions).toContain("自動で 1 段階上げ、特性があまのじゃくなら 1 段階下げるので、boosts に足さない。");
+    expect(assumptions).toContain("自動で 1 段階上げ、あまのじゃくなら下げるので、boosts に足さない。");
   });
 
   it("boosts に足さないことと、使ったあとの指定の仕方を説明に書く", () => {
     expect(assumptions).toContain(
-      "エレキシードなど 4 種のシードは、item と対応するフィールドを指定すると、ぼうぎょかとくぼうのランクを自動で",
+      "エレキシードなど 4 種のシードは、対応するフィールドも指定すると、ぼうぎょかとくぼうのランクを自動で",
     );
     expect(assumptions).toContain("使ったあとは item を省略して boosts で指定する。");
   });
@@ -685,7 +790,7 @@ describe("最後の攻撃のあとの増減", () => {
 
     expect(result.koChance).toBe("確定 3 発 / 乱数 2 発 (92.6%)");
     expect(assumptions).toContain(
-      "次の攻撃までの増減だけを数え、最後の攻撃のあとにどくなどで倒れることは数えない。",
+      "最後の攻撃のあとにどくなどで倒れることは数えない。",
     );
   });
 });

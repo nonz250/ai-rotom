@@ -6,6 +6,7 @@ import {
   calculateKnockOutProbability,
   calculateTypeEffectiveness,
   getMoves,
+  hasChanceToDoublePower,
 } from "@nonz250/pokemon-damage-calculator";
 import type {
   CalculateDamageInput,
@@ -227,6 +228,15 @@ function assertCalculableMove(moveId: MoveId, moveName: string): void {
   }
 }
 
+function assertPowerDoublable({ id, nameJa }: MoveEntry): void {
+  const move = getMoves(id);
+  if (move === undefined || !hasChanceToDoublePower(move)) {
+    throw new UserFacingError(
+      `技「${nameJa}」は、確率で威力が 2 倍になる技ではないので、isPowerDoubled に true を指定できません。isPowerDoubled を省略して呼び直してください。`,
+    );
+  }
+}
+
 function buildResult(
   input: CalculateDamageInput,
   attacker: ResolvedPokemon,
@@ -337,6 +347,7 @@ export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
     );
   }
   assertCalculableMove(move.id, args.moveName);
+  if (args.isPowerDoubled === true) assertPowerDoublable(move);
 
   const input: CalculateDamageInput = {
     ...conditions,
@@ -347,6 +358,7 @@ export function calculateMoveRolls(args: DamageCalcInput): MoveRolls {
     isAttackerMovingAfterDefender: args.turnOrder?.isAttackerMovingAfterDefender,
     isAttackerMovingLast: args.turnOrder?.isAttackerMovingLast,
     hits: args.hits,
+    isPowerDoubled: args.isPowerDoubled,
   };
   const rolls = calculateRolls(input, move);
 

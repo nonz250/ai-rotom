@@ -113,6 +113,18 @@ describe("SERVER_INSTRUCTIONS", () => {
     );
   });
 
+  it("きまぐレーザーの威力が 2 倍になったときを調べるツールを案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain(
+      "- きまぐレーザーの威力が 2 倍になったときのダメージと耐久要求 → calculate_damage_single / analyze_damage_range の isPowerDoubled",
+    );
+  });
+
+  it("案内を 4,096 文字で切り詰めるクライアントにも、記憶で即答しない方針が届く", () => {
+    const TRUNCATED_LENGTH = 4096;
+
+    expect(CORE_INSTRUCTIONS.slice(0, TRUNCATED_LENGTH)).toContain("知識ベースの即答は禁止。");
+  });
+
   it("documents terastal not supported", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });
@@ -127,7 +139,7 @@ describe("SERVER_INSTRUCTIONS", () => {
     "マイナス",
     "攻撃側と防御側以外のポケモンのフェアリーオーラ",
     "防御側のちいさくなる・まもる・こらえる・みがわり・きょけんとつげきを使った直後の状態",
-    "持ち物のメトロノームで同じ技を続けて使った回数",
+    "持ち物のメトロノームで計算の前に同じ技を続けて使った回数",
     "ダブルで技の対象になるポケモンが場に 1 匹しかいない状況",
     "item を省略したポケモンのかるわざの発動",
     "急所ランク",
@@ -142,6 +154,16 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("次の条件を受け取らず、ないものとして計算します");
     expect(line).toContain(condition);
     expect(line).toContain("結果に入っていないことをユーザーに伝えてください");
+  });
+
+  it("メトロノームの倍率を、確定数でだけ 2 回目の使用から上げると案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain("メトロノームの倍率は、確定数でだけ 2 回目の使用から上げます。");
+  });
+
+  it("雨のうるおいボディでは、includeResidualDamage に状態異常のダメージを含めないと案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.includes("includeResidualDamage を true にすると"));
+
+    expect(line).toContain("雨のうるおいボディでは、状態異常のダメージを含めません。");
   });
 
   it.each(["計算エンジンが未対応", "未整備", "pokemon.json", "元のポケモン", "ベースフォーム"])(

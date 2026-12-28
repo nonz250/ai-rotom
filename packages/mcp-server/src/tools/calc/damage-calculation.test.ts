@@ -395,7 +395,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
     expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
     expect(captureDescriptions().get("calculate_damage_single")).toContain(
-      "はたきおとすなどの技、とびだすハバネロ、ノーマルジュエルで補正が変わっても同様に数える。",
+      "はたきおとすなどの技、ノーマルジュエル、相手が技を受けたあとに発動するとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきなどでダメージが変わる場合も、同様に数える。",
     );
   });
 
@@ -496,7 +496,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ためるときに上がる特攻は計算に入るので boosts にはためる前のランクを指定すると書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "メテオビーム・エレクトロビームは、ためるときに上がる特攻を自動で計算に入れるので、boosts にはためる前のランクを指定する。",
+      "メテオビーム・エレクトロビームは、ためて上がる特攻を計算に入れるので、boosts にはためる前のランクを指定する。",
     );
   });
 
@@ -986,7 +986,7 @@ describe("スロースタートの解除", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、スロースタートの解除の指定を書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。",
+      "スロースタートは攻撃と素早さを半分にして出し、slowStartEnded が true なら半減を解く。",
     );
   });
 });
@@ -1110,9 +1110,9 @@ describe("ターン経過の増減", () => {
     );
   });
 
-  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、防御側が攻撃したときの増減は確定数に含めないと書く", (name) => {
+  it.each(DAMAGE_TOOL_NAMES)("%s の説明に、防御側が攻撃したときの増減と、雨のうるおいボディの相手の状態異常のダメージは確定数に含めないと書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
+      "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減、雨のうるおいボディの相手のどく・もうどく・やけどは含めない。",
     );
   });
 });
@@ -1280,7 +1280,7 @@ describe("行動順", () => {
     expect(description).toContain(
       "しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になる。",
     );
-    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
+    expect(description).toContain("行動順は素早さから決めず、turnOrder を省略すると、攻撃側が先に動く前提で威力を上げずに出す。");
   });
 });
 
