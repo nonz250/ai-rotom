@@ -440,6 +440,9 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
 });
 
 describe("技を受けると次のダメージが変わる特性の相手への確定数", () => {
+  /** おやこあいが 2 回目も続くときだけ、メガガルーラのかみくだくが HP 165 の相手を 2 回で倒せる SP。 */
+  const ATK_SP_TO_KNOCK_OUT_IN_TWO = 16;
+
   it.each([
     {
       label: "ぼうぎょが上がるじきゅうりょく",
@@ -467,19 +470,19 @@ describe("技を受けると次のダメージが変わる特性の相手への�
     },
     {
       label: "攻撃側のおやこあいをなくすミイラ",
-      attacker: { name: "メガガルーラ" },
+      attacker: { name: "メガガルーラ", evs: { atk: ATK_SP_TO_KNOCK_OUT_IN_TWO } },
       defender: { name: "デスカーン", ability: "ミイラ" },
       moveName: "かみくだく",
-      damage: { min: 66, max: 80 },
-      koChance: "確定 3 発",
+      damage: { min: 74, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (32.1%)",
     },
     {
       label: "攻撃側のおやこあいと入れ替わるさまようたましい",
-      attacker: { name: "メガガルーラ" },
+      attacker: { name: "メガガルーラ", evs: { atk: ATK_SP_TO_KNOCK_OUT_IN_TWO } },
       defender: { name: "デスバーン", ability: "さまようたましい" },
       moveName: "かみくだく",
-      damage: { min: 66, max: 80 },
-      koChance: "確定 3 発",
+      damage: { min: 74, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (32.1%)",
     },
     {
       label: "グラスフィールドにするこぼれダネ",
