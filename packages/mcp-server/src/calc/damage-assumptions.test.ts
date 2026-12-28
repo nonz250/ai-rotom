@@ -402,6 +402,23 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
     expect(guaranteedHits).toBe(withState);
   });
 
+  it("item を省略したポケモンのかるわざは、発動して素早さが 2 倍になる前のダメージになる", () => {
+    const hawlucha: PokemonInput = { name: "ルチャブル", ability: "かるわざ" };
+    const attack: Attack = { attacker: METAGROSS, defender: hawlucha, moveName: "ジャイロボール" };
+    const { input } = calculateMoveDamage(attack);
+
+    const withUnburden = damageWithState(attack, {
+      defender: { ...input.defender, consumedItem: true },
+    });
+    const withDoubledSpeed = damageOf({
+      ...attack,
+      defender: { ...hawlucha, boosts: { spe: TWO_RANKS_UP } },
+    });
+
+    expect(withUnburden).toEqual(withDoubledSpeed);
+    expect(damageOf(attack)).not.toEqual(withUnburden);
+  });
+
   it.each([
     { label: "急所に当たる確率", criticalStage: NO_CRITICAL_STAGE, criticalChance: CRITICAL_CHANCE },
     { label: "急所ランク", criticalStage: ONE_CRITICAL_STAGE, criticalChance: CRITICAL_CHANCE_AT_ONE_STAGE },
