@@ -220,7 +220,8 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
   const NO_DAMAGE = 0;
   const ONE_USE = 1;
   const NEVER = 0;
-  const GUARANTEED_HITS_WITH_SUBSTITUTE = 4;
+  const THIRD_USE = 3;
+  const TWO_RANKS_UP = 2;
   const NO_CRITICAL_STAGE = 0;
   const ONE_CRITICAL_STAGE = 1;
   const CRITICAL_CHANCE = 1 / 24;
@@ -310,6 +311,20 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
       without: { min: 68, max: 80 },
       withState: { min: 136, max: 160 },
     },
+    {
+      label: "持ち物のメトロノームで同じ技を続けて使った回数",
+      attack: { ...SNORLAX_EARTHQUAKE, attacker: { ...GARCHOMP, item: "メトロノーム" } },
+      state: { consecutiveUses: THIRD_USE },
+      without: { min: 116, max: 138 },
+      withState: { min: 162, max: 193 },
+    },
+    {
+      label: "ダブルで防御側の場にポケモンが 1 匹しかいない状況",
+      attack: GARCHOMP_EARTHQUAKE_IN_DOUBLES,
+      state: { isLoneTarget: true },
+      without: { min: 84, max: 102 },
+      withState: { min: 116, max: 138 },
+    },
   ])("$label は、ないときのダメージになる", ({ attack, state, without, withState }) => {
     expect(rangeOf(damageOf(attack))).toEqual(without);
     expect(rangeOf(damageWithState(attack, state))).toEqual(withState);
@@ -347,16 +362,44 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
     expect(Math.max(...changed) === NO_DAMAGE).toBe(!hasNoEffect);
   });
 
-  it("相手のみがわりは、ないときの確定数になる", () => {
-    const { input, result } = calculateMoveDamage(SNORLAX_EARTHQUAKE);
+  it.each<{
+    label: string;
+    attack: Attack;
+    defenderState: CalculateDamageInput["defenderState"];
+    without: number;
+    withState: number;
+  }>([
+    {
+      label: "相手のみがわり",
+      attack: SNORLAX_EARTHQUAKE,
+      defenderState: { substitute: true },
+      without: 3,
+      withState: 4,
+    },
+    {
+      label: "相手のこらえる",
+      attack: {
+        ...SNORLAX_EARTHQUAKE,
+        attacker: {
+          ...GARCHOMP,
+          evs: { atk: MAX_STAT_POINT_PER_STAT },
+          boosts: { atk: TWO_RANKS_UP },
+        },
+      },
+      defenderState: { endured: true },
+      without: 1,
+      withState: 2,
+    },
+  ])("$label は、ないときの確定数になる", ({ attack, defenderState, without, withState }) => {
+    const { input, result } = calculateMoveDamage(attack);
 
     const { guaranteedHits } = calculateKnockOut(
-      calculateKnockOutDamage({ ...input, defenderState: { substitute: true } }),
+      calculateKnockOutDamage({ ...input, defenderState }),
       input.defender.realStats.h,
     );
 
-    expect(result.koChance).toMatch(/^確定 3 発/);
-    expect(guaranteedHits).toBe(GUARANTEED_HITS_WITH_SUBSTITUTE);
+    expect(result.koChance).toMatch(new RegExp(`^確定 ${without} 発`));
+    expect(guaranteedHits).toBe(withState);
   });
 
   it.each([
