@@ -228,6 +228,67 @@ describe("確定数を探す回数の上限", () => {
   });
 });
 
+describe("必ず倒せる回数と、倒せることがある回数の境界", () => {
+  // メガヘラクロスのロックブラスト 5 発は、能力ポイントのないテラキオンに 55 - 70。
+  const ROCK_BLAST: DamageCalcInput = {
+    attacker: {
+      name: "メガヘラクロス",
+      ability: "スキルリンク",
+      nature: "いじっぱり",
+      evs: { atk: MAX_STAT_POINT_PER_STAT },
+    },
+    defender: { name: "テラキオン" },
+    moveName: "ロックブラスト",
+  };
+  const ROCK_BLAST_MIN = 55;
+  const ROCK_BLAST_MAX = 70;
+  const THREE_USES = 3;
+  const HP_REACHED_BY_THREE_LEAST_ROCK_BLASTS = ROCK_BLAST_MIN * THREE_USES;
+
+  it("最小のダメージ 3 回でちょうど倒せる残り HP なら、確定 3 発だけを返す", () => {
+    const { nHitKo, result } = calculateMoveDamage({
+      ...ROCK_BLAST,
+      defender: { ...ROCK_BLAST.defender, currentHp: HP_REACHED_BY_THREE_LEAST_ROCK_BLASTS },
+    });
+
+    expect(result).toMatchObject({ min: ROCK_BLAST_MIN, max: ROCK_BLAST_MAX, koChance: "確定 3 発" });
+    expect(nHitKo).toBe(THREE_USES);
+  });
+});
+
+describe("2 回目のダメージが変わる技の確定数", () => {
+  // メガガルーラがくろいてっきゅうを投げると、能力ポイントのないカビゴンに 84 - 99。
+  const FLING: DamageCalcInput = {
+    attacker: { name: "メガガルーラ", item: "くろいてっきゅう" },
+    defender: { name: "カビゴン" },
+    moveName: "なげつける",
+  };
+  const FLING_MIN = 84;
+  const FLING_MAX = 99;
+  const ONE_USE = 1;
+  const NOT_GUARANTEED = 0;
+
+  it.each([
+    {
+      label: "最小のダメージと同じ残り HP なら、確定 1 発を返す",
+      currentHp: FLING_MIN,
+      koChance: "確定 1 発",
+      nHitKo: ONE_USE,
+    },
+    {
+      label: "最小のダメージが 1 足りない残り HP なら、確定とせず乱数 1 発を返す",
+      currentHp: FLING_MIN + 1,
+      koChance: "乱数 1 発 (93.8%)",
+      nHitKo: NOT_GUARANTEED,
+    },
+  ])("$label", ({ currentHp, koChance, nHitKo }) => {
+    const damage = calculateMoveDamage({ ...FLING, defender: { ...FLING.defender, currentHp } });
+
+    expect(damage.result).toMatchObject({ min: FLING_MIN, max: FLING_MAX, koChance });
+    expect(damage.nHitKo).toBe(nHitKo);
+  });
+});
+
 describe("最大 HP に対する割合", () => {
   const LARGEST_MAX_HP = 330;
   const LARGEST_DAMAGE_RATIO = 6;
