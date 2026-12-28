@@ -117,6 +117,30 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });
 
+  it.each([
+    "じゅうりょく",
+    "攻撃側と防御側のおいかぜ",
+    "フレンドガード",
+    "はがねのせいしん",
+    "プラス",
+    "マイナス",
+    "ちいさくなる",
+    "まもる",
+    "みがわり",
+    "きょけんとつげきを使った直後",
+    "急所ランク",
+    "ねをはる",
+    "でんじふゆう",
+    "タイプの変化",
+    "急所に当たる確率",
+  ])("ダメージを計算するツールが、%sを計算に入れないと案内する", (condition) => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- ダメージを計算するツール ("));
+
+    expect(line).toContain("次の条件を受け取らず、ないものとして計算します");
+    expect(line).toContain(condition);
+    expect(line).toContain("結果に入っていないことをユーザーに伝えてください");
+  });
+
   it.each(["計算エンジンが未対応", "未整備", "pokemon.json", "元のポケモン", "ベースフォーム"])(
     "以前のデータを前提にした「%s」の案内を残さない",
     (outdated) => {

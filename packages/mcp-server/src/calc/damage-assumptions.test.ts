@@ -1,4 +1,10 @@
-import { calculateDamage, calculateDamageFactors } from "@nonz250/pokemon-damage-calculator";
+import {
+  calculateDamage,
+  calculateDamageFactors,
+  calculateKnockOut,
+  calculateKnockOutDamage,
+  calculateKnockOutProbability,
+} from "@nonz250/pokemon-damage-calculator";
 import type { CalculateDamageInput } from "@nonz250/pokemon-damage-calculator";
 import type { ConditionsInput, PokemonInput, TurnOrderInput } from "@ai-rotom/shared";
 import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
@@ -195,6 +201,181 @@ describe("入力で受け取らない条件", () => {
       damageOf({ ...attack, attacker: { name: "レントラー", ability: "いかく" } }),
     );
     expect(assumptions).toContain("とうそうしんは性別を考えず、威力を変えずに出す。");
+  });
+});
+
+describe("サーバーの案内に書く、入力で受け取らない条件", () => {
+  const CORVIKNIGHT: PokemonInput = { name: "アーマーガア", ability: "プレッシャー" };
+  const METAGROSS: PokemonInput = { name: "メタグロス", ability: "クリアボディ" };
+  const SNORLAX_EARTHQUAKE: Attack = {
+    attacker: SNORLAX,
+    defender: METAGROSS,
+    moveName: "じしん",
+  };
+  const GARCHOMP_EARTHQUAKE_IN_DOUBLES: Attack = {
+    ...SNORLAX_EARTHQUAKE,
+    attacker: GARCHOMP,
+    conditions: { battleFormat: "doubles" },
+  };
+  const NO_DAMAGE = 0;
+  const ONE_USE = 1;
+  const NEVER = 0;
+  const GUARANTEED_HITS_WITH_SUBSTITUTE = 4;
+  const NO_CRITICAL_STAGE = 0;
+  const ONE_CRITICAL_STAGE = 1;
+  const CRITICAL_CHANCE = 1 / 24;
+  const CRITICAL_CHANCE_AT_ONE_STAGE = 1 / 8;
+  /** ダブルのガブリアスのじしんは、急所でなければ 84〜102、急所なら 126 以上なので、急所のときだけ 1 回で倒せる。 */
+  const HP_ONLY_CRITICAL_HIT_CAN_KNOCK_OUT = 110;
+
+  function rangeOf(damage: number[]): { min: number; max: number } {
+    return { min: Math.min(...damage), max: Math.max(...damage) };
+  }
+
+  it.each<{
+    label: string;
+    attack: Attack;
+    state: Partial<CalculateDamageInput>;
+    without: { min: number; max: number };
+    withState: { min: number; max: number };
+  }>([
+    {
+      label: "じゅうりょく",
+      attack: { attacker: GARCHOMP, defender: CORVIKNIGHT, moveName: "じしん" },
+      state: { isGravity: true },
+      without: { min: 0, max: 0 },
+      withState: { min: 134, max: 162 },
+    },
+    {
+      label: "攻撃側のおいかぜ",
+      attack: {
+        attacker: { name: "ライチュウ", ability: "せいでんき" },
+        defender: CORVIKNIGHT,
+        moveName: "エレキボール",
+      },
+      state: { isAttackerTailwind: true },
+      without: { min: 72, max: 86 },
+      withState: { min: 96, max: 114 },
+    },
+    {
+      label: "防御側のおいかぜ",
+      attack: { attacker: METAGROSS, defender: GARCHOMP, moveName: "ジャイロボール" },
+      state: { isDefenderTailwind: true },
+      without: { min: 27, max: 33 },
+      withState: { min: 52, max: 63 },
+    },
+    {
+      label: "フレンドガード",
+      attack: GARCHOMP_EARTHQUAKE_IN_DOUBLES,
+      state: { isFriendGuarded: true },
+      without: { min: 84, max: 102 },
+      withState: { min: 63, max: 76 },
+    },
+    {
+      label: "味方のはがねのせいしん",
+      attack: { attacker: METAGROSS, defender: SNORLAX, moveName: "アイアンヘッド" },
+      state: { hasSteelySpiritAlly: true },
+      without: { min: 84, max: 99 },
+      withState: { min: 124, max: 147 },
+    },
+    {
+      label: "味方のプラス・マイナス",
+      attack: {
+        attacker: { name: "デデンネ", ability: "プラス" },
+        defender: CORVIKNIGHT,
+        moveName: "10まんボルト",
+      },
+      state: { hasPlusMinusAlly: true },
+      without: { min: 102, max: 120 },
+      withState: { min: 146, max: 174 },
+    },
+    {
+      label: "相手のちいさくなる",
+      attack: { ...SNORLAX_EARTHQUAKE, moveName: "のしかかり" },
+      state: { defenderState: { minimized: true } },
+      without: { min: 21, max: 25 },
+      withState: { min: 42, max: 50 },
+    },
+    {
+      label: "相手のまもる",
+      attack: SNORLAX_EARTHQUAKE,
+      state: { defenderState: { protected: true } },
+      without: { min: 68, max: 80 },
+      withState: { min: 0, max: 0 },
+    },
+    {
+      label: "相手がきょけんとつげきを使った直後の状態",
+      attack: SNORLAX_EARTHQUAKE,
+      state: { defenderState: { defenseless: true } },
+      without: { min: 68, max: 80 },
+      withState: { min: 136, max: 160 },
+    },
+  ])("$label は、ないときのダメージになる", ({ attack, state, without, withState }) => {
+    expect(rangeOf(damageOf(attack))).toEqual(without);
+    expect(rangeOf(damageWithState(attack, state))).toEqual(withState);
+  });
+
+  it.each<{
+    label: string;
+    attack: Attack;
+    defenderState: Partial<CalculateDamageInput["defender"]>;
+    hasNoEffect: boolean;
+  }>([
+    {
+      label: "ねをはる",
+      attack: { attacker: GARCHOMP, defender: CORVIKNIGHT, moveName: "じしん" },
+      defenderState: { ingrained: true },
+      hasNoEffect: true,
+    },
+    {
+      label: "でんじふゆう",
+      attack: SNORLAX_EARTHQUAKE,
+      defenderState: { magnetRisen: true },
+      hasNoEffect: false,
+    },
+    {
+      label: "みずびたしによるタイプの変化",
+      attack: { attacker: METAGROSS, defender: GARCHOMP, moveName: "かみなりパンチ" },
+      defenderState: { types: ["Water"] },
+      hasNoEffect: true,
+    },
+  ])("$label は、ないときの相性で計算し、あるときと技の有効・無効が逆になる", ({ attack, defenderState, hasNoEffect }) => {
+    const { input, result } = calculateMoveDamage(attack);
+    const changed = calculateDamage({ ...input, defender: { ...input.defender, ...defenderState } });
+
+    expect(result.hasNoEffect).toBe(hasNoEffect);
+    expect(Math.max(...changed) === NO_DAMAGE).toBe(!hasNoEffect);
+  });
+
+  it("相手のみがわりは、ないときの確定数になる", () => {
+    const { input, result } = calculateMoveDamage(SNORLAX_EARTHQUAKE);
+
+    const { guaranteedHits } = calculateKnockOut(
+      calculateKnockOutDamage({ ...input, defenderState: { substitute: true } }),
+      input.defender.realStats.h,
+    );
+
+    expect(result.koChance).toMatch(/^確定 3 発/);
+    expect(guaranteedHits).toBe(GUARANTEED_HITS_WITH_SUBSTITUTE);
+  });
+
+  it.each([
+    { label: "急所に当たる確率", criticalStage: NO_CRITICAL_STAGE, criticalChance: CRITICAL_CHANCE },
+    { label: "急所ランク", criticalStage: ONE_CRITICAL_STAGE, criticalChance: CRITICAL_CHANCE_AT_ONE_STAGE },
+  ])("$label は確定数に含めず、急所でしか倒せない相手は 1 回では倒せない", ({ criticalStage, criticalChance }) => {
+    const { input, ohkoChance } = calculateMoveDamage({
+      ...GARCHOMP_EARTHQUAKE_IN_DOUBLES,
+      defender: { ...METAGROSS, currentHp: HP_ONLY_CRITICAL_HIT_CAN_KNOCK_OUT },
+    });
+
+    const withCriticalHits = calculateKnockOutProbability(
+      calculateKnockOutDamage({ ...input, isCriticalByChance: true, criticalStage }),
+      HP_ONLY_CRITICAL_HIT_CAN_KNOCK_OUT,
+      ONE_USE,
+    );
+
+    expect(ohkoChance).toBe(NEVER);
+    expect(withCriticalHits).toBeCloseTo(criticalChance);
   });
 });
 
