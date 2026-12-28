@@ -164,6 +164,7 @@ function summarizeKnockOut(
   const ohkoChance = calculateKnockOutProbability(damage, hp, ONE_USE);
   // 計算エンジンの確定数は同じダメージを繰り返す前提で数えるので、2 発目のダメージが変わる技には使わない。
   if (!isRepeatable) {
+    // 1 回の使用では起こりうる結果が少なく、確率が丸めで 1 になることはないので、isKnockOutGuaranteedAtLimit のようには確かめない。
     const certain = ohkoChance === CERTAIN;
     // 2 発目のダメージは変わっても、1 回目の使用で倒れる確率は撃破判定で正しく出る。
     const possible = ohkoChance > NEVER && !certain;
@@ -197,10 +198,8 @@ function summarizeKnockOut(
   }
 
   const guaranteedText = `確定 ${guaranteedHits} 発`;
-  const hasPossibleHits =
-    possibleHitsProbability > NEVER &&
-    possibleHitsProbability < CERTAIN &&
-    possibleHits < guaranteedHits;
+  // 必ず倒せるとは限らない回数でも、確率は丸めで 1 になることがあるので、確率では決めない。
+  const hasPossibleHits = possibleHits < guaranteedHits;
   return {
     ohkoChance,
     nHitKo: guaranteedHits,
