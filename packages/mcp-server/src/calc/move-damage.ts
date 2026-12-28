@@ -85,8 +85,9 @@ const ATTACK_CATEGORIES: Readonly<Record<DamageFactors["moveCategory"], AttackCa
   special: "Special",
 };
 
-function toPercent(value: number, maxHp: number): number {
-  return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
+export function toPercent(value: number, maxHp: number): number {
+  // 先に割ると小数の誤差が残り、28.75% のようにちょうど半分の値が切り捨てられることがある。
+  return Math.round((value * PERCENT * PERCENT_ROUNDING) / maxHp) / PERCENT_ROUNDING;
 }
 
 const SMALLEST_SHOWN_PERCENT = 0.1;
@@ -391,7 +392,7 @@ export function completeMoveDamage({
 
 /**
  * 1 つの技のダメージと確定数を新しい計算機で計算する。
- * 当たる回数が変わる連続技は、回数の指定がなければ最小の回数が当たる前提で出す。
+ * 当たる回数が変わる連続技は、回数の指定がなければ計算機の省略時の回数で出す。
  */
 export function calculateMoveDamage(args: DamageCalcInput): MoveDamage {
   return completeMoveDamage(calculateMoveRolls(args));
