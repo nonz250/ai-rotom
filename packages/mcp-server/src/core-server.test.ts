@@ -993,7 +993,7 @@ const UNKNOWN_KEY_ARGUMENTS: [string, string, Record<string, unknown>, string][]
     "引数の直下の battleFormat",
     "calculate_damage_single",
     { ...EARTHQUAKE, battleFormat: "doubles" },
-    "battleFormat という項目はありません。battleFormat は conditions の中に書いてください。使える項目は attacker、defender、moveName、hits、conditions、turnOrder です。",
+    "battleFormat という項目はありません。battleFormat は conditions の中に書いてください。使える項目は attacker、defender、moveName、hits、isPowerDoubled、conditions、turnOrder です。",
   ],
   [
     "引数の直下の weather",
@@ -1386,5 +1386,90 @@ describe("createCoreServer の boosts", () => {
     });
 
     expect(outcome.isError).toBe(false);
+  });
+});
+
+const FICKLE_BEAM = {
+  attacker: { name: "カミツオロチ", nature: "ひかえめ", evs: { hp: MAX_STAT_POINT_PER_STAT, spa: MAX_STAT_POINT_PER_STAT } },
+  defender: { name: "ガブリアス", evs: { atk: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT } },
+  moveName: "きまぐレーザー",
+};
+const FICKLE_BEAM_MAX_DAMAGE = 194;
+const DOUBLED_FICKLE_BEAM_MAX_DAMAGE = 384;
+const TOOLS_WITH_POWER_DOUBLED = TOOLS_WITH_HITS;
+const DAMAGE_TOOLS_WITHOUT_POWER_DOUBLED = DAMAGE_TOOLS_WITHOUT_HITS;
+
+describe("createCoreServer の確率で威力が 2 倍になる技の指定", () => {
+  it("公開する入力スキーマで isPowerDoubled を受け取るのは、技を 1 つ指定する 2 つのツールだけである", async () => {
+    const { tools } = await client.listTools();
+    const names = tools
+      .filter(({ inputSchema }) => Object.hasOwn(inputSchema.properties ?? {}, "isPowerDoubled"))
+      .map(({ name }) => name);
+
+    expect(names.toSorted()).toEqual(TOOLS_WITH_POWER_DOUBLED.toSorted());
+  });
+
+  it.each(TOOLS_WITH_POWER_DOUBLED)(
+    "%s の isPowerDoubled の説明に、省略時は威力 80 で、true なら確定数を 2 回目以降も 2 倍で数えると書く",
+    async (toolName) => {
+      const { tools } = await client.listTools();
+      const tool = tools.find(({ name }) => name === toolName);
+
+      expect(tool?.inputSchema.properties).toMatchObject({
+        isPowerDoubled: {
+          description: expect.stringContaining(
+            "省略すると威力 80 で計算する。true にすると、確定数は 2 回目以降の使用も 2 倍になるものとして数える。",
+          ),
+        },
+      });
+    },
+  );
+
+  it.each(
+    TOOLS_WITH_POWER_DOUBLED.flatMap((tool) => [
+      { tool, label: "省略すると威力 80", args: {}, max: FICKLE_BEAM_MAX_DAMAGE },
+      { tool, label: "true にすると 2 倍の威力", args: { isPowerDoubled: true }, max: DOUBLED_FICKLE_BEAM_MAX_DAMAGE },
+    ]),
+  )("$tool は isPowerDoubled を$label で計算する", async ({ tool, args, max }) => {
+    const outcome = await callTool(tool, { ...FICKLE_BEAM, ...args });
+
+    expect(outcome.isError).toBe(false);
+    expect(outcome.text).toContain(`"max":${max},`);
+  });
+
+  it.each(TOOLS_WITH_POWER_DOUBLED)("%s は、じしんに isPowerDoubled: true を渡すと、省略するよう伝えるエラーにする", async (tool) => {
+    const outcome = await callTool(tool, { ...EARTHQUAKE, isPowerDoubled: true });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("isPowerDoubled を省略して呼び直してください。");
+  });
+
+  it.each(TOOLS_WITH_POWER_DOUBLED)("%s は、真偽値でない isPowerDoubled を入力検証のエラーにする", async (tool) => {
+    const outcome = await callTool(tool, { ...FICKLE_BEAM, isPowerDoubled: "true" });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(INPUT_VALIDATION_ERROR);
+  });
+
+  it.each(
+    TOOLS_WITH_POWER_DOUBLED.flatMap((tool) => [
+      { tool, place: "conditions", args: { conditions: { isPowerDoubled: true } } },
+      { tool, place: "attacker", args: { attacker: { ...FICKLE_BEAM.attacker, isPowerDoubled: true } } },
+      { tool, place: "turnOrder", args: { turnOrder: { isPowerDoubled: true } } },
+    ]),
+  )("$tool の $place の中に isPowerDoubled を書くと、引数の直下に書くよう案内する", async ({ tool, args }) => {
+    const outcome = await callTool(tool, { ...FICKLE_BEAM, ...args });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain(
+      "isPowerDoubled という項目はありません。isPowerDoubled は引数の直下に書いてください。",
+    );
+  });
+
+  it.each(DAMAGE_TOOLS_WITHOUT_POWER_DOUBLED)("%s に isPowerDoubled を渡すと、無視せずにエラーにする", async (tool, args) => {
+    const outcome = await callTool(tool, { ...args, isPowerDoubled: true });
+
+    expect(outcome.isError).toBe(true);
+    expect(outcome.text).toContain("isPowerDoubled という項目はありません。使える項目は");
   });
 });

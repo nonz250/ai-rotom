@@ -670,6 +670,38 @@ describe("handleRequest の連続技の当たる回数", () => {
   );
 });
 
+describe("handleRequest の確率で威力が 2 倍になる技の指定", () => {
+  // SP のないカミツオロチのきまぐレーザーは、2 倍の威力で SP のないカビゴンに最大 115。
+  const DOUBLED_MAX_DAMAGE = 115;
+
+  async function doubledPower(name: string, moveName: string) {
+    const args = {
+      attacker: { name: "カミツオロチ" },
+      defender: { name: "カビゴン" },
+      moveName,
+      isPowerDoubled: true,
+    };
+    const res = await handleRequest(
+      mcpRequest("/mcp", rpc("tools/call", { name, arguments: args }), BEARER),
+      ENV,
+    );
+    return (await res.json()).result as { isError?: boolean; content: { text: string }[] };
+  }
+
+  it.each(["calculate_damage_single", "analyze_damage_range"])(
+    "%s は isPowerDoubled を受け取って 2 倍の威力で計算し、対象外の技はエラーにする",
+    async (name) => {
+      const accepted = await doubledPower(name, "きまぐレーザー");
+      const rejected = await doubledPower(name, "じしん");
+
+      expect(accepted.isError).toBeUndefined();
+      expect(accepted.content[0].text).toContain(`"max":${DOUBLED_MAX_DAMAGE},`);
+      expect(rejected.isError).toBe(true);
+      expect(rejected.content[0].text).toContain("isPowerDoubled を省略して呼び直してください。");
+    },
+  );
+});
+
 describe("handleRequest の技構成の要求", () => {
   async function callTool(name: string, args: Record<string, unknown>) {
     const res = await handleRequest(

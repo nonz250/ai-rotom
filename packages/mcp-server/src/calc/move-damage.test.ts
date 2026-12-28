@@ -352,6 +352,59 @@ describe("うるおいボディの相手の状態異常のダメージ", () => {
   });
 });
 
+describe("確率で威力が 2 倍になる技の指定", () => {
+  const FICKLE_BEAM: DamageCalcInput = {
+    attacker: {
+      name: "カミツオロチ",
+      nature: "ひかえめ",
+      evs: { hp: MAX_STAT_POINT_PER_STAT, spa: MAX_STAT_POINT_PER_STAT },
+    },
+    defender: { ...GARCHOMP, evs: { atk: MAX_STAT_POINT_PER_STAT, spe: MAX_STAT_POINT_PER_STAT } },
+    moveName: "きまぐレーザー",
+  };
+
+  it.each([
+    { label: "省略すると威力 80", isPowerDoubled: undefined, min: 164, max: 194, koChance: "確定 2 発 / 乱数 1 発 (31.3%)" },
+    { label: "false にすると威力 80", isPowerDoubled: false, min: 164, max: 194, koChance: "確定 2 発 / 乱数 1 発 (31.3%)" },
+    { label: "true にすると 2 倍の威力", isPowerDoubled: true, min: 324, max: 384, koChance: "確定 1 発" },
+  ])("きまぐレーザーの isPowerDoubled を$label で計算し、「$koChance」になる", ({ isPowerDoubled, min, max, koChance }) => {
+    expect(calculateMoveDamage({ ...FICKLE_BEAM, isPowerDoubled }).result).toMatchObject({ min, max, koChance });
+  });
+
+  it("true にした確定数は、2 回目以降の使用も 2 倍の威力で数える", () => {
+    // HP 235 のカビゴンには、2 倍で 97 - 115、威力 80 で 49 - 58。2 回目以降が威力 80 に戻るなら、3 回の合計は最大 231 で倒せない。
+    const { result } = calculateMoveDamage({
+      attacker: { name: "カミツオロチ" },
+      defender: { name: "カビゴン" },
+      moveName: "きまぐレーザー",
+      isPowerDoubled: true,
+    });
+
+    expect(result).toMatchObject({ min: 97, max: 115, koChance: "確定 3 発" });
+  });
+
+  it.each(["じしん", "しっぺがえし"])(
+    "確率で威力が 2 倍になる技でない %s に true を指定すると、省略して呼び直すよう伝えるエラーにする",
+    (moveName) => {
+      expect(() => calculateMoveDamage({ ...EARTHQUAKE, moveName, isPowerDoubled: true })).toThrow(
+        `技「${moveName}」は、確率で威力が 2 倍になる技ではないので、isPowerDoubled に true を指定できません。isPowerDoubled を省略して呼び直してください。`,
+      );
+    },
+  );
+
+  it("変化技に true を指定すると、変化技のため計算できないことを伝える", () => {
+    expect(() => calculateMoveDamage({ ...EARTHQUAKE, moveName: "つるぎのまい", isPowerDoubled: true })).toThrow(
+      "技「つるぎのまい」は変化技のためダメージを計算できません。",
+    );
+  });
+
+  it("じしんに false を指定すると、省略したときと同じ結果になる", () => {
+    expect(calculateMoveDamage({ ...EARTHQUAKE, isPowerDoubled: false }).result).toEqual(
+      calculateMoveDamage(EARTHQUAKE).result,
+    );
+  });
+});
+
 describe("確定数を探す回数の上限", () => {
   it("計算機が受け付ける回数の上限と、倒しきれないときに計算機が返す回数に一致する", () => {
     const focusBandHolder: DamageCalcInput = {

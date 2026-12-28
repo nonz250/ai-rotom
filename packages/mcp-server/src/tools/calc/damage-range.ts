@@ -6,6 +6,7 @@ import {
   conditionsSchema,
   damagePokemonSchema,
   hitsSchema,
+  isPowerDoubledSchema,
   turnOrderSchema,
 } from "@ai-rotom/shared";
 import type { DamageCalcResult, StatId } from "@ai-rotom/shared";
@@ -44,6 +45,7 @@ const TOOL_DESCRIPTION =
   + "サイコショックは特殊技だがぼうぎょで受けるので def になる。振る能力は moveCategory ではなく defenseStat で確かめる。"
   + "防御側の残り HP (currentHp) を指定すると、確定数は残り HP に対して出し、SP 配分は HP 満タンとして探索する。"
   + "survivalSpConfig は、当たる回数が変わる連続技なら、hits を省略すると最大の回数が当たる前提で探し、指定するとその回数で探す。攻撃側がスキルリンクなら、どちらも最大の回数で探す。ダブルのドラゴンアローも、hits を省略すると damage は 1 発、配分は 2 発で出すので、1 発を耐える配分は hits に 1 を指定して探す。"
+  + "きまぐレーザーの survivalSpConfig は、isPowerDoubled を省略すると威力 80 の 1 回を、true にすると 2 倍の威力の 1 回を耐える配分である。"
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
   + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
   + "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。"
@@ -64,6 +66,7 @@ const inputSchema = toolInput({
   defender: damagePokemonSchema.describe("防御側ポケモン"),
   moveName: nameInputSchema.describe("技名（日本語 or 英語）"),
   hits: hitsSchema,
+  isPowerDoubled: isPowerDoubledSchema,
   conditions: conditionsSchema.optional().describe("バトル条件"),
   turnOrder: turnOrderSchema.optional().describe("攻撃側の行動順"),
 });

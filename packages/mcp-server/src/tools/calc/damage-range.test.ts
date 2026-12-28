@@ -68,7 +68,7 @@ function bruteForceMinimalSurvivalTotal(
   defenderBuild: Omit<BuildInput, "sp" | "natureId">,
   moveId: MoveId,
   defenseKey: "b" | "d",
-  hits?: number,
+  options: Pick<Parameters<typeof calculateDamage>[0], "hits" | "isPowerDoubled"> = {},
 ): number | null {
   for (let total = 0; total <= MAX_STAT_POINT_PER_STAT * 2; total++) {
     for (let h = 0; h <= Math.min(total, MAX_STAT_POINT_PER_STAT); h++) {
@@ -81,7 +81,7 @@ function bruteForceMinimalSurvivalTotal(
           natureId: "Serious",
         }),
       )!;
-      const rolls = calculateDamage({ moveId, attacker, defender, hits });
+      const rolls = calculateDamage({ moveId, attacker, defender, ...options });
       if (Math.max(...rolls) < defender.realStats.h) return total;
     }
   }
@@ -631,7 +631,7 @@ describe("analyze_damage_range の耐久調整", () => {
     "連続技に $hits 回を指定すると、確定数と耐える配分をその回数で出す",
     async ({ hits, max, nHitKo, canKnockOut, survivalTotal }) => {
       const garchomp = pokemon(createBuild({ pokemonId: "Garchomp", sp: NO_STAT_POINTS, natureId: "Serious" }))!;
-      expect(bruteForceMinimalSurvivalTotal(garchomp, { pokemonId: "Dragapult" }, "Scale-Shot", "b", hits)).toBe(
+      expect(bruteForceMinimalSurvivalTotal(garchomp, { pokemonId: "Dragapult" }, "Scale-Shot", "b", { hits })).toBe(
         survivalTotal,
       );
 
@@ -672,6 +672,55 @@ describe("analyze_damage_range の耐久調整", () => {
   it("耐える配分を探す回数を、hits を省略したときと指定したときに分けて説明に書く", () => {
     expect(captureDescription()).toContain(
       "survivalSpConfig は、当たる回数が変わる連続技なら、hits を省略すると最大の回数が当たる前提で探し、指定するとその回数で探す。攻撃側がスキルリンクなら、どちらも最大の回数で探す。ダブルのドラゴンアローも、hits を省略すると damage は 1 発、配分は 2 発で出すので、1 発を耐える配分は hits に 1 を指定して探す。",
+    );
+  });
+
+  it.each([
+    {
+      label: "特攻を伸ばしたカミツオロチからガブリアスが",
+      attacker: { nature: "ひかえめ", evs: { spa: MAX_STAT_POINT_PER_STAT } },
+      build: { sp: { ...NO_STAT_POINTS, c: MAX_STAT_POINT_PER_STAT }, natureId: "Modest" },
+      defender: { name: "ガブリアス", pokemonId: "Garchomp" },
+      survivalTotals: { normal: 6, doubled: null },
+    },
+    {
+      label: "SP のないカミツオロチからスピアーが",
+      attacker: {},
+      build: { sp: NO_STAT_POINTS, natureId: "Serious" },
+      defender: { name: "スピアー", pokemonId: "Beedrill" },
+      survivalTotals: { normal: 0, doubled: 8 },
+    },
+  ] as const)(
+    "$label きまぐレーザーを耐える配分は、isPowerDoubled を省略すると威力 80、true にすると 2 倍の威力で探す",
+    async ({ attacker, build, defender, survivalTotals }) => {
+      const hydrapple = pokemon(createBuild({ pokemonId: "Hydrapple", ...build }))!;
+      const cases = [
+        { isPowerDoubled: undefined, survivalTotal: survivalTotals.normal },
+        { isPowerDoubled: true, survivalTotal: survivalTotals.doubled },
+      ];
+
+      for (const { isPowerDoubled, survivalTotal } of cases) {
+        const { output } = await analyze({
+          attacker: { name: "カミツオロチ", ...attacker },
+          defender: { name: defender.name },
+          moveName: "きまぐレーザー",
+          isPowerDoubled,
+        });
+        const config = output.survivalSpConfig;
+
+        expect(config === null ? null : config.hpSp + config.defenseSp).toBe(survivalTotal);
+        expect(
+          bruteForceMinimalSurvivalTotal(hydrapple, { pokemonId: defender.pokemonId }, "Fickle-Beam", "d", {
+            isPowerDoubled,
+          }),
+        ).toBe(survivalTotal);
+      }
+    },
+  );
+
+  it("きまぐレーザーを耐える配分をどちらの威力で探すかを、isPowerDoubled の省略と指定に分けて説明に書く", () => {
+    expect(captureDescription()).toContain(
+      "きまぐレーザーの survivalSpConfig は、isPowerDoubled を省略すると威力 80 の 1 回を、true にすると 2 倍の威力の 1 回を耐える配分である。",
     );
   });
 

@@ -189,6 +189,16 @@ export const hitsSchema = z
   );
 
 /**
+ * 確率で威力が 2 倍になる技の、2 倍になったときを計算するかの入力スキーマ。指定できない技の判定は、技のデータを持つ計算側で行う。
+ */
+export const isPowerDoubledSchema = z
+  .boolean()
+  .optional()
+  .describe(
+    "きまぐレーザーの威力が 2 倍になったときの値で計算するか。省略すると威力 80 で計算する。true にすると、確定数は 2 回目以降の使用も 2 倍になるものとして数える。2 倍になる確率の 30% は、どちらの確定数と確率にも含めない。確率で威力が 2 倍になる技でないのに true を指定すると、エラーになる。",
+  );
+
+/**
  * 攻撃側の行動順の入力スキーマ。省略した項目は、攻撃側が先に動く前提にする。
  */
 export const turnOrderSchema: z.ZodType<TurnOrderInput> = z.object({
