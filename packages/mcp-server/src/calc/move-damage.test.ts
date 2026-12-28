@@ -7,6 +7,7 @@ import {
 import type { DamageCalcInput } from "@ai-rotom/shared";
 import { MAX_STAT_POINT_PER_STAT } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
+import { getItemEntry, getPokemonEntry, megaStoneIdByPokemonId } from "../data-store";
 import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT, toPercent } from "./move-damage";
 
 const GARCHOMP = { name: "ガブリアス" };
@@ -335,4 +336,77 @@ describe("最大 HP に対する割合", () => {
 
     expect(mismatches).toEqual([]);
   });
+});
+
+describe("メガシンカ後の名前で省略した持ち物", () => {
+  it("メガリザードンX のアクロバットは、メガストーンを持つので威力が 2 倍にならない", () => {
+    const { result } = calculateMoveDamage({
+      attacker: { name: "メガリザードンX" },
+      defender: { name: "フシギバナ", ability: "しんりょく" },
+      moveName: "アクロバット",
+    });
+
+    expect(result).toMatchObject({
+      min: 80,
+      max: 96,
+      minPercent: 51.6,
+      maxPercent: 61.9,
+      koChance: "確定 2 発",
+    });
+  });
+
+  it("メガフーディンへのポルターガイストは、相手がメガストーンを持つので失敗しない", () => {
+    const { result } = calculateMoveDamage({
+      attacker: { name: "ミミッキュ" },
+      defender: { name: "メガフーディン" },
+      moveName: "ポルターガイスト",
+    });
+
+    expect(result).toMatchObject({
+      min: 162,
+      max: 192,
+      minPercent: 124.6,
+      maxPercent: 147.7,
+      hasNoEffect: false,
+      koChance: "確定 1 発",
+    });
+  });
+
+  it("メガシンカ前の名前なら持ち物なしで計算し、アクロバットの威力が 2 倍になり、ポルターガイストは失敗する", () => {
+    const acrobaticsWith = (item?: string) =>
+      calculateMoveDamage({
+        attacker: { name: "リザードン", item },
+        defender: GARCHOMP,
+        moveName: "アクロバット",
+      }).result;
+    const { result: poltergeist } = calculateMoveDamage({
+      attacker: { name: "ミミッキュ" },
+      defender: { name: "フーディン" },
+      moveName: "ポルターガイスト",
+    });
+
+    expect(acrobaticsWith().min).toBeGreaterThan(acrobaticsWith("リザードナイトX").max);
+    expect(poltergeist.hasNoEffect).toBe(true);
+  });
+
+  const megaPokemon = [...megaStoneIdByPokemonId].map(([pokemonId, itemId]) => ({
+    name: getPokemonEntry(pokemonId).nameJa,
+    item: getItemEntry(itemId).nameJa,
+  }));
+
+  it.each(["アクロバット", "ポルターガイスト", "はたきおとす", "なげつける", "じしん"])(
+    "メガシンカ後のすべてのポケモンで、%sを使うときも受けるときも、メガストーンを指定した結果と一致する",
+    (moveName) => {
+      expect(megaPokemon).not.toEqual([]);
+      for (const { name, item } of megaPokemon) {
+        const attackWith = (attacker: DamageCalcInput["attacker"]) =>
+          calculateMoveDamage({ attacker, defender: GARCHOMP, moveName }).result;
+        const damageTo = (defender: DamageCalcInput["defender"]) =>
+          calculateMoveDamage({ attacker: GARCHOMP, defender, moveName }).result;
+
+        expect(attackWith({ name }), name).toEqual(attackWith({ name, item }));
+        expect(damageTo({ name }), name).toEqual(damageTo({ name, item }));
+      }
+    },
+  );
 });

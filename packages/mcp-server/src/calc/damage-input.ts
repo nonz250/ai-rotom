@@ -23,7 +23,12 @@ import {
   resolveNatureId,
   resolvePokemonReference,
 } from "../name-resolvers.js";
-import { getPokemonEntry, type BaseStats, type PokemonEntry } from "../data-store.js";
+import {
+  getPokemonEntry,
+  megaStoneIdByPokemonId,
+  type BaseStats,
+  type PokemonEntry,
+} from "../data-store.js";
 
 const DEFAULT_NATURE = "Serious";
 const NO_STAT_POINT = 0;
@@ -107,7 +112,8 @@ export function resolvePokemon(input: PokemonInput): ResolvedPokemon {
     sp: toStatPoints(input.evs),
     natureId: resolveNatureId(input.nature ?? DEFAULT_NATURE),
     abilityId: input.ability === undefined ? undefined : resolveAbilityId(input.ability),
-    itemId: input.item === undefined ? undefined : resolveItemId(input.item),
+    itemId:
+      input.item === undefined ? megaStoneIdByPokemonId.get(pokemonId) : resolveItemId(input.item),
   });
   const real = pokemon(build);
   if (real === undefined) {

@@ -50,11 +50,44 @@ describe("resolvePokemon", () => {
   });
 
   it.each([
+    { name: "メガリザードンX", itemId: "Charizardite-X" },
+    { name: "メガリザードンY", itemId: "Charizardite-Y" },
+    { name: "メガニャオニクス(オス)", itemId: "Meowsticite" },
+    { name: "メガニャオニクス(メス)", itemId: "Meowsticite" },
+  ])("$name の持ち物を省略すると、対応するメガストーン $itemId を持つ", ({ name, itemId }) => {
+    const { build, pokemon } = resolvePokemon({ name });
+
+    expect(build.itemId).toBe(itemId);
+    expect(pokemon.itemId).toBe(itemId);
+  });
+
+  it("メガシンカ前の名前で持ち物を省略すると、持ち物なしになる", () => {
+    expect(resolvePokemon({ name: "リザードン" }).pokemon.itemId).toBeUndefined();
+  });
+
+  it.each([
+    { item: "いのちのたま", itemId: "Life-Orb" },
+    { item: "リザードナイトY", itemId: "Charizardite-Y" },
+  ])("メガリザードンX に $item を指定すると、メガストーンで置き換えずに指定した持ち物を使う", ({ item, itemId }) => {
+    expect(resolvePokemon({ name: "メガリザードンX", item }).pokemon.itemId).toBe(itemId);
+  });
+
+  it("省略された持ち物を補っても、渡された入力を書き換えない", () => {
+    const input = { name: "メガリザードンX" };
+
+    resolvePokemon(input);
+
+    expect(input).toEqual({ name: "メガリザードンX" });
+  });
+
+  it.each([
     [{ name: "ガブリアスx" }, "ポケモン「ガブリアスx」が見つかりません。"],
     [{ name: "ガブリアス", nature: "でたらめ" }, "性格「でたらめ」が見つかりません。"],
     [{ name: "ガブリアス", ability: "でたらめ" }, "特性「でたらめ」が見つかりません。"],
     [{ name: "ガブリアス", ability: "いろめがね" }, "特性「いろめがね」が見つかりません。"],
     [{ name: "ガブリアス", item: "でたらめ" }, "持ち物「でたらめ」が見つかりません。"],
+    [{ name: "メガリザードンX", item: "でたらめ" }, "持ち物「でたらめ」が見つかりません。"],
+    [{ name: "メガリザードンX", item: "" }, "持ち物「」が見つかりません。"],
   ])("チャンピオンズに無い名前は、無視して計算せずエラーにする (%o)", (input, message) => {
     expect(() => resolvePokemon(input)).toThrow(message);
   });
