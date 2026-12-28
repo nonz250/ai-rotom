@@ -47,14 +47,14 @@ export function describeDefensiveMatchups(abilityField: string): string {
  */
 export function describeMaxDefensiveTypeMultiplier(multiplierField: string): string {
   return (
-    `${multiplierField} は、攻撃側のタイプごとに防御側が受ける倍率のうち、最大の値を返す。倍率には防御側の特性を反映する。`
+    `${multiplierField} は、攻撃側のタイプごとに防御側が受ける倍率の最大値を返す。倍率には防御側の特性を反映する。`
     + `ability を省略すると、${multiplierField} は、特性が 1 つしかないポケモンをその特性で判定する。`
     + "特性が 2 つ以上あるポケモンは特性の補正を入れず、注意書きで知らせる。"
-    + `ダメージの計算は、省略された特性を 1 つ目の特性で補う。そのため、特性が 2 つ以上あるポケモンの ability を省略すると、${multiplierField} とダメージが食い違うことがある。`
+    + `特性が 2 つ以上あるポケモンの ability を省略すると、${multiplierField} とダメージが食い違うことがある。`
     + describeMultiplierScope(`${multiplierField} `)
     + "攻撃側がフェアリーオーラを持つときの補正は含めない。"
-    + "かたやぶりのように相手の特性を無視する攻撃側の特性も反映しないので、技が効くかどうかはダメージの計算結果で確かめる。"
-    + `技の typeMultiplier は、あついしぼうのようにダメージを増減する特性の効果を含まない。${multiplierField} は含むので、値が違うことがある。`
+    + "かたやぶりのように相手の特性を無視する攻撃側の特性も反映しないので、技が効くかどうかはダメージで確かめる。"
+    + `${multiplierField} は、技の typeMultiplier と違い、あついしぼうのようにダメージを増減する特性の効果を含む。`
   );
 }
 
