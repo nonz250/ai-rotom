@@ -496,7 +496,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、ためるときに上がる特攻は計算に入るので boosts にはためる前のランクを指定すると書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "メテオビーム・エレクトロビームは、ためるときに上がる特攻を自動で計算に入れるので、boosts にはためる前のランクを指定する。",
+      "メテオビーム・エレクトロビームは、ためて上がる特攻を計算に入れるので、boosts にはためる前のランクを指定する。",
     );
   });
 
@@ -986,7 +986,7 @@ describe("スロースタートの解除", () => {
 
   it.each(DAMAGE_TOOL_NAMES)("%s の説明に、スロースタートの解除の指定を書く", (name) => {
     expect(captureDescriptions().get(name)).toContain(
-      "スロースタートは攻撃と素早さが半分の前提で出し、slowStartEnded を true にしたポケモンは半減を解いて出す。",
+      "スロースタートは攻撃と素早さを半分にして出し、slowStartEnded が true なら半減を解く。",
     );
   });
 });
@@ -1280,7 +1280,7 @@ describe("行動順", () => {
     expect(description).toContain(
       "しっぺがえしは相手より後に動くと威力が 2 倍に、アナライズはそのターンに場で最後に動くと威力が 1.3 倍になる。",
     );
-    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
+    expect(description).toContain("行動順は素早さから決めず、turnOrder を省略すると、攻撃側が先に動く前提で威力を上げずに出す。");
   });
 });
 

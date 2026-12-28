@@ -553,12 +553,12 @@ describe("フィールドで能力が上がるシード", () => {
       });
 
     expect(damageTo({ item: "エレキシード" })).toEqual(damageTo({ boosts: { def: ONE_RANK_DOWN } }));
-    expect(assumptions).toContain("自動で 1 段階上げ、特性があまのじゃくなら 1 段階下げるので、boosts に足さない。");
+    expect(assumptions).toContain("自動で 1 段階上げ、あまのじゃくなら下げるので、boosts に足さない。");
   });
 
   it("boosts に足さないことと、使ったあとの指定の仕方を説明に書く", () => {
     expect(assumptions).toContain(
-      "エレキシードなど 4 種のシードは、item と対応するフィールドを指定すると、ぼうぎょかとくぼうのランクを自動で",
+      "エレキシードなど 4 種のシードは、対応するフィールドも指定すると、ぼうぎょかとくぼうのランクを自動で",
     );
     expect(assumptions).toContain("使ったあとは item を省略して boosts で指定する。");
   });

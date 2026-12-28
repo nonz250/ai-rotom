@@ -1118,9 +1118,9 @@ describe("analyze_damage_range のターン経過の増減", () => {
   it("ツールの説明に、ほかのダメージ計算のツールと同じ行動順・スロースタート・ターン経過の増減の前提を書く", () => {
     const description = captureDescription();
 
-    expect(description).toContain("slowStartEnded を true にしたポケモンは半減を解いて出す。");
-    expect(description).toContain("行動順は turnOrder で指定し、省略すると攻撃側が先に動く前提で威力を上げずに出す。行動順を素早さから決めない。");
-    expect(description).toContain("もうどくは 1 回目の使用のあとに 1 ターン目のダメージを受け、ターンごとに増える前提で数える。");
+    expect(description).toContain("slowStartEnded が true なら半減を解く。");
+    expect(description).toContain("行動順は素早さから決めず、turnOrder を省略すると、攻撃側が先に動く前提で威力を上げずに出す。");
+    expect(description).toContain("もうどくは、1 回目の使用のあとを 1 ターン目とし、ターンごとに増やして数える。");
     expect(description).toContain(
       "ステルスロック・まきびし・バインドと、いのちのたまの反動やゴツゴツメットのように防御側が攻撃したときの増減は含めない。",
     );
