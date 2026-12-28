@@ -56,7 +56,7 @@ const TOOL_DESCRIPTION =
   + "includeResidualDamage を true にすると、nHitKo にも koChance と同じくターンの経過での HP の増減を含め、回復で倒しきれないときは nHitKo を 0 にする。survivalSpConfig は 1 回の使用を耐える配分なので変わらない。"
   + "koChance が「確定なし」のときは nHitKo を null にする。null は倒せないという意味ではなく、乱数で倒せる回数と確率を baseResult の koChance で確かめる。"
   + "ポケモンチャンピオンズ仕様（SP 各 0-32 / 合計 0-66）で計算。"
-  + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨（省略時は 1 つ目の特性・持ち物なし扱い）。"
+  + "正確な計算のため攻撃側・防御側の ability / item の指定を推奨。"
   + describeDamageAssumptions("damage・nHitKo・ohkoChance ");
 
 const inputSchema = toolInput({
