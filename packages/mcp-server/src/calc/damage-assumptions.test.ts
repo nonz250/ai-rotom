@@ -322,3 +322,129 @@ describe("フィールドで能力が上がるシード", () => {
     expect(assumptions).toContain("使ったあとは item を省略して boosts で指定する。");
   });
 });
+
+describe("トリプルアクセルの当たる回数", () => {
+  const TRIPLE_AXEL_MAX_HITS = 3;
+
+  it("回数を省略すると 3 回とも当たる計算になり、その前提を説明に書く", () => {
+    const tripleAxel = {
+      attacker: { name: "マニューラ" },
+      defender: { name: "ニンフィア" },
+      moveName: "トリプルアクセル",
+    };
+
+    expect(calculateMoveDamage(tripleAxel).result).toEqual(
+      calculateMoveDamage({ ...tripleAxel, hits: TRIPLE_AXEL_MAX_HITS }).result,
+    );
+    expect(assumptions).toContain("トリプルアクセルは 3 回とも当たる前提で出す。");
+  });
+});
+
+describe("使う条件がある技", () => {
+  const NO_DAMAGE = 0;
+  const attackOnClefable = (moveName: string): Attack => ({
+    attacker: SNORLAX,
+    defender: { name: "ピクシー" },
+    moveName,
+  });
+
+  it("いびきは、攻撃側の状態異常を省略すると失敗して 0 ダメージになり、その理由を説明に書く", () => {
+    expect(Math.max(...damageOf(attackOnClefable("いびき")))).toBe(NO_DAMAGE);
+    expect(assumptions).toContain(
+      "いびきは攻撃側の status が slp でなければ、タイプ相性に関係なく失敗して 0 ダメージになる。",
+    );
+  });
+
+  it.each(["ゲップ", "とっておき"])(
+    "%sは、条件を満たしたかどうかを受け取らずにダメージを出し、その前提を説明に書く",
+    (moveName) => {
+      expect(Math.min(...damageOf(attackOnClefable(moveName)))).toBeGreaterThan(NO_DAMAGE);
+      expect(assumptions).toContain(
+        "ゲップはきのみを食べたあと、とっておきはほかの技を使ったあととみなして出す。",
+      );
+    },
+  );
+});
+
+describe("ばけのかわが働く相手", () => {
+  // 皮で 1 回防ぐと、最大 HP 130 の 8 分の 1 の 16 が減って残り 114 になり、最大 108 の 1 回では倒せない。
+  it.each([
+    { label: "皮がある", name: "ミミッキュ", koChance: "確定 3 発" },
+    { label: "皮が剥がれた", name: "ミミッキュ(ばれたすがた)", koChance: "確定 2 発" },
+  ])("$label 姿への 1 回のダメージは 90 - 108、確定数は「$koChance」になる", ({ name, koChance }) => {
+    const { result } = calculateMoveDamage({
+      attacker: GARCHOMP,
+      defender: { name },
+      moveName: "アイアンヘッド",
+    });
+
+    expect(result).toMatchObject({ min: 90, max: 108, koChance });
+  });
+
+  it("かたやぶりの攻撃には皮が働かず、確定数は「確定 2 発」になる", () => {
+    const { result } = calculateMoveDamage({
+      attacker: { ...GARCHOMP, ability: "かたやぶり" },
+      defender: { name: "ミミッキュ" },
+      moveName: "アイアンヘッド",
+    });
+
+    expect(result.koChance).toBe("確定 2 発");
+  });
+
+  it("ダメージと確定数で皮の扱いが違うことを説明に書く", () => {
+    expect(assumptions).toContain(
+      "ばけのかわが働く相手へのダメージは皮が剥がれたあとの値、確定数は皮がある前提の値を出す。",
+    );
+  });
+});
+
+describe("includeResidualDamage を省略しても確定数に含める効果", () => {
+  const koChanceOf = (attack: Attack) => calculateMoveDamage(attack).result.koChance;
+
+  // じしんは HP 235 のカビゴンに 100 - 118。オボンのみとオレンのみは、1 回目が 118 で残り 117 になったときに回復して 2 回目を耐えさせる。
+  // きあいのハチマキは、2 回目で倒れる確率 1.2% を、10% の確率で耐える分だけ下げる。
+  it.each([
+    { label: "持ち物がない", item: undefined, koChance: "確定 3 発 / 乱数 2 発 (1.2%)" },
+    { label: "オボンのみを持つ", item: "オボンのみ", koChance: "確定 3 発 / 乱数 2 発 (0.4%)" },
+    { label: "オレンのみを持つ", item: "オレンのみ", koChance: "確定 3 発 / 乱数 2 発 (0.4%)" },
+    { label: "きあいのハチマキを持つ", item: "きあいのハチマキ", koChance: "確定なし / 乱数 2 発 (1.1%)" },
+  ])("$label 相手への確定数は「$koChance」になる", ({ item, koChance }) => {
+    expect(
+      koChanceOf({ attacker: GARCHOMP, defender: { ...SNORLAX, item }, moveName: "じしん" }),
+    ).toBe(koChance);
+  });
+
+  it.each([
+    { label: "きあいのタスキを持つ", defender: { name: "サンダース", item: "きあいのタスキ" } },
+    { label: "がんじょうの", defender: { name: "トリデプス", ability: "がんじょう" } },
+  ])("$label 相手は、最大 HP を超えるダメージを 1 回耐える", ({ defender }) => {
+    const attack: Attack = { attacker: GARCHOMP, defender, moveName: "じしん" };
+    const { input, result } = calculateMoveDamage(attack);
+
+    expect(result.min).toBeGreaterThanOrEqual(input.defender.realStats.h);
+    expect(result.koChance).toBe("確定 2 発");
+  });
+
+  it("確定数に含めることを説明に書く", () => {
+    expect(assumptions).toContain(
+      "きあいのタスキ・きあいのハチマキ・がんじょう・オボンのみ・オレンのみは、includeResidualDamage を省略しても含める。",
+    );
+  });
+});
+
+describe("最後の攻撃のあとの増減", () => {
+  // どくは 1 回 29。2 回目の攻撃のあとも数えると、最小の 100 が 2 回続いても 100 + 29 + 100 + 29 で HP 235 を超え、確定 2 発になる。
+  it("2 回目の攻撃のあとのどくを数えず、その前提を説明に書く", () => {
+    const { result } = calculateMoveDamage({
+      attacker: GARCHOMP,
+      defender: { ...SNORLAX, status: "psn" },
+      moveName: "じしん",
+      conditions: { includeResidualDamage: true },
+    });
+
+    expect(result.koChance).toBe("確定 3 発 / 乱数 2 発 (92.6%)");
+    expect(assumptions).toContain(
+      "次の攻撃までの増減だけを数え、最後の攻撃のあとにどくなどで倒れることは数えない。",
+    );
+  });
+});

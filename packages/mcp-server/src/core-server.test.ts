@@ -1108,6 +1108,19 @@ describe("createCoreServer の連続技の当たる回数", () => {
     });
   });
 
+  it.each(TOOLS_WITH_HITS)("%s の hits の説明に、トリプルアクセルを省略時に 3 回で計算すると書く", async (toolName) => {
+    const { tools } = await client.listTools();
+    const tool = tools.find(({ name }) => name === toolName);
+
+    expect(tool?.inputSchema.properties).toMatchObject({
+      hits: {
+        description: expect.stringContaining(
+          "トリプルアクセルは、省略すると 3 回とも当たる前提で計算する。",
+        ),
+      },
+    });
+  });
+
   it.each(TOOLS_WITH_HITS)("%s は指定できる回数を計算に渡し、結果を返す", async (tool) => {
     const outcome = await callTool(tool, { ...SCALE_SHOT, hits: SCALE_SHOT_MAX_HITS });
 
@@ -1165,6 +1178,53 @@ describe("createCoreServer の連続技の当たる回数", () => {
     expect(names.toSorted()).toEqual(
       [...TOOLS_WITH_HITS, ...DAMAGE_TOOLS_WITHOUT_HITS.map(([tool]) => tool)].toSorted(),
     );
+  });
+});
+
+describe("createCoreServer のダメージ計算の前提", () => {
+  const SNORE = "いびき";
+  const BODY_SLAM = "のしかかり";
+
+  async function toolNamesDescribing(text: string): Promise<string[]> {
+    const { tools } = await client.listTools();
+    return tools.filter(({ description }) => description?.includes(text)).map(({ name }) => name);
+  }
+
+  it.each([
+    "トリプルアクセルは 3 回とも当たる前提で出す。",
+    "いびきは攻撃側の status が slp でなければ、タイプ相性に関係なく失敗して 0 ダメージになる。",
+    "ゲップはきのみを食べたあと、とっておきはほかの技を使ったあととみなして出す。",
+    "ばけのかわが働く相手へのダメージは皮が剥がれたあとの値、確定数は皮がある前提の値を出す。",
+    "きあいのタスキ・きあいのハチマキ・がんじょう・オボンのみ・オレンのみは、includeResidualDamage を省略しても含める。",
+    "次の攻撃までの増減だけを数え、最後の攻撃のあとにどくなどで倒れることは数えない。",
+  ])("ダメージを計算する 6 つのツールの説明に「%s」と書く", async (assumption) => {
+    const names = await toolNamesDescribing(assumption);
+
+    expect(names.toSorted()).toEqual(
+      [...TOOLS_WITH_HITS, ...DAMAGE_TOOLS_WITHOUT_HITS.map(([tool]) => tool)].toSorted(),
+    );
+  });
+
+  it("hasNoEffect を返す 2 つのツールの説明に、技の失敗でも true になることを書く", async () => {
+    const names = await toolNamesDescribing(
+      "hasNoEffect が true で typeMultiplier が 0 のときは、タイプ相性の無効のほかに、いびきのような技の失敗もある。",
+    );
+
+    expect(names.toSorted()).toEqual(["analyze_damage_range", "calculate_damage_single"]);
+  });
+
+  it.each([
+    { label: "省略すると、失敗するいびきを外す", status: undefined, expected: [BODY_SLAM] },
+    { label: "ねむりにすると、いびきも載せる", status: "slp", expected: [BODY_SLAM, SNORE] },
+  ])("calculate_damage_all_moves は攻撃側の状態異常を$label", async ({ status, expected }) => {
+    const outcome = await callTool("calculate_damage_all_moves", {
+      attacker: { ...SNORLAX, status, moves: [SNORE, BODY_SLAM] },
+      defender: { name: "ピクシー" },
+    });
+
+    expect(outcome.isError).toBe(false);
+    const { results } = JSON.parse(outcome.text) as { results: { moveJa: string }[] };
+    expect(results.map(({ moveJa }) => moveJa)).toEqual(expected);
   });
 });
 

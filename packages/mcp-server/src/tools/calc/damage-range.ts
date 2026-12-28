@@ -10,7 +10,7 @@ import {
 } from "@ai-rotom/shared";
 import type { DamageCalcResult, StatId } from "@ai-rotom/shared";
 import type { MoveCategory } from "../../data-store.js";
-import { describeDamageAssumptions } from "../../calc/damage-assumptions.js";
+import { describeDamageAssumptions, NO_EFFECT_DESCRIPTION } from "../../calc/damage-assumptions.js";
 import type { ResolvedPokemon } from "../../calc/damage-input.js";
 import { damageNotices } from "../../calc/damage-notices.js";
 import { calculateMoveDamage } from "../../calc/move-damage.js";
@@ -47,6 +47,8 @@ const TOOL_DESCRIPTION =
   + "いかりのまえば・がむしゃら・にぎりつぶす・ハードプレス・なげつけるの nHitKo は、1 発で確実に倒せるときだけ 1 にし、それ以外は 0 にする。"
   + "ふくろだたきは何発当たるか、ふんどのこぶしとおはかまいりは威力を決められないので、survivalSpConfig を null にする。"
   + "シェルアームズは SP の振り方で物理技と特殊技が入れ替わるので、耐えられる配分があっても survivalSpConfig を null にする。"
+  + NO_EFFECT_DESCRIPTION
+  + "技の失敗なら、技が成功する条件を入力して計算し直す。"
   + "survivalSpConfig が null のとき、baseResult.hasNoEffect が true なら、技のダメージがなく SP を振る必要がない。"
   + "false なら、ふくろだたき・ふんどのこぶし・おはかまいり・シェルアームズは配分を決められないという意味で、ほかの技は確定で耐えられる配分がないという意味である。"
   + "配分は、HP と技を受ける防御の SP を振り直し、defender の evs に指定したほかの能力の SP を残して探す。ほかの能力の SP を減らすと、配分が見つかることがある。"
