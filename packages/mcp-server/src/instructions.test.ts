@@ -80,13 +80,23 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(CORE_INSTRUCTIONS).not.toContain("ダメージ計算の注意書き");
   });
 
-  it("does not suggest that specifying an item reflects mega evolution", () => {
-    const itemOmissionLine = CORE_INSTRUCTIONS.split("\n").find((line) =>
-      line.includes("item は持ち物なし扱い"),
-    );
+  it("メガシンカ後の名前で item を省略すると、メガストーンを持つものとして計算すると案内する", () => {
+    const lines = CORE_INSTRUCTIONS.split("\n");
+    const megaLine = lines.find((line) => line.startsWith("- メガシンカ:"));
+    const omissionLine = lines.find((line) => line.startsWith("- 省略時の挙動:"));
 
-    expect(itemOmissionLine).toBeDefined();
-    expect(itemOmissionLine).not.toContain("メガシンカ");
+    expect(megaLine).toContain("ダメージ計算で item を省略すると、対応するメガストーンを持つものとして計算します");
+    expect(omissionLine).toContain(
+      "item は、メガシンカ後の名前なら対応するメガストーンを持つ扱い、ほかの名前なら持ち物なし扱いとなる。持ち物なし扱いでは、こだわり系",
+    );
+  });
+
+  it("item を指定すればメガシンカ後の計算になるとは案内しない", () => {
+    const lines = CORE_INSTRUCTIONS.split("\n");
+    const megaLine = lines.find((line) => line.startsWith("- メガシンカ:"));
+
+    expect(megaLine).toContain("メガシンカ後を計算するときは、name に「メガリザードンY」のような「メガ○○」の名前を渡してください");
+    expect(megaLine).toContain("メガストーンを持たせるだけでは、メガシンカ前の計算になります");
   });
 
   it("連続技の当たる回数を変えて調べるときに使うツールを案内する", () => {
