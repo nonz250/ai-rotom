@@ -6,7 +6,7 @@ import {
 } from "@nonz250/pokemon-damage-calculator";
 import type { DamageCalcInput } from "@ai-rotom/shared";
 import { describe, expect, it } from "vitest";
-import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT } from "./move-damage";
+import { calculateMoveDamage, KNOCK_OUT_SEARCH_LIMIT, toPercent } from "./move-damage";
 
 const GARCHOMP = { name: "ガブリアス" };
 const DRAGAPULT = { name: "ドラパルト" };
@@ -153,5 +153,41 @@ describe("確定数を探す回数の上限", () => {
     expect(() => calculateKnockOutProbability(damage, hp, KNOCK_OUT_SEARCH_LIMIT)).not.toThrow();
     expect(() => calculateKnockOutProbability(damage, hp, KNOCK_OUT_SEARCH_LIMIT + 1)).toThrow();
     expect(calculateKnockOut(damage, hp).guaranteedHits).toBe(KNOCK_OUT_SEARCH_LIMIT);
+  });
+});
+
+describe("最大 HP に対する割合", () => {
+  const LARGEST_MAX_HP = 330;
+  const LARGEST_DAMAGE_RATIO = 6;
+  /** 小数第 1 位までの割合を整数で表すと、100% は 1000 になる。 */
+  const FULL_HP_TENTHS = 1000;
+  const TENTHS_PER_PERCENT = 10;
+  const HALF = 2;
+
+  function roundedPercentByIntegers(damage: number, maxHp: number): number {
+    const dividend = HALF * FULL_HP_TENTHS * damage + maxHp;
+    const divisor = HALF * maxHp;
+    return (dividend - (dividend % divisor)) / divisor / TENTHS_PER_PERCENT;
+  }
+
+  it("最大 HP 160 の相手への 46 ダメージは、28.75% を四捨五入して 28.8% になる", () => {
+    const damage = 46;
+    const maxHp = 160;
+    const roundedPercent = 28.8;
+
+    expect(toPercent(damage, maxHp)).toBe(roundedPercent);
+  });
+
+  it("最大 HP 1 - 330 で、最大 HP の 6 倍までのすべてのダメージが、整数だけで求めた四捨五入の値と一致する", () => {
+    const mismatches: { damage: number; maxHp: number }[] = [];
+    for (let maxHp = 1; maxHp <= LARGEST_MAX_HP; maxHp++) {
+      for (let damage = 0; damage <= maxHp * LARGEST_DAMAGE_RATIO; damage++) {
+        if (toPercent(damage, maxHp) !== roundedPercentByIntegers(damage, maxHp)) {
+          mismatches.push({ damage, maxHp });
+        }
+      }
+    }
+
+    expect(mismatches).toEqual([]);
   });
 });

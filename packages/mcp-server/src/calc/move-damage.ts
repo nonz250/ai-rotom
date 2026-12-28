@@ -85,8 +85,9 @@ const ATTACK_CATEGORIES: Readonly<Record<DamageFactors["moveCategory"], AttackCa
   special: "Special",
 };
 
-function toPercent(value: number, maxHp: number): number {
-  return Math.round((value / maxHp) * PERCENT * PERCENT_ROUNDING) / PERCENT_ROUNDING;
+export function toPercent(value: number, maxHp: number): number {
+  // 先に割ると小数の誤差が残り、28.75% のようにちょうど半分の値が切り捨てられることがある。
+  return Math.round((value * PERCENT * PERCENT_ROUNDING) / maxHp) / PERCENT_ROUNDING;
 }
 
 const SMALLEST_SHOWN_PERCENT = 0.1;
