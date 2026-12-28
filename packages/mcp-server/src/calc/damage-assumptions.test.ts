@@ -319,7 +319,7 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
       withState: { min: 162, max: 193 },
     },
     {
-      label: "ダブルで防御側の場にポケモンが 1 匹しかいない状況",
+      label: "ダブルで技の対象になるポケモンが場に 1 匹しかいない状況",
       attack: GARCHOMP_EARTHQUAKE_IN_DOUBLES,
       state: { isLoneTarget: true },
       without: { min: 84, max: 102 },
