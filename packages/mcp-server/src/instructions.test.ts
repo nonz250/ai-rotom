@@ -75,6 +75,14 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("メガシンカ前の特性を渡すと、その特性で計算し、天候やフィールドの注意書きも出ません");
   });
 
+  it("メガシンカ後の姿と違う特性や持ち物の指定を、ダメージを計算するツールが注意書きで知らせると案内する", () => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- メガシンカ:"));
+
+    expect(line).toContain(
+      "ダメージを計算するツールは、メガシンカ後の特性や対応するメガストーンと違う指定を、注意書きで知らせます。",
+    );
+  });
+
   it("注意書きが示すメガシンカ後の名前を使う案内を、ダメージ計算に限らない", () => {
     expect(CORE_INSTRUCTIONS).toContain("ツールの注意書きがメガシンカ後の名前を示したときは、その名前を使ってください");
     expect(CORE_INSTRUCTIONS).not.toContain("ダメージ計算の注意書き");
@@ -107,6 +115,33 @@ describe("SERVER_INSTRUCTIONS", () => {
 
   it("documents terastal not supported", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
+  });
+
+  it.each([
+    "じゅうりょく",
+    "ワンダールームなどで入れ替わった能力の実数値",
+    "攻撃側と防御側のおいかぜ",
+    "フレンドガード",
+    "はがねのせいしん",
+    "プラス",
+    "マイナス",
+    "攻撃側と防御側以外のポケモンのフェアリーオーラ",
+    "防御側のちいさくなる・まもる・こらえる・みがわり・きょけんとつげきを使った直後の状態",
+    "持ち物のメトロノームで同じ技を続けて使った回数",
+    "ダブルで技の対象になるポケモンが場に 1 匹しかいない状況",
+    "item を省略したポケモンのかるわざの発動",
+    "急所ランク",
+    "ねをはる",
+    "うちおとすで地面に落ちた状態",
+    "でんじふゆう",
+    "タイプの変化",
+    "急所に当たる確率",
+  ])("ダメージを計算するツールが、%sを計算に入れないと案内する", (condition) => {
+    const line = CORE_INSTRUCTIONS.split("\n").find((l) => l.startsWith("- ダメージを計算するツールは、"));
+
+    expect(line).toContain("次の条件を受け取らず、ないものとして計算します");
+    expect(line).toContain(condition);
+    expect(line).toContain("結果に入っていないことをユーザーに伝えてください");
   });
 
   it.each(["計算エンジンが未対応", "未整備", "pokemon.json", "元のポケモン", "ベースフォーム"])(
