@@ -291,21 +291,21 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
       withState: { min: 146, max: 174 },
     },
     {
-      label: "相手のちいさくなる",
+      label: "防御側のちいさくなる",
       attack: { ...SNORLAX_EARTHQUAKE, moveName: "のしかかり" },
       state: { defenderState: { minimized: true } },
       without: { min: 21, max: 25 },
       withState: { min: 42, max: 50 },
     },
     {
-      label: "相手のまもる",
+      label: "防御側のまもる",
       attack: SNORLAX_EARTHQUAKE,
       state: { defenderState: { protected: true } },
       without: { min: 68, max: 80 },
       withState: { min: 0, max: 0 },
     },
     {
-      label: "相手がきょけんとつげきを使った直後の状態",
+      label: "防御側がきょけんとつげきを使った直後の状態",
       attack: SNORLAX_EARTHQUAKE,
       state: { defenderState: { defenseless: true } },
       without: { min: 68, max: 80 },
@@ -370,14 +370,14 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
     withState: number;
   }>([
     {
-      label: "相手のみがわり",
+      label: "防御側のみがわり",
       attack: SNORLAX_EARTHQUAKE,
       defenderState: { substitute: true },
       without: 3,
       withState: 4,
     },
     {
-      label: "相手のこらえる",
+      label: "防御側のこらえる",
       attack: {
         ...SNORLAX_EARTHQUAKE,
         attacker: {
