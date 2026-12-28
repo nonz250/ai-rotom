@@ -512,7 +512,7 @@ describe("技を受けると次のダメージが変わる特性の相手への�
 
   it("1 回目のダメージが続くものとして数える技、持ち物、特性を説明に書く", () => {
     expect(assumptions).toContain(
-      "確定数は、1 回目のダメージが 2 回目以降も続くものとして数える。はたきおとすなどの技、ノーマルジュエル、相手のとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきでダメージが変わる場合も、同様に数える。持ち物のメトロノームの倍率は、確定数でだけ、どの技でも使うたびに上げる。",
+      "確定数は、1 回目のダメージが 2 回目以降も続くものとして数える。はたきおとすなどの技、ノーマルジュエル、相手のとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきでダメージが変わる場合も、同様に数える。持ち物のメトロノームの倍率は、固定ダメージの技を除き、確定数でだけ使うたびに上げる。",
     );
   });
 });
@@ -570,7 +570,22 @@ describe("メトロノームの倍率", () => {
     expect(earthquake("メトロノーム").damage).toEqual(earthquake().damage);
     expect(earthquake().koChance).toBe("確定 4 発");
     expect(earthquake("メトロノーム").koChance).toBe("確定 4 発 / 乱数 3 発 (99.1%)");
-    expect(assumptions).toContain("持ち物のメトロノームの倍率は、確定数でだけ、どの技でも使うたびに上げる。");
+    expect(assumptions).toContain("持ち物のメトロノームの倍率は、固定ダメージの技を除き、確定数でだけ使うたびに上げる。");
+  });
+});
+
+describe("固定ダメージの技とメトロノーム", () => {
+  it.each([
+    { name: "ゲンガー", moveName: "ナイトヘッド" },
+    { name: "カイリキー", moveName: "ちきゅうなげ" },
+  ])("$name の$moveName は、倍率が掛かれば 3 回で倒せる相手にも、メトロノームの有無によらず確定 4 発になる", ({ name, moveName }) => {
+    // HP 155 のメタグロスには、50 ダメージが続けば 4 回、1.2 倍と 1.4 倍に上がれば 50 + 60 + 70 で 3 回かかる。
+    const fixedDamage = (item?: string) =>
+      calculateMoveDamage({ attacker: { name, item }, defender: { name: "メタグロス" }, moveName }).result;
+    const expected = { min: 50, max: 50, koChance: "確定 4 発" };
+
+    expect(fixedDamage()).toMatchObject(expected);
+    expect(fixedDamage("メトロノーム")).toMatchObject(expected);
   });
 });
 
