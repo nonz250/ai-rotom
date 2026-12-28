@@ -156,8 +156,8 @@ describe("SERVER_INSTRUCTIONS", () => {
     expect(line).toContain("結果に入っていないことをユーザーに伝えてください");
   });
 
-  it("メトロノームの倍率を、確定数でだけ使うたびに上げると案内する", () => {
-    expect(CORE_INSTRUCTIONS).toContain("メトロノームの倍率は、確定数でだけ 1 回目から使うたびに上げます。");
+  it("メトロノームの倍率を、確定数でだけ 2 回目の使用から上げると案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain("メトロノームの倍率は、確定数でだけ 2 回目の使用から上げます。");
   });
 
   it("雨のうるおいボディでは、includeResidualDamage に状態異常のダメージを含めないと案内する", () => {
