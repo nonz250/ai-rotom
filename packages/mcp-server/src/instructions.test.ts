@@ -113,6 +113,18 @@ describe("SERVER_INSTRUCTIONS", () => {
     );
   });
 
+  it("きまぐレーザーの威力が 2 倍になったときを調べるツールを案内する", () => {
+    expect(CORE_INSTRUCTIONS).toContain(
+      "- きまぐレーザーの威力が 2 倍になったときのダメージと耐久要求 → calculate_damage_single / analyze_damage_range の isPowerDoubled",
+    );
+  });
+
+  it("案内を 4,096 文字で切り詰めるクライアントにも、記憶で即答しない方針が届く", () => {
+    const TRUNCATED_LENGTH = 4096;
+
+    expect(CORE_INSTRUCTIONS.slice(0, TRUNCATED_LENGTH)).toContain("知識ベースの即答は禁止。");
+  });
+
   it("documents terastal not supported", () => {
     expect(SERVER_INSTRUCTIONS).toContain("テラスタル");
   });

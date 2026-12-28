@@ -1472,4 +1472,19 @@ describe("createCoreServer の確率で威力が 2 倍になる技の指定", ()
     expect(outcome.isError).toBe(true);
     expect(outcome.text).toContain("isPowerDoubled という項目はありません。使える項目は");
   });
+
+  it("ダメージを計算する 6 つのツールの説明で、省略時の威力と、isPowerDoubled を受け取るツールを案内する", async () => {
+    const { tools } = await client.listTools();
+    const names = tools
+      .filter(({ description }) =>
+        description?.includes(
+          "analyze_damage_range の hits で指定する。きまぐレーザーは威力 80 で出し、30% の確率で 2 倍になったときの値は、同じ 2 つのツールの isPowerDoubled で調べる。",
+        ),
+      )
+      .map(({ name }) => name);
+
+    expect(names.toSorted()).toEqual(
+      [...TOOLS_WITH_POWER_DOUBLED, ...DAMAGE_TOOLS_WITHOUT_POWER_DOUBLED.map(([tool]) => tool)].toSorted(),
+    );
+  });
 });

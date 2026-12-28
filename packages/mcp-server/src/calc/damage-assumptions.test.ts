@@ -439,13 +439,14 @@ describe("サーバーの案内に書く、入力で受け取らない条件", (
   });
 });
 
-describe("受けるたびに能力が変わる特性の相手への確定数", () => {
+describe("技を受けると次のダメージが変わる特性の相手への確定数", () => {
   it.each([
     {
       label: "ぼうぎょが上がるじきゅうりょく",
       attacker: { ...GARCHOMP, evs: { atk: MAX_STAT_POINT_PER_STAT } },
       defender: { name: "バンバドロ", ability: "じきゅうりょく" },
       moveName: "じしん",
+      damage: { min: 85, max: 102 },
       koChance: "確定 3 発",
     },
     {
@@ -453,23 +454,67 @@ describe("受けるたびに能力が変わる特性の相手への確定数", (
       attacker: GARCHOMP,
       defender: { name: "エアームド", ability: "くだけるよろい" },
       moveName: "げきりん",
+      damage: { min: 32, max: 38 },
       koChance: "確定 6 発 / 乱数 5 発 (62.2%)",
     },
+    {
+      label: "技のタイプに変わるへんしょく",
+      attacker: GARCHOMP,
+      defender: { name: "カクレオン", ability: "へんしょく" },
+      moveName: "ドラゴンクロー",
+      damage: { min: 76, max: 90 },
+      koChance: "確定 3 発 / 乱数 2 発 (37.9%)",
+    },
+    {
+      label: "攻撃側のおやこあいをなくすミイラ",
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "デスカーン", ability: "ミイラ" },
+      moveName: "かみくだく",
+      damage: { min: 66, max: 80 },
+      koChance: "確定 3 発",
+    },
+    {
+      label: "攻撃側のおやこあいと入れ替わるさまようたましい",
+      attacker: { name: "メガガルーラ" },
+      defender: { name: "デスバーン", ability: "さまようたましい" },
+      moveName: "かみくだく",
+      damage: { min: 66, max: 80 },
+      koChance: "確定 3 発",
+    },
+    {
+      label: "グラスフィールドにするこぼれダネ",
+      attacker: GARCHOMP,
+      defender: { name: "オリーヴァ", ability: "こぼれダネ" },
+      moveName: "じしん",
+      damage: { min: 39, max: 46 },
+      koChance: "確定 5 発",
+    },
+    {
+      label: "砂嵐にするすなはき",
+      attacker: { name: "ポワルン" },
+      defender: { name: "サダイジャ", ability: "すなはき" },
+      moveName: "ウェザーボール",
+      damage: { min: 30, max: 36 },
+      koChance: "確定 6 発 / 乱数 5 発 (0.1% 未満)",
+    },
   ])(
-    "$label の相手も、1 回目の能力が続くものとして数え、その前提を説明に書く",
-    ({ attacker, defender, moveName, koChance }) => {
+    "$label の相手も、1 回目のダメージが続くものとして「$koChance」と数える",
+    ({ attacker, defender, moveName, damage, koChance }) => {
       const { result } = calculateMoveDamage({
         attacker,
         defender: { ...defender, evs: { hp: MAX_STAT_POINT_PER_STAT } },
         moveName,
       });
 
-      expect(result.koChance).toBe(koChance);
-      expect(assumptions).toContain(
-        "じきゅうりょく・くだけるよろいのように受けるたびに能力が変わる特性の相手も、1 回目の能力が続くものとして数える。",
-      );
+      expect(result).toMatchObject({ ...damage, koChance });
     },
   );
+
+  it("1 回目のダメージが続くものとして数える技、持ち物、特性を説明に書く", () => {
+    expect(assumptions).toContain(
+      "確定数は、1 回目のダメージが 2 回目以降も続くものとして数える。はたきおとすなどの技、ノーマルジュエル、相手のとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきでダメージが変わる場合も、同様に数える。持ち物のメトロノームの倍率は、確定数でだけ、どの技でも使うたびに上げる。",
+    );
+  });
 });
 
 describe("へんげんじざいとリベロ", () => {

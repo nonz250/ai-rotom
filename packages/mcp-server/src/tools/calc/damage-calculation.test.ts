@@ -395,7 +395,7 @@ describe("calculate_damage_single のダメージと確定数", () => {
 
     expect(output).toMatchObject({ min: 70, max: 84, koChance: "確定 3 発" });
     expect(captureDescriptions().get("calculate_damage_single")).toContain(
-      "はたきおとすなどの技、とびだすハバネロ、ノーマルジュエルで補正が変わっても同様に数える。",
+      "はたきおとすなどの技、ノーマルジュエル、相手のとびだすハバネロ・じきゅうりょく・くだけるよろい・へんしょく・ミイラ・さまようたましい・こぼれダネ・すなはきでダメージが変わる場合も、同様に数える。",
     );
   });
 

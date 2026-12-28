@@ -96,6 +96,7 @@ AI クライアントは目的駆動で刻む振り方を提案すること。�
 - ダメージ計算 → calculate_damage_single (1 対 1 単発) / calculate_damage_all_moves (1 対 1 全技) / calculate_damage_party_matchup (6v6)
 - 確定数 / 乱数 / 耐久要求の逆算 → analyze_damage_range
 - 連続技の当たる回数を変えたダメージと耐久要求 → calculate_damage_single / analyze_damage_range の hits
+- きまぐレーザーの威力が 2 倍になったときのダメージと耐久要求 → calculate_damage_single / analyze_damage_range の isPowerDoubled
 
 ### 素早さ (S ライン) (「○○の素早さは？」「○○より早いポケモンは？」「S○○族は？」等)
 - 実数値計算 → calculate_stats
