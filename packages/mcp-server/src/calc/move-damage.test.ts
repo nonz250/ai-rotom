@@ -254,6 +254,18 @@ describe("必ず倒せる回数と、倒せることがある回数の境界", (
     expect(result).toMatchObject({ min: ROCK_BLAST_MIN, max: ROCK_BLAST_MAX, koChance: "確定 3 発" });
     expect(nHitKo).toBe(THREE_USES);
   });
+
+  it("最小のダメージ 3 回では 1 足りない残り HP なら、確定 4 発に 99.9% 超の乱数 3 発を添える", () => {
+    const { nHitKo, defender, result } = calculateMoveDamage(ROCK_BLAST);
+
+    expect(defender.pokemon.realStats.h).toBe(HP_REACHED_BY_THREE_LEAST_ROCK_BLASTS + 1);
+    expect(result).toMatchObject({
+      min: ROCK_BLAST_MIN,
+      max: ROCK_BLAST_MAX,
+      koChance: "確定 4 発 / 乱数 3 発 (99.9% 超)",
+    });
+    expect(nHitKo).toBe(THREE_USES + 1);
+  });
 });
 
 describe("2 回目のダメージが変わる技の確定数", () => {

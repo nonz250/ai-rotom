@@ -555,6 +555,61 @@ describe("createCoreServer のターン経過の増減", () => {
   );
 });
 
+const ROCK_BLAST_ATTACKER = {
+  name: "メガヘラクロス",
+  ability: "スキルリンク",
+  nature: "いじっぱり",
+  evs: { atk: MAX_STAT_POINT_PER_STAT },
+  moves: ["ロックブラスト"],
+};
+const ROCK_BLAST_DEFENDER = { name: "テラキオン" };
+// ロックブラスト 5 発は 55 - 70。HP 166 を 3 回で倒せないのは、15 発すべてが最小のダメージになるときだけ。
+const NEAR_CERTAIN_KO = "確定 4 発 / 乱数 3 発 (99.9% 超)";
+
+const NEAR_CERTAIN_KO_TOOL_ARGUMENTS: [string, Record<string, unknown>, KoChanceOf][] = [
+  [
+    "calculate_damage_single",
+    { attacker: ROCK_BLAST_ATTACKER, defender: ROCK_BLAST_DEFENDER, moveName: "ロックブラスト" },
+    (output) => output.koChance,
+  ],
+  [
+    "analyze_damage_range",
+    { attacker: ROCK_BLAST_ATTACKER, defender: ROCK_BLAST_DEFENDER, moveName: "ロックブラスト" },
+    (output) => output.baseResult.koChance,
+  ],
+  [
+    "calculate_damage_all_moves",
+    { attacker: ROCK_BLAST_ATTACKER, defender: ROCK_BLAST_DEFENDER },
+    (output) => output.results[0].koChance,
+  ],
+  [
+    "calculate_damage_party_matchup",
+    { myParty: [ROCK_BLAST_ATTACKER], opponentParty: [ROCK_BLAST_DEFENDER] },
+    (output) => output.matchups[0].results[0].koChance,
+  ],
+  [
+    "analyze_matchup",
+    { pokemon1: ROCK_BLAST_ATTACKER, pokemon2: ROCK_BLAST_DEFENDER },
+    (output) => output.pokemon1Attacks[0].koChance,
+  ],
+  [
+    "analyze_selection",
+    { myParty: [ROCK_BLAST_ATTACKER], opponentParty: [ROCK_BLAST_DEFENDER], battleFormat: "singles" },
+    (output) => output.matchupMatrix[0].damageEstimate.ohkoChance,
+  ],
+];
+
+describe("createCoreServer の倒せる確率がほぼ 100% の回数", () => {
+  it.each(NEAR_CERTAIN_KO_TOOL_ARGUMENTS)(
+    "%s は、必ず倒せる回数に、ほぼ確実に倒せる回数を添えて返す",
+    async (tool, args, koChanceOf) => {
+      const { text } = await callTool(tool, args);
+
+      expect(koChanceOf(JSON.parse(text))).toBe(NEAR_CERTAIN_KO);
+    },
+  );
+});
+
 const PAYBACK_ATTACKER = { name: "ガブリアス", moves: ["しっぺがえし"] };
 const PAYBACK_DEFENDER = { name: "カビゴン" };
 const MOVING_AFTER = { isAttackerMovingAfterDefender: true };
