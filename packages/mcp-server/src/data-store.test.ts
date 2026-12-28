@@ -1,4 +1,4 @@
-import { createBuild, getLearnset, pokemon } from "@nonz250/pokemon-damage-calculator";
+import { createBuild, getLearnset, getMega, pokemon } from "@nonz250/pokemon-damage-calculator";
 import type { NatureId, StatsValues } from "@nonz250/pokemon-damage-calculator";
 import {
   calculateStatValue,
@@ -12,8 +12,11 @@ import {
   championsMoves,
   championsNatures,
   championsPokemon,
+  getItemEntry,
   getNatureEntry,
   getPokemonEntry,
+  megaPokemonIds,
+  megaStoneIdByPokemonId,
 } from "./data-store";
 
 const NO_STAT_POINT = 0;
@@ -79,6 +82,35 @@ describe("ポケモンのデータ", () => {
 
   it("知らない ID はエラーにする", () => {
     expect(() => getPokemonEntry("Sonic" as never)).toThrow("Unknown id: Sonic");
+  });
+});
+
+describe("メガシンカ後のポケモンのメガストーン", () => {
+  it("メガシンカ後のポケモンすべてに、メガストーンが 1 つだけ対応する", () => {
+    const stonesOf = (megaPokemonId: string) =>
+      championsItems
+        .filter(({ id }) => getMega(id)?.some((mega) => mega.megaPokemonId === megaPokemonId))
+        .map(({ id }) => id);
+
+    expect([...megaPokemonIds]).not.toEqual([]);
+    for (const id of megaPokemonIds) {
+      expect(stonesOf(id), id).toEqual([megaStoneIdByPokemonId.get(id)]);
+    }
+  });
+
+  it("メガシンカ後でないポケモンには、メガストーンが対応しない", () => {
+    const others = championsPokemon.filter(({ id }) => !megaPokemonIds.has(id));
+
+    expect(others.filter(({ id }) => megaStoneIdByPokemonId.has(id))).toEqual([]);
+  });
+
+  it.each([
+    { nameJa: "メガリザードンX", stoneJa: "リザードナイトX" },
+    { nameJa: "メガリザードンY", stoneJa: "リザードナイトY" },
+  ])("メガシンカ前が同じでも、$nameJa には $stoneJa が対応する", ({ nameJa, stoneJa }) => {
+    const { id } = championsPokemon.find((entry) => entry.nameJa === nameJa)!;
+
+    expect(getItemEntry(megaStoneIdByPokemonId.get(id)!).nameJa).toBe(stoneJa);
   });
 });
 

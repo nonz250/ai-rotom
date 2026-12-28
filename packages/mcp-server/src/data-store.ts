@@ -209,3 +209,9 @@ export const megaEvolutions: readonly Mega[] = championsItems.flatMap(
 export const megaPokemonIds: ReadonlySet<PokemonId> = new Set(
   megaEvolutions.map((mega) => mega.megaPokemonId),
 );
+
+export const megaStoneIdByPokemonId: ReadonlyMap<PokemonId, ItemId> = new Map(
+  championsItems.flatMap(({ id }) =>
+    (getMega(id) ?? []).map((mega) => [mega.megaPokemonId, id] as const),
+  ),
+);
