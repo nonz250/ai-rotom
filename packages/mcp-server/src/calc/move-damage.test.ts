@@ -205,8 +205,8 @@ describe("技の失敗と特性の補正", () => {
         defender: { name: "ガラルヤドキング" },
         moveName: "だいもんじ",
       },
-      min: 142,
-      max: 168,
+      min: 144,
+      max: 169,
     },
   ])("$label $min - $max のダメージになる", ({ input, min, max }) => {
     expect(calculateMoveDamage(input).result).toMatchObject({ min, max });

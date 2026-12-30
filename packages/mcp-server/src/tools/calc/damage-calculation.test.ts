@@ -230,6 +230,17 @@ describe("calculate_damage_single のダメージと確定数", () => {
     expect(output.damage).toHaveLength(ROLL_COUNT);
   });
 
+  it("ほのおのたてがみのほのおのキバは、チャンピオンズの実機での検証結果と同じダメージになる", async () => {
+    const { output } = await single({
+      attacker: { name: "メガカエンジシ", nature: "ずぶとい", evs: { atk: 12 }, ability: "ほのおのたてがみ" },
+      defender: { name: "アローラライチュウ", nature: "さみしがり", evs: { def: 8 } },
+      moveName: "ほのおのキバ",
+    });
+
+    expect(output).toMatchObject({ min: 84, max: 100, koChance: "確定 2 発" });
+    expect([...new Set(output.damage)]).toEqual([84, 85, 87, 88, 90, 91, 93, 94, 96, 97, 99, 100]);
+  });
+
   it("乱数で倒せる確率を koChance に出す", async () => {
     const { output } = await single({
       attacker: { name: "ガブリアス", nature: "ようき", evs: { atk: 32, spe: 32 }, ability: "さめはだ" },
